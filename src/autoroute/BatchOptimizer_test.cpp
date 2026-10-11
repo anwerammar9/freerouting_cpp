@@ -163,5 +163,62 @@ TEST(BatchOptimizerTest, MetadataStrings)
     EXPECT_EQ(opt.get_type(), NamedAlgorithmType::OPTIMIZER);
 }
 
+// ─── T413: opt_route_item_on_board ────────────────────────────────────────
+
+// An item with no connections (all user-fixed or no rippable neighbours) returns
+// a non-improved result (not a crash).
+TEST(BatchOptimizerTest, OptRouteItemOnBoardNoConnectionItems)
+{
+    auto board = make_test_board();
+    // Insert a single trace with net 1 — no other items, so connection is trivially empty
+    auto* trace = insert_trace(board.get(),
+        {{10000, 10000}, {50000, 10000}}, {1});
+    ASSERT_NE(trace, nullptr);
+
+    settings::RouterSettings settings;
+    ItemRouteResult result = BatchOptimizer::opt_route_item_on_board(
+        board.get(), trace, 0.0, false, false, nullptr, 0, settings);
+
+    // A single free trace with nothing to route — result has valid item_id
+    EXPECT_EQ(result.item_id(), trace->get_id());
+}
+
+// get_item_position returns the trace's first corner for a trace item
+TEST(BatchOptimizerTest, GetItemPositionTrace)
+{
+    auto board = make_test_board();
+    auto* trace = insert_trace(board.get(),
+        {{10000, 20000}, {50000, 20000}}, {1});
+    ASSERT_NE(trace, nullptr);
+
+    geometry::planar::FloatPoint pos = BatchOptimizer::get_item_position(trace);
+    EXPECT_NEAR(pos.x, 10000.0, 1.0);
+    EXPECT_NEAR(pos.y, 20000.0, 1.0);
+}
+
+// opt_route_pass on an empty board returns 0.0 (no items)
+TEST(BatchOptimizerTest, OptRoutePassEmptyBoard)
+{
+    auto board = make_test_board();
+    settings::RouterSettings settings;
+    BatchOptimizer opt(board.get(), settings);
+    float result = opt.opt_route_pass(1, false);
+    EXPECT_EQ(result, 0.0f);
+}
+
+// opt_route_pass on a board with traces returns without crash
+TEST(BatchOptimizerTest, OptRoutePassWithTraces)
+{
+    auto board = make_test_board();
+    insert_trace(board.get(), {{10000, 10000}, {50000, 10000}}, {1});
+    insert_trace(board.get(), {{60000, 10000}, {90000, 10000}}, {2});
+
+    settings::RouterSettings settings;
+    BatchOptimizer opt(board.get(), settings);
+    // Should run without crash and return a float
+    float result = opt.opt_route_pass(1, false);
+    EXPECT_GE(result, -1.0f); // -1 = "keep going", 0 = no improvement, >0 = improved
+}
+
 } // namespace
 } // namespace freerouting::autoroute

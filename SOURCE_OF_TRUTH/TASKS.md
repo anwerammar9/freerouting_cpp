@@ -250,8 +250,12 @@ real boards like Java as soon as possible.
     calculate_incomplete_count, ReadSortedRouteItems (via-prefer scan), prepare_candidate_items (SEQUENTIAL +
     PRIORITIZED strategies). Deleted stale OptimizeRouteTask.{h,cpp,_test.cpp}. Added freerouting_drc to
     autoroute test RESCAN group. ctest 1117/1117.
-- [ ] T413 | deps: T412 | BatchOptimizer part 2 (per-item optimize: pull tight + via optimize)
+- [x] T413 | deps: T412 | BatchOptimizer part 2 (per-item optimize: pull tight + via optimize)
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T413)
+  - result: opt_route_pass (Java lines 632–824, sequential — T423 parallelises), opt_route_item (832–852),
+    opt_route_item_on_board (854–941, static), get_item_position (943–950). Added total_weighted_trace_length()
+    accessor to BoardStatistics. Fixed forward-decl bug (class ItemSet → removed; ItemSet is a using alias).
+    4 new gtests. ctest 1121/1121.
 - [ ] T414 | deps: T413 | BatchOptimizer part 3 (scoring/acceptance, statistics)
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T414)
 - [ ] T415 | deps: T409,T411,T414 | RoutingPipeline + NamedAlgorithm + TaskState; wire into the CLI route path

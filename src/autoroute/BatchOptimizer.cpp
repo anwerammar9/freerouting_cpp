@@ -1,17 +1,23 @@
 #include "autoroute/BatchOptimizer.h"
 
+#include "autoroute/AutoroutePassRunner.h"
+#include "autoroute/BatchAutorouter.h"
 #include "board/Item.h"
+#include "board/ItemSet.h"
 #include "board/Pin.h"
 #include "board/RoutingBoard.h"
 #include "board/Trace.h"
 #include "board/Via.h"
 #include "core/scoring/BoardStatistics.h"
+#include "datastructures/Stoppable.h"
 #include "drc/DesignRulesChecker.h"
 #include "logger/FRLogger.h"
 #include "settings/ProfileSettings.h"
 
 using namespace freerouting::logger;
 
+#include <chrono>
+#include <ctime>
 #include <limits>
 #include <queue>
 
@@ -326,6 +332,275 @@ std::vector<int> BatchOptimizer::prepare_candidate_items()
     sorted_route_items_.reset();
     result_map_.clear();
     return item_ids;
+}
+
+// ─── T413: opt_route_pass ─────────────────────────────────────────────────
+
+namespace {
+
+int64_t current_epoch_ms()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+
+} // unnamed namespace
+
+float BatchOptimizer::opt_route_pass(int pass_no, bool with_preferred_directions)
+{
+    core::scoring::BoardStatistics stats_before(board_);
+    min_cumulative_trace_length_ = stats_before.total_weighted_trace_length();
+    std::vector<int> candidate_item_ids = prepare_candidate_items();
+
+    // Java parity: maxItems limit check
+    if (settings_.optimizer.max_items.has_value() && settings_.optimizer.max_items.value() > 0) {
+        int remaining = settings_.optimizer.max_items.value() - total_items_optimized_;
+        if (remaining <= 0) {
+            FRLogger::instance().info(
+                "Max items limit reached (" +
+                std::to_string(settings_.optimizer.max_items.value()) +
+                "). Stopping optimizer.");
+            return 0.0f;
+        }
+        if (static_cast<int>(candidate_item_ids.size()) > remaining) {
+            candidate_item_ids.resize(static_cast<size_t>(remaining));
+        }
+    }
+
+    if (candidate_item_ids.empty()) return 0.0f;
+
+    // T423 will parallelize; for now run sequentially (equivalent to 1 thread).
+    int max_consecutive_failures = (pass_no == 1)
+        ? settings_.optimizer.max_consecutive_failures_pass1.value_or(12)
+        : settings_.optimizer.max_consecutive_failures.value_or(50);
+
+    std::string pass_id =
+        "BatchOptRoute.opt_route_pass #" + std::to_string(pass_no) +
+        " with " + std::to_string(candidate_item_ids.size()) + " items, " +
+        std::to_string(stats_before.via_total_count()) + " vias and " +
+        std::to_string(static_cast<int>(stats_before.total_trace_length())) +
+        " trace length running on 1 thread(s).";
+
+    FRLogger::instance().trace_entry(pass_id);
+
+    // Best board across all items: Java uses a CandidateResult (WorkerBoardState);
+    // T423 adds per-worker board copies. Here we apply improvements in-place
+    // and track the best improvement fraction.
+    int consecutive_failures = 0;
+    bool stopped_or_timed_out = false;
+    bool early_stop = false;
+    float winning_improvement = 0.0f;
+    bool any_improvement = false;
+
+    for (int item_id : candidate_item_ids) {
+        if (deadline_ms_ > 0 && current_epoch_ms() >= deadline_ms_) {
+            FRLogger::instance().info("Optimizer stage timed out.");
+            is_timed_out_ = true;
+            stopped_or_timed_out = true;
+            break;
+        }
+        if (thread_ != nullptr && thread_->is_stop_requested()) {
+            stopped_or_timed_out = true;
+            break;
+        }
+
+        // Locate the item on the current board by id
+        board::Item* item = nullptr;
+        for (board::Item* it : board_->get_items()) {
+            if (it && it->get_id() == item_id) { item = it; break; }
+        }
+        if (!item) continue;
+
+        ++total_items_optimized_;
+        current_position_ = get_item_position(item);
+
+        ItemRouteResult result = opt_route_item_on_board(
+            board_, item, min_cumulative_trace_length_,
+            with_preferred_directions, use_increased_ripup_costs_,
+            thread_, deadline_ms_, settings_);
+
+        result_map_.emplace(result.item_id(), result);
+
+        if (result.improved()) {
+            consecutive_failures = 0;
+            // Update min_cumulative_trace_length_ from board after improvement
+            min_cumulative_trace_length_ =
+                core::scoring::BoardStatistics(board_).total_weighted_trace_length();
+            any_improvement = true;
+            winning_improvement = result.improvement_percentage();
+        } else {
+            ++consecutive_failures;
+            if (consecutive_failures >= max_consecutive_failures) {
+                FRLogger::instance().info(
+                    "Stopping optimization pass #" + std::to_string(pass_no) +
+                    " early after " + std::to_string(consecutive_failures) +
+                    " consecutive items could not be improved.");
+                early_stop = true;
+                break;
+            }
+        }
+    }
+
+    float route_improved = any_improvement ? winning_improvement : 0.0f;
+
+    if (use_increased_ripup_costs_ && route_improved == 0.0f) {
+        use_increased_ripup_costs_ = false;
+        route_improved = -1.0f; // Java parity: force loop to continue
+    }
+
+    double pass_duration = FRLogger::instance().trace_exit(pass_id);
+    (void)stopped_or_timed_out;
+    (void)early_stop;
+
+    core::scoring::BoardStatistics stats_after(board_);
+    FRLogger::instance().info(
+        "Optimizer pass #" + std::to_string(pass_no) +
+        " completed in " + std::to_string(pass_duration) + " seconds with score " +
+        FRLogger::format_score(
+            stats_after.get_optimizer_score(settings_),
+            stats_after.incomplete_connections(),
+            stats_after.clearance_violation_count()));
+
+    return route_improved;
+}
+
+// ─── T413: opt_route_item ─────────────────────────────────────────────────
+
+ItemRouteResult BatchOptimizer::opt_route_item(board::Item* item, bool with_preferred_directions)
+{
+    double baseline = min_cumulative_trace_length_ > 0
+        ? min_cumulative_trace_length_
+        : core::scoring::BoardStatistics(board_).total_weighted_trace_length();
+
+    return opt_route_item_on_board(
+        board_, item, baseline,
+        with_preferred_directions, use_increased_ripup_costs_,
+        thread_, deadline_ms_, settings_);
+}
+
+// ─── T413: opt_route_item_on_board ────────────────────────────────────────
+
+ItemRouteResult BatchOptimizer::opt_route_item_on_board(
+    board::RoutingBoard* routing_board,
+    board::Item* item,
+    double baseline_trace_length,
+    bool with_preferred_directions,
+    bool use_increased_ripup_costs,
+    datastructures::Stoppable* thread,
+    int64_t deadline_ms,
+    const settings::RouterSettings& settings)
+{
+    core::scoring::BoardStatistics stats_before(routing_board);
+    double baseline = baseline_trace_length > 0
+        ? baseline_trace_length
+        : stats_before.total_weighted_trace_length();
+
+    int incomplete_before = calculate_incomplete_count(routing_board);
+
+    // Build the set of items to rip up: item + its contiguous unfixed trace neighbours
+    board::ItemSet ripped_items;
+    ripped_items.insert(item);
+
+    if (auto* current_trace = dynamic_cast<board::Trace*>(item)) {
+        // Java: check start contacts then end contacts, each once
+        board::ItemSet start_contacts = current_trace->get_start_contacts();
+        std::vector<board::Item*> start_vec(start_contacts.begin(), start_contacts.end());
+        if (contains_only_unfixed_traces(start_vec)) {
+            for (board::Item* it : start_vec) ripped_items.insert(it);
+        }
+        board::ItemSet end_contacts = current_trace->get_end_contacts();
+        std::vector<board::Item*> end_vec(end_contacts.begin(), end_contacts.end());
+        if (contains_only_unfixed_traces(end_vec)) {
+            for (board::Item* it : end_vec) ripped_items.insert(it);
+        }
+    }
+
+    // Expand ripped_items to full connection sets
+    board::ItemSet ripped_connections;
+    for (board::Item* ripped : ripped_items) {
+        auto conn = ripped->get_connection_items(board::Item::StopConnectionOption::NONE);
+        ripped_connections.insert(conn.begin(), conn.end());
+    }
+
+    // If any connection item is user-fixed, bail out
+    for (board::Item* it : ripped_connections) {
+        if (it->is_user_fixed()) {
+            return ItemRouteResult(item->get_id());
+        }
+    }
+
+    // Remove ripped connections and combine dangling traces
+    std::vector<board::Item*> ripped_vec(ripped_connections.begin(), ripped_connections.end());
+    routing_board->remove_items(ripped_vec);
+    for (int i = 0; i < item->net_count(); ++i) {
+        routing_board->combine_traces(item->get_net_no(i));
+    }
+
+    // Build a temporary BatchAutorouter for re-routing
+    int ripup_costs = settings.get_start_ripup_costs();
+    if (use_increased_ripup_costs && settings.optimizer.additional_ripup_cost_factor_at_start.has_value()) {
+        ripup_costs *= settings.optimizer.additional_ripup_cost_factor_at_start.value();
+    }
+    if (dynamic_cast<board::Trace*>(item) != nullptr && settings.optimizer.trace_ripup_cost_factor.has_value()) {
+        ripup_costs = static_cast<int>(
+            std::round(settings.optimizer.trace_ripup_cost_factor.value() *
+                       static_cast<double>(ripup_costs)));
+    }
+
+    int max_autoroute_passes = settings.optimizer.max_autoroute_passes.value_or(1);
+
+    BatchAutorouter router;
+    router.set_board_ptr(routing_board);
+    router.set_settings(settings);
+    router.set_thread(thread);
+    router.set_start_ripup_costs(ripup_costs);
+    router.set_trace_pull_tight_accuracy(settings.get_trace_pull_tight_accuracy());
+
+    AutoroutePassRunner pass_runner(&router);
+
+    bool still_unrouted = true;
+    int current_pass = 1;
+    while (still_unrouted
+           && (thread == nullptr || !thread->is_stop_requested())
+           && current_pass <= max_autoroute_passes)
+    {
+        still_unrouted = pass_runner.run_single_thread(current_pass);
+        ++current_pass;
+    }
+    router.remove_tails(board::Item::StopConnectionOption::NONE);
+
+    core::scoring::BoardStatistics stats_after(routing_board);
+    int incomplete_after = calculate_incomplete_count(routing_board);
+
+    ItemRouteResult result(
+        item->get_id(),
+        stats_before.via_total_count(),
+        stats_after.via_total_count(),
+        baseline,
+        stats_after.total_weighted_trace_length(),
+        incomplete_before,
+        incomplete_after);
+
+    bool route_improved =
+        (thread == nullptr || !thread->is_stop_requested()) &&
+        (deadline_ms <= 0 || current_epoch_ms() < deadline_ms) &&
+        result.improved();
+    result.update_improved(route_improved);
+    return result;
+}
+
+// ─── T413: get_item_position ──────────────────────────────────────────────
+
+geometry::planar::FloatPoint BatchOptimizer::get_item_position(board::Item* item)
+{
+    if (auto* via = dynamic_cast<board::Via*>(item)) {
+        return via->get_center().to_float();
+    }
+    if (auto* trace = dynamic_cast<board::Trace*>(item)) {
+        return trace->first_corner().to_float();
+    }
+    return {0.0, 0.0};
 }
 
 } // namespace freerouting::autoroute

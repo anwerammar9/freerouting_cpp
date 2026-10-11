@@ -179,6 +179,7 @@ public:
     int maximum_connections() const { return connections_.maximumCount; }
     int incomplete_connections() const { return connections_.incompleteCount; }
     float total_trace_length() const { return traces_.totalLength; }
+    float total_weighted_trace_length() const { return traces_.totalWeightedLength; }
     float average_trace_length() const { return traces_.averageLength; }
     int total_segment_count() const { return traces_.totalSegmentCount; }
     float total_horizontal_length() const { return traces_.totalHorizontalLength; }

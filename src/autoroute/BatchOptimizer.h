@@ -6,6 +6,7 @@
 #include "geometry/planar/Point.h"
 #include "settings/RouterSettings.h"
 
+#include <chrono>
 #include <map>
 #include <memory>
 #include <optional>
@@ -20,6 +21,10 @@ class Trace;
 class Pin;
 } // namespace freerouting::board
 
+namespace freerouting::datastructures {
+class Stoppable;
+} // namespace freerouting::datastructures
+
 namespace freerouting::core::scoring {
 class BoardStatistics;
 } // namespace freerouting::core::scoring
@@ -29,6 +34,7 @@ namespace freerouting::autoroute {
 /**
  * Port of Java app.freerouting.autoroute.pipeline.BatchOptimizer.
  * T412: structure, ctor, preflight guards, candidate preparation, ReadSortedRouteItems.
+ * T413: opt_route_pass, opt_route_item, opt_route_item_on_board, get_item_position.
  */
 class BatchOptimizer : public NamedAlgorithm {
 public:
@@ -81,6 +87,40 @@ public:
     board::RoutingBoard* get_board() const { return board_; }
     const settings::RouterSettings& get_settings() const { return settings_; }
 
+    /**
+     * Runs one optimization pass over all candidate items.
+     * Returns improvement fraction [0,1] or -1 to force the loop to continue.
+     * Java optRoutePass(int, boolean).
+     */
+    float opt_route_pass(int pass_no, bool with_preferred_directions);
+
+    /**
+     * Tries to re-route connections containing item on the optimizer's board.
+     * Java optRouteItem(Item, boolean).
+     */
+    ItemRouteResult opt_route_item(board::Item* item, bool with_preferred_directions);
+
+    /**
+     * Static core: rips item's connection, re-routes it, returns a scored result.
+     * Java optRouteItemOnBoard(RoutingJob, RoutingBoard, Item, double, bool, bool,
+     *                          StoppableThread, Long).
+     */
+    static ItemRouteResult opt_route_item_on_board(
+        board::RoutingBoard* routing_board,
+        board::Item* item,
+        double baseline_trace_length,
+        bool with_preferred_directions,
+        bool use_increased_ripup_costs,
+        datastructures::Stoppable* thread,
+        int64_t deadline_ms,
+        const settings::RouterSettings& settings);
+
+    /**
+     * Returns the representative FloatPoint of an item for progress display.
+     * Java getItemPosition(Item).
+     */
+    static geometry::planar::FloatPoint get_item_position(board::Item* item);
+
 public:
     /**
      * Iterates board items in ascending-x / ascending-y / ascending-layer order,
@@ -111,6 +151,7 @@ public:
 protected:
     board::RoutingBoard* board_;
     settings::RouterSettings settings_;
+    datastructures::Stoppable* thread_ = nullptr;
 
     // Sorted item reader; valid only during prepare_candidate_items().
     std::unique_ptr<ReadSortedRouteItems> sorted_route_items_;
