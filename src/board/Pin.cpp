@@ -546,6 +546,12 @@ std::vector<std::unique_ptr<geometry::planar::Shape>> Pin::calculate_shapes() co
     return result;
 }
 
+std::unique_ptr<Item> Pin::copy(int p_id_no) const
+{
+    return std::make_unique<Pin>(component_no_, pin_no_, net_nos_, clearance_class_,
+                                 p_id_no, fixed_state_, board_);
+}
+
 std::string Pin::to_string() const
 {
     return "Pin[id=" + std::to_string(id_no_) + ", no=" + std::to_string(pin_no_) + "]";

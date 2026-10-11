@@ -310,6 +310,33 @@ public:
      */
     void clear_all_item_temporary_autoroute_data();
 
+    /**
+     * Returns an independent deep copy of the routing state (items + search trees).
+     * Rules, library, and components are shared (they are read-only during routing).
+     * Port of Java RoutingBoardUndoFacade.deepCopy.
+     */
+    std::unique_ptr<RoutingBoard> deep_copy() const;
+
+    /**
+     * Returns a stable hash over items in descending id order (id, type-tag, nets, geometry).
+     * Equal boards produce equal hashes; hashes change on item insert/remove/move.
+     * Port of Java BoardSnapshotManager.getHash (semantically equivalent, not byte-for-byte).
+     */
+    uint64_t state_hash() const;
+
+    /**
+     * Clears the autoroute engine reference (no-op in C++ — engine is not stored on the board).
+     * Mirrors Java RoutingBoard.finishAutoroute (lines 900-906).
+     */
+    void finish_autoroute();
+
+    /**
+     * Drops all transient autoroute scratch: item data, changed area, shove obstacles.
+     * Call after each optimizer candidate so later items are not evaluated against leftover state.
+     * Mirrors Java RoutingBoard.clearTransientAutorouteState (lines 913-917).
+     */
+    void clear_transient_autoroute_state();
+
     // Clearance value access
     int clearance_value(int p_class_1, int p_class_2, int p_layer) const;
 
@@ -427,8 +454,13 @@ private:
     std::vector<Item*> items_;
     void add_to_item_list(Item* p_item);
     void remove_from_item_list(Item* p_item);
-    std::unique_ptr<Components> components_;
-    std::unique_ptr<BoardLibrary> library_;
+    std::shared_ptr<Components> components_;
+    std::shared_ptr<BoardLibrary> library_;
+
+    /** Private tag for the deep-copy constructor. */
+    struct DeepCopyTag {};
+    /** Constructs a board that shares rules/library/components with the source. */
+    RoutingBoard(const RoutingBoard& source, DeepCopyTag);
 };
 
 } // namespace freerouting::board

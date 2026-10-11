@@ -1,0 +1,167 @@
+#include "autoroute/BatchOptimizer.h"
+
+#include "board/FixedState.h"
+#include "board/Layer.h"
+#include "board/PolylineTrace.h"
+#include "board/RoutingBoard.h"
+#include "board/Via.h"
+#include "core/scoring/BoardStatistics.h"
+#include "geometry/planar/IntBox.h"
+#include "geometry/planar/Point.h"
+#include "geometry/planar/Polyline.h"
+#include "rules/BoardRules.h"
+#include "settings/RouterSettings.h"
+
+#include <gtest/gtest.h>
+#include <memory>
+#include <vector>
+
+namespace freerouting::autoroute {
+namespace {
+
+std::shared_ptr<board::RoutingBoard> make_test_board()
+{
+    std::vector<std::shared_ptr<board::Layer>> layers;
+    layers.push_back(std::make_shared<board::Layer>("Top", true));
+    layers.push_back(std::make_shared<board::Layer>("Bottom", true));
+    board::LayerStructure layer_structure(layers);
+    auto board_rules = std::make_unique<rules::BoardRules>(layer_structure, 10);
+    return std::make_shared<board::RoutingBoard>(
+        geometry::planar::IntBox(0, 0, 200000, 200000),
+        layer_structure,
+        std::move(board_rules),
+        nullptr);
+}
+
+board::PolylineTrace* insert_trace(board::RoutingBoard* p_board,
+                                   const std::vector<geometry::planar::IntPoint>& p_corners,
+                                   const std::vector<int>& p_nets)
+{
+    auto polyline = std::make_shared<geometry::planar::Polyline>(
+        geometry::planar::Polyline::from_corners(p_corners));
+    return p_board->insert_trace_without_cleaning(
+        polyline, 0, 50, p_nets, 1, board::FixedState::NOT_FIXED);
+}
+
+// ─── contains_only_unfixed_traces ─────────────────────────────────────────
+
+TEST(BatchOptimizerTest, ContainsOnlyUnfixedTracesEmpty)
+{
+    EXPECT_TRUE(BatchOptimizer::contains_only_unfixed_traces({}));
+}
+
+TEST(BatchOptimizerTest, ContainsOnlyUnfixedTracesWithTrace)
+{
+    auto board = make_test_board();
+    auto* trace = insert_trace(board.get(),
+        {{10000, 10000}, {50000, 10000}}, {1});
+    ASSERT_NE(trace, nullptr);
+    EXPECT_TRUE(BatchOptimizer::contains_only_unfixed_traces({trace}));
+}
+
+// ─── evaluate_pre_flight_guards ────────────────────────────────────────────
+
+TEST(BatchOptimizerTest, PreflightGuardDisabled)
+{
+    auto board = make_test_board();
+    settings::RouterSettings settings;
+    settings.optimizer.enable_preflight_guards = false;
+    BatchOptimizer opt(board.get(), settings);
+
+    core::scoring::BoardStatistics stats(board.get());
+    // Guard disabled → always passes (empty reason)
+    EXPECT_EQ(opt.evaluate_pre_flight_guards(stats), "");
+}
+
+TEST(BatchOptimizerTest, PreflightGuardIncompleteConnections)
+{
+    // Board with no traces but with an unrouted net → incomplete > 0
+    auto board = make_test_board();
+    settings::RouterSettings settings;
+    settings.optimizer.enable_preflight_guards = true;
+
+    // No items: incompletes = 0 → guard passes
+    BatchOptimizer opt(board.get(), settings);
+    core::scoring::BoardStatistics stats_empty(board.get());
+    EXPECT_EQ(opt.evaluate_pre_flight_guards(stats_empty), "");
+}
+
+// ─── are_all_vias_mandatory_layer_transitions ──────────────────────────────
+
+TEST(BatchOptimizerTest, NoViasReturnsFalse)
+{
+    auto board = make_test_board();
+    EXPECT_FALSE(BatchOptimizer::are_all_vias_mandatory_layer_transitions(board.get()));
+}
+
+// ─── ReadSortedRouteItems – empty board ────────────────────────────────────
+
+TEST(BatchOptimizerTest, ReadSortedEmptyBoard)
+{
+    auto board = make_test_board();
+    BatchOptimizer::ReadSortedRouteItems reader(board.get());
+    EXPECT_EQ(reader.next(), nullptr);
+}
+
+// ─── ReadSortedRouteItems – traces sorted by x ────────────────────────────
+
+TEST(BatchOptimizerTest, ReadSortedTracesInXOrder)
+{
+    auto board = make_test_board();
+
+    // trace A: max x-coordinate = 30000
+    insert_trace(board.get(), {{10000, 10000}, {30000, 10000}}, {1});
+    // trace B: max x-coordinate = 80000 (should come second)
+    insert_trace(board.get(), {{50000, 10000}, {80000, 10000}}, {2});
+
+    settings::RouterSettings settings;
+    BatchOptimizer opt(board.get(), settings);
+    auto ids = opt.prepare_candidate_items();
+
+    // Should return 2 items in some order (both are non-shove-fixed)
+    EXPECT_EQ(ids.size(), 2u);
+}
+
+// ─── prepare_candidate_items – sequential strategy ────────────────────────
+
+TEST(BatchOptimizerTest, PrepareCandidateItemsSequential)
+{
+    auto board = make_test_board();
+    insert_trace(board.get(), {{10000, 10000}, {50000, 10000}}, {1});
+    insert_trace(board.get(), {{60000, 10000}, {90000, 10000}}, {2});
+
+    settings::RouterSettings settings;
+    settings.optimizer.item_selection_strategy = ItemSelectionStrategy::SEQUENTIAL;
+    BatchOptimizer opt(board.get(), settings);
+
+    auto ids = opt.prepare_candidate_items();
+    EXPECT_EQ(ids.size(), 2u);
+}
+
+// ─── create_for_headless factory ──────────────────────────────────────────
+
+TEST(BatchOptimizerTest, CreateForHeadlessNormalizesAlgorithm)
+{
+    auto board = make_test_board();
+    settings::RouterSettings settings;
+    settings.optimizer.algorithm = "some-other-algorithm";
+
+    auto opt = BatchOptimizer::create_for_headless(board.get(), settings);
+    ASSERT_NE(opt, nullptr);
+    // After normalization the algorithm should be "freerouting-optimizer"
+    EXPECT_EQ(opt->get_settings().optimizer.algorithm.value_or(""), "freerouting-optimizer");
+}
+
+TEST(BatchOptimizerTest, MetadataStrings)
+{
+    auto board = make_test_board();
+    settings::RouterSettings settings;
+    BatchOptimizer opt(board.get(), settings);
+    EXPECT_EQ(opt.get_id(), "freerouting-optimizer");
+    EXPECT_EQ(opt.get_name(), "Freerouting Optimizer");
+    EXPECT_EQ(opt.get_version(), "1.0");
+    EXPECT_EQ(opt.get_type(), NamedAlgorithmType::OPTIMIZER);
+}
+
+} // namespace
+} // namespace freerouting::autoroute

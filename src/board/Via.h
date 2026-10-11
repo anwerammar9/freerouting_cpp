@@ -166,7 +166,7 @@ public:
      */
     bool is_tail() const override;
 
-    Item* copy(int p_id_no) const;
+    std::unique_ptr<Item> copy(int p_id_no) const override;
 
     std::string to_string() const override;
 

@@ -68,7 +68,7 @@ if(BUILD_TESTS)
             ${CMAKE_SOURCE_DIR}/src
         )
         target_link_libraries(board_shape_search_tree_test PRIVATE
-            $<LINK_GROUP:RESCAN,freerouting_board,freerouting_autoroute,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
+            $<LINK_GROUP:RESCAN,freerouting_board,freerouting_autoroute,freerouting_scoring,freerouting_interactive,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
         )
         add_test(NAME board_shape_search_tree_test COMMAND board_shape_search_tree_test)
     endif()
@@ -105,6 +105,9 @@ if(BUILD_TESTS)
 
     # ---- gtest-based companion tests for compiled autoroute classes ----
     set(AUTOROUTE_TEST_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/autoroute/AutorouteBatchLoop_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/autoroute/BatchOptimizer_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/autoroute/BoardHistory_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/AutorouteAirlineCalculator_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/AutorouteAttemptState_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/AutorouteEngine_test.cpp
@@ -146,7 +149,7 @@ if(BUILD_TESTS)
             ${CMAKE_SOURCE_DIR}/src
         )
         target_link_libraries(${test_name} PRIVATE
-            $<LINK_GROUP:RESCAN,freerouting_autoroute,freerouting_board,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants,freerouting_settings>
+            $<LINK_GROUP:RESCAN,freerouting_autoroute,freerouting_board,freerouting_scoring,freerouting_interactive,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants,freerouting_settings,freerouting_drc>
             GTest::gtest_main
         )
         gtest_discover_tests(${test_name})
@@ -241,7 +244,7 @@ if(BUILD_TESTS)
             ${CMAKE_SOURCE_DIR}/src
         )
         target_link_libraries(${test_name} PRIVATE
-            $<LINK_GROUP:RESCAN,freerouting_interactive,freerouting_board,freerouting_autoroute,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
+            $<LINK_GROUP:RESCAN,freerouting_interactive,freerouting_board,freerouting_autoroute,freerouting_scoring,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
             GTest::gtest_main
         )
         gtest_discover_tests(${test_name})
@@ -260,7 +263,7 @@ if(BUILD_TESTS)
             ${CMAKE_SOURCE_DIR}/src
         )
         target_link_libraries(${test_name} PRIVATE
-            $<LINK_GROUP:RESCAN,freerouting_drc,freerouting_interactive,freerouting_board,freerouting_autoroute,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants,freerouting_settings>
+            $<LINK_GROUP:RESCAN,freerouting_drc,freerouting_interactive,freerouting_board,freerouting_autoroute,freerouting_scoring,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants,freerouting_settings>
             GTest::gtest_main
         )
         gtest_discover_tests(${test_name})
@@ -296,7 +299,7 @@ if(BUILD_TESTS)
             ${CMAKE_SOURCE_DIR}/src
         )
         target_link_libraries(${test_name} PRIVATE
-            $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
+            $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_scoring,freerouting_interactive,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
             GTest::gtest_main
         )
         target_compile_definitions(${test_name} PRIVATE FREEROUTING_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
@@ -523,7 +526,7 @@ if(BUILD_TESTS)
     target_include_directories(HeadlessBoardManager_test PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(HeadlessBoardManager_test PRIVATE
         freerouting_management
-        $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
+        $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_scoring,freerouting_interactive,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
         GTest::gtest_main
     )
     target_compile_definitions(HeadlessBoardManager_test PRIVATE FREEROUTING_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")

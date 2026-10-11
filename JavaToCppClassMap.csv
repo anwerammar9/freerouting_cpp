@@ -58,7 +58,7 @@ autoroute.path,FoundConnectionInserter,java/app/freerouting/autoroute/path/Found
 autoroute.path,FoundConnectionLocator,java/app/freerouting/autoroute/path/FoundConnectionLocator.java,FoundConnectionLocator,src/autoroute/FoundConnectionLocator.h,ported,
 autoroute.path,FoundConnectionLocator45Degree,java/app/freerouting/autoroute/path/FoundConnectionLocator45Degree.java,FoundConnectionLocator45Degree,src/autoroute/FoundConnectionLocator45Degree.h,ported,
 autoroute.path,FoundConnectionLocatorAnyAngle,java/app/freerouting/autoroute/path/FoundConnectionLocatorAnyAngle.java,FoundConnectionLocatorAnyAngle,src/autoroute/FoundConnectionLocatorAnyAngle.h,ported,
-autoroute.pipeline,AutorouteAirlineCalculator,java/app/freerouting/autoroute/pipeline/AutorouteAirlineCalculator.java,,,pending,
+autoroute.pipeline,AutorouteAirlineCalculator,java/app/freerouting/autoroute/pipeline/AutorouteAirlineCalculator.java,AutorouteAirlineCalculator,src/autoroute/AutorouteAirlineCalculator.h,ported,
 autoroute.pipeline,AutorouteBatchLoop,java/app/freerouting/autoroute/pipeline/AutorouteBatchLoop.java,,,pending,
 autoroute.pipeline,AutorouteConnectionRouter,java/app/freerouting/autoroute/pipeline/AutorouteConnectionRouter.java,,,pending,
 autoroute.pipeline,AutoroutePassRunner,java/app/freerouting/autoroute/pipeline/AutoroutePassRunner.java,,,pending,

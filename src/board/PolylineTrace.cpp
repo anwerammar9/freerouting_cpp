@@ -988,5 +988,12 @@ bool PolylineTrace::split_inside_drill_pad_prohibited(
     return pad_found;
 }
 
+std::unique_ptr<Item> PolylineTrace::copy(int p_id_no) const
+{
+    return std::make_unique<PolylineTrace>(polyline_, get_layer(), get_half_width(),
+                                          net_nos_, clearance_class_, p_id_no,
+                                          component_no_, fixed_state_);
+}
+
 } // namespace board
 } // namespace freerouting

@@ -67,6 +67,12 @@ public:
     virtual bool is_via() const { return false; }
     virtual bool is_pin() const { return false; }
 
+    /**
+     * Returns an owned copy of this item with the given id.
+     * Port of Java Item.copy(int). Returns nullptr for item types without a copy implementation.
+     */
+    virtual std::unique_ptr<Item> copy(int p_id_no) const { (void)p_id_no; return nullptr; }
+
     virtual int tile_shape_count() const { return 0; }
     virtual ::freerouting::geometry::planar::IntOctagon get_tile_shape(int p_index) const;
     virtual int shape_layer(int p_index) const override { (void)p_index; return get_layer(); }

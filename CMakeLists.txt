@@ -47,19 +47,7 @@ add_subdirectory(src/designforms)
 add_executable(freerouting src/main.cpp src/Freerouting.cpp)
 
 target_link_libraries(freerouting PRIVATE
-    freerouting_core
-    freerouting_datastructures
-    freerouting_logger
-    freerouting_rules
-    freerouting_geometry
-    freerouting_board
-    freerouting_interactive
-    freerouting_autoroute
-    freerouting_settings
-    freerouting_constants
-    freerouting_management
-    freerouting_designforms
-    freerouting_scoring
+    $<LINK_GROUP:RESCAN,freerouting_management,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_interactive,freerouting_autoroute,freerouting_scoring,freerouting_geometry,freerouting_rules,freerouting_datastructures,freerouting_logger,freerouting_core,freerouting_constants>
     Threads::Threads
 )
 
@@ -80,4 +68,4 @@ endif()
 add_executable(dsn_token_dump tools/dsn_token_dump/main.cpp)
 target_include_directories(dsn_token_dump PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(dsn_token_dump PRIVATE
-    $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_geometry,freerouting_rules,freerouting_datastructures,freerouting_logger,freerouting_core,freerouting_constants>)
+    $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_scoring,freerouting_interactive,freerouting_geometry,freerouting_rules,freerouting_datastructures,freerouting_logger,freerouting_core,freerouting_constants>)

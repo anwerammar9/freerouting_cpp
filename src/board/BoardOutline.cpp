@@ -142,5 +142,10 @@ std::vector<std::shared_ptr<fp::TileShape>> BoardOutline::calculate_tree_shapes(
     return p_search_tree.calculate_tree_shapes(*this);
 }
 
+std::unique_ptr<Item> BoardOutline::copy(int p_id_no) const
+{
+    return std::make_unique<BoardOutline>(shapes_, clearance_class_, p_id_no, board_);
+}
+
 } // namespace board
 } // namespace freerouting

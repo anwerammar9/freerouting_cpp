@@ -305,10 +305,10 @@ void DrillItem::set_padstack(Padstack* p_padstack)
     }
 }
 
-Item* Via::copy(int p_id_no) const
+std::unique_ptr<Item> Via::copy(int p_id_no) const
 {
-    return new Via(padstack_, get_center(), net_nos_, clearance_class_,
-                   p_id_no, component_no_, fixed_state_, attach_allowed_, board_);
+    return std::make_unique<Via>(padstack_, get_center(), net_nos_, clearance_class_,
+                                 p_id_no, component_no_, fixed_state_, attach_allowed_, board_);
 }
 
 std::string Via::to_string() const

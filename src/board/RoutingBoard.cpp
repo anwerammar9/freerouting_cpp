@@ -514,6 +514,20 @@ void RoutingBoard::clear_all_item_temporary_autoroute_data()
     }
 }
 
+void RoutingBoard::finish_autoroute()
+{
+    // Java: autorouteEngine.clear(); autorouteEngine = null;
+    // C++ does not store the engine on the board — nothing to drop.
+}
+
+void RoutingBoard::clear_transient_autoroute_state()
+{
+    finish_autoroute();
+    clear_all_item_temporary_autoroute_data();
+    changed_area_.reset();
+    clear_shove_failing_obstacle();
+}
+
 bool RoutingBoard::remove_trace_tails(int p_net_no, Item::StopConnectionOption p_stop_option)
 {
     // Port of Java RoutingBoard.removeTraceTails(int, Item.StopConnectionOption).
@@ -1557,6 +1571,66 @@ bool RoutingBoard::connect_to_trace(const geometry::planar::IntPoint& p_from_poi
         }
     }
     return true;
+}
+
+RoutingBoard::RoutingBoard(const RoutingBoard& source, DeepCopyTag)
+    : BasicBoard(source.get_layer_structure(),
+                 std::shared_ptr<rules::BoardRules>(
+                     const_cast<RoutingBoard&>(source).rules_shared()))
+    , bounding_box_(source.bounding_box_)
+    , board_communication_(source.board_communication_)
+    , components_(source.components_)
+    , library_(source.library_)
+{
+    // Items are copied below; search trees are rebuilt by insert_item.
+    for (Item* src_item : source.items_)
+    {
+        auto copied = src_item->copy(src_item->get_id());
+        if (copied)
+        {
+            copied->set_board(this);
+            insert_item(copied.release());
+        }
+    }
+    set_last_item_id(source.get_max_generated_id());
+}
+
+std::unique_ptr<RoutingBoard> RoutingBoard::deep_copy() const
+{
+    return std::unique_ptr<RoutingBoard>(new RoutingBoard(*this, DeepCopyTag{}));
+}
+
+uint64_t RoutingBoard::state_hash() const
+{
+    // FNV-1a over items in descending id order (Java's item-list order).
+    constexpr uint64_t FNV_OFFSET = 14695981039346656037ULL;
+    constexpr uint64_t FNV_PRIME  = 1099511628211ULL;
+    uint64_t hash = FNV_OFFSET;
+    auto mix = [&](uint64_t v) {
+        hash ^= v;
+        hash *= FNV_PRIME;
+    };
+    // items_ is sorted ascending; iterate in reverse for descending id order.
+    for (auto it = items_.rbegin(); it != items_.rend(); ++it)
+    {
+        Item* item = *it;
+        mix(static_cast<uint64_t>(item->get_id()));
+        // type tag: 1=via, 2=pin, 3=trace, 4=other
+        uint64_t type_tag = item->is_via() ? 1 : item->is_pin() ? 2 : item->is_trace() ? 3 : 4;
+        mix(type_tag);
+        for (int net_no : item->get_net_nos())
+        {
+            mix(static_cast<uint64_t>(net_no));
+        }
+        mix(static_cast<uint64_t>(item->first_layer()));
+        mix(static_cast<uint64_t>(item->last_layer()));
+        const auto& bb = item->get_bounding_box();
+        mix(static_cast<uint64_t>(bb.ll.x));
+        mix(static_cast<uint64_t>(bb.ll.y));
+        mix(static_cast<uint64_t>(bb.ur.x));
+        mix(static_cast<uint64_t>(bb.ur.y));
+    }
+    return hash;
 }
 
 } // namespace freerouting::board

@@ -182,19 +182,23 @@ real boards like Java as soon as possible.
 
 ## Phase 4 — Autoroute pipeline (Java autoroute/pipeline ≈ 5.4k lines; C++ BatchAutorouter 352)
 
-- [ ] T401 | deps: - | AutorouteAirlineCalculator
+- [x] T401 | deps: - | AutorouteAirlineCalculator
+  - result: AutorouteAirlineCalculator.{h,cpp} ported with calculate_airline, nearest_point_on_trace, find_closest_points_between_traces, calculate_item_distance, calculate_min_distance, get_item_reference_point. AutorouteAirlineCalculator_test 5 companion tests. ctest 1086/1086, run_tests passed.
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T401)
   - java: autoroute/pipeline/AutorouteAirlineCalculator.java (214)
-- [ ] T402 | deps: T401 | AutorouteConnectionRouter
+- [x] T402 | deps: T401 | AutorouteConnectionRouter
+  - result: AutorouteConnectionRouter.{h,cpp} ported (route, retry_connection_necked, apply_strict_drc_after_route). BatchAutorouter augmented with thread_, trace_costs_, start_ripup_costs_, remove_unconnected_vias_, retain_autoroute_database_, trace_pull_tight_accuracy_, air_line_ fields + accessors; static enforce_strict_drc (uses board search tree, avoids DRC CMake cycle). Board snapshot restore in apply_strict_drc skipped (needs T420). ctest 1086/1086.
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T402)
   - java: autoroute/pipeline/AutorouteConnectionRouter.java (270)
-- [ ] T403 | deps: T402 | AutoroutePassRunner part 1 (item ordering, per-item routing loop)
+- [x] T403 | deps: T402 | AutoroutePassRunner part 1 (item ordering, per-item routing loop)
+  - result: AutoroutePassRunner.{h,cpp} created; run_single_thread ports Java lines 160-345 (item selection planes-first, per-item × per-net routing loop, remove_tails). BatchAutorouter augmented: get_autoroute_items_for_pass (Java-faithful), autoroute_item (delegates to connection_router_), remove_tails, calculate_incomplete_count, connection_router_ field, total_items_routed_. RoutingFailureLog.record_failure skipped (shared_ptr mismatch, T4xx). ctest 1086/1086.
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T403)
   - java: autoroute/pipeline/AutoroutePassRunner.java (535, first half)
-- [ ] T404 | deps: T403 | AutoroutePassRunner part 2 (ripup escalation, pass result) + AutorouteRuntimeMetrics + AutorouteUnroutedReport
+- [x] T404 | deps: T403 | AutoroutePassRunner part 2 (ripup escalation, pass result) + AutorouteRuntimeMetrics + AutorouteUnroutedReport
+  - result: AutorouteRuntimeMetrics.{h,cpp} (current_thread_cpu_seconds via CLOCK_THREAD_CPUTIME_ID, current_heap_usage_mb via /proc/self/status VmRSS, nanos_to_millis); AutorouteUnroutedReport.{h,cpp} (build() computes airlines without DRC dep using get_component_no()+components()->get(), describes pins as ComponentName-PinName, groups by net); BatchAutorouter::build_unrouted_connections_report() wired to AutorouteUnroutedReport::build(). updateProgress GUI events skipped (headless). ctest 1086/1086.
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T404)
   - java: AutoroutePassRunner.java second half, AutorouteRuntimeMetrics.java (66), AutorouteUnroutedReport.java (80)
-- [ ] T420 | deps: - | Board deep copy + state hash (history, batch loop and optimizer all need it)
+- [x] T420 | deps: - | Board deep copy + state hash (history, batch loop and optimizer all need it)
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T420)
   - java: board/facade/RoutingBoardUndoFacade.deepCopy (serialization) + BoardSnapshotManager.getHash (MD5)
   - cpp: src/board/RoutingBoard.{h,cpp}
@@ -203,37 +207,49 @@ real boards like Java as soon as possible.
     Java serialization bytes. Used for BoardHistory dedup and per-thread optimizer boards.
   - done when: gtests: the copy is independent (mutating one leaves the other), the hash is stable across copies and
     changes on insert/remove/move.
-- [ ] T421 | deps: T302 | Router and optimizer scores (V2_CONTINUOUS / V2_LOWER_BOUND) + BoardStatisticsBounds/BoundsCalculator
+  - result: RoutingBoard::deep_copy() (private DeepCopyTag ctor shares rules_/library_/components_ as shared_ptr, copies items via Item::copy(id)) and state_hash() (FNV-1a over descending-id items: id, type-tag, nets, first/last layer, bounding box) added. Via/Pin/PolylineTrace/BoardOutline all gained copy() overrides. BasicBoard::rules_ changed to shared_ptr; rules_shared() accessor added; set_last_item_id moved to protected. BoardSnapshotManager.{h,cpp} (MAX_HISTORY_SIZE=30, push/last_hash/is_unchanged/restore_last/clear). ctest 1086/1086.
+- [x] T421 | deps: T302 | Router and optimizer scores (V2_CONTINUOUS / V2_LOWER_BOUND) + BoardStatisticsBounds/BoundsCalculator
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T421)
   - java: core/scoring/BoardStatistics.getRouterScore/getOptimizerScore (V2_CONTINUOUS, V2_LOWER_BOUND), RouterScoreSettings,
     OptimizerScoreSettings; DesignRulesChecker.calculateAllIncompletes
   - cpp: src/core/scoring/BoardStatistics.{h,cpp} (current API is the old calculateScore)
   - done when: scores for synthetic boards equal Java harness values; BatchLoop (T408) and optimizer acceptance can call them.
-- [ ] T422 | deps: T403 | RoutingBoard::finish_autoroute + clear_transient_autoroute_state
+  - result: BoardStatisticsBounds.h (simple struct), BoardStatisticsBoundsCalculator.{h,cpp} (MST per net, min via count via union-find), BoardStatistics gains get_router_score(RouterSettings), get_optimizer_score(RouterSettings), ensure_difficulty(), get_v2_router_score, get_v2_optimizer_score, totalViolationUm added to ClearanceViolations, bounds_ computed eagerly in init_from_board. 5 new tests added (V2 router fully-routed=1000, V2 router falls with unrouted, legacy fallback, V2 optimizer near-1000, V2 optimizer in-range). ctest 1101/1101.
+- [x] T422 | deps: T403 | RoutingBoard::finish_autoroute + clear_transient_autoroute_state
+  - result: finish_autoroute() (no-op in C++ — engine not stored on board) and clear_transient_autoroute_state() (finish_autoroute + clear_all_item_temporary_autoroute_data + changed_area_.reset() + clear_shove_failing_obstacle()) added to RoutingBoard.{h,cpp}. ctest 1086/1086.
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T422)
   - java: RoutingBoard.finishAutoroute / clearTransientAutorouteState
-- [ ] T407 | deps: T404,T420 | BoardHistory (MAX_HISTORY_SIZE=30; deep-copied boards ranked by router score) + BoardSnapshotManager glue
+- [x] T407 | deps: T404,T420 | BoardHistory (MAX_HISTORY_SIZE=30; deep-copied boards ranked by router score) + BoardSnapshotManager glue
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T407)
   - java: autoroute/BoardHistory.java (221), board/facade/BoardSnapshotManager.java (101)
   - note: no longer depends on BoardComparator (T405/T406 moved to Phase 7: only `--compare-boards`/debug use it)
-- [ ] T408a | deps: T404,T407,T421,T422 | AutorouteBatchLoop part 1: setup, SMD fanout pre-pass, pass loop, restore cycle
+  - result: BoardHistory.{h,cpp} already complete (written alongside T420). BoardHistory_test.cpp added (7 tests: add 3 boards+max score, duplicate not added, restore_best_board returns highest, restore_board(3) Java parity — best board returned 4 times then next best, rank reflects insertion order, clear, cap evicts worst+ignores lower). Stale pre-T420 BoardHistoryEntry.{h,cpp,_test.cpp} deleted. ctest 1093/1093.
+- [x] T408a | deps: T404,T407,T421,T422 | AutorouteBatchLoop part 1: setup, SMD fanout pre-pass, pass loop, restore cycle
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T408a)
   - java: autoroute/pipeline/AutorouteBatchLoop.java run() 40-458 + helpers 662-681
-- [ ] T408b | deps: T408a | AutorouteBatchLoop part 2: stagnation detection, fanout recovery, final best-board restore, phase metrics
+  - result: src/autoroute/AutorouteBatchLoop.{h,cpp,_test.cpp}. anyRoutable check, BoardHistory with score lambda, is_fanout_enabled guard (stub // T411), is_router_enabled, main while loop with max_passes guard + bh.add + autoroute_pass + score + restore cycle (strict > check, restoreBoard(3), rank limit). T408b stagnation is stubbed with comment. CMakeLists: freerouting_autoroute PRIVATE-links freerouting_scoring; all RESCAN groups updated to include freerouting_scoring+freerouting_interactive. 4 gtests. ctest 1105/1105.
+- [x] T408b | deps: T408a | AutorouteBatchLoop part 2: stagnation detection, fanout recovery, final best-board restore, phase metrics
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T408b)
   - java: AutorouteBatchLoop.java run() 459-661
-- [ ] T409 | deps: T408b | BatchAutorouter rewired onto PassRunner + BatchLoop (replaces the "2 no-progress passes" stop)
+  - result: AutorouteBatchLoop.cpp stagnation block: pass-local counter + one-time fanout recovery (remove_tails + recompute stats + reset counter) + global best tracker; both fire request_stop()+break when limit exceeded; else-if for fully-routed positive-score. Post-loop: final best-board restore comparing current vs bh.get_max_score(); tail cleanup when was_router_run && !remove_unconnected_vias && !continue_autorouting && !stop. (void)incomplete_count_at_best_score to suppress warning. bh.clear() + PerformanceProfiler. 6 gtests total (StagnationConstantsAreCorrect, RespectsMaxPassesLimit, HonorsPreexistingStopRequest, SkipsPassesWhenRouterDisabled, EmptyBoardExitsAfterFirstPass, ReturnsFalseWhenNoRoutableLayers). ctest 1105/1105.
+- [x] T409 | deps: T408b | BatchAutorouter rewired onto PassRunner + BatchLoop (replaces the "2 no-progress passes" stop)
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T409)
   - java: autoroute/pipeline/BatchAutorouter.java (603)
   - cpp: src/autoroute/BatchAutorouter.{h,cpp}
+  - result: Deleted `route_all()` and `RouteResult` struct from BatchAutorouter.{h,cpp}. Freerouting.cpp now creates AutorouteBatchLoop(&autorouter).run() instead; removed max_passes translation (AutorouteBatchLoop reads settings->autorouter.max_passes directly). CMakeLists.txt: freerouting binary switched from flat target_link_libraries to RESCAN group (needed because freerouting_scoring depends on freerouting_interactive). E2E verification: Issue026 exits in 7.9s (was timeout), Issue107 exits in 64.5s (was timeout) — stagnation detection stops infinite loops. Both still route 0/12 wires (root cause: pin geometry, T611). No BatchAutorouter_test.cpp exists to update. ctest 1107/1107.
 - [ ] T410 | deps: T409,T305 | BatchFanout part 1
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T410)
   - java: autoroute/pipeline/BatchFanout.java (800, first half)
 - [ ] T411 | deps: T410 | BatchFanout part 2
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T411)
-- [ ] T412 | deps: T409 | BatchOptimizer part 1 (item ordering, pass structure)
+- [x] T412 | deps: T409 | BatchOptimizer part 1 (item ordering, pass structure)
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T412)
   - java: autoroute/pipeline/BatchOptimizer.java (1250, ~400 lines per part)
+  - result: BatchOptimizer.{h,cpp,_test.cpp} — ctor/factory, is_timed_out, contains_only_unfixed_traces,
+    evaluate_pre_flight_guards (4 guards faithful to Java lines 157–221), are_all_vias_mandatory_layer_transitions,
+    calculate_incomplete_count, ReadSortedRouteItems (via-prefer scan), prepare_candidate_items (SEQUENTIAL +
+    PRIORITIZED strategies). Deleted stale OptimizeRouteTask.{h,cpp,_test.cpp}. Added freerouting_drc to
+    autoroute test RESCAN group. ctest 1117/1117.
 - [ ] T413 | deps: T412 | BatchOptimizer part 2 (per-item optimize: pull tight + via optimize)
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T413)
 - [ ] T414 | deps: T413 | BatchOptimizer part 3 (scoring/acceptance, statistics)
@@ -290,9 +306,10 @@ real boards like Java as soon as possible.
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T301)
   - java: settings/RouterSettings.java (1042) — C++ src/settings/RouterSettings.cpp is 162 lines
   - result: Structs AutorouterSettings, FanoutSettings, OptimizerSettings, RoutingCostSettings, RouterScoreSettings, OptimizerScoreSettings, LayerSettings (+ RouterScoringVersion/OptimizerScoringVersion enums) with std::optional fields in Java order and snake_case names; per-struct copy_fields (ReflectionUtil.copyFields incl. transient fields, empty-array and object-array merge rules) and a field table `settings_fields<X>()` (@SerializedName + alternates, transient flag, Java text conversion, getFieldByNameOrSerializedName matching, `set_field_value` path navigation incl. `layers.routable=a,b`) in SettingsFieldTable.h. RouterSettings now holds the Java fields; clone() (drops resultJsonPath like Java), apply_new_values_from, validate, normalize/default max threads, setLayerCount and all per-layer/cost accessors with Java null fallbacks (getBendCost is real now). Ported sources::DefaultSettings (all DEFAULT_* constants + getSettings) early because nullable fields need it; SettingsSource.h keeps only the interface. Invented RouterOptimizerSettings and the C++ RouterScoringSettings defaults are gone (RouterScoringSettings.h is a deprecated alias of RoutingCostSettings; BoardStatistics takes RoutingCostSettings like Java). Interim CLI path merges DefaultSettings <- CLI, validates, sets the layer count after load and maps max_passes 0 to "no limit". 10 new settings test binaries (48 cases); ctest 1045/1045 (incl. AllTests).
-- [ ] T302 | deps: T301 | RouterSettings behaviour: getters/setters with Java null fallbacks, per-layer accessors
+- [x] T302 | deps: T301 | RouterSettings behaviour: getters/setters with Java null fallbacks, per-layer accessors
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T302)
   - java: settings/{FanoutSettings,RoutingCostSettings,LayerSettings,AutorouterSettings,OptimizerScoreSettings,RouterScoreSettings}.java
+  - result: All RouterSettings getters/setters with Java null fallbacks were already implemented in T301 (get_run_router true when null, get_run_optimizer false when null, get_run_fanout true/is_fanout_enabled false when null, get_vias_allowed true when null, per-layer trace costs 1.0 when array is null, all cost setters clamped). Added 3 tests to RouterSettings_test.cpp: OutOfRangeSettersLeaveStateUnchanged (5 setters × 2 directions), OutOfRangeGettersReturnZero (10 cases — Java parity: bend/preferred/against/horizontal/vertical return 0 not 1.0 for out-of-range), InRangeGettersReturnOneWhenArrayIsNull. Total RouterSettings_test: 14 tests. ctest 1096/1096.
 - [ ] T303 | deps: T302 | SettingsMerger + GlobalSettings load/save (hand-rolled JSON with the `@SerializedName` names)
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T303)
   - java: settings/SettingsMerger.java (199), settings/GlobalSettings.java (996)

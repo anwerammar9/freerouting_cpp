@@ -17,6 +17,7 @@
 #include "board/Via.h"
 #include "board/ComponentOutline.h"
 #include "constants/Constants.h"
+#include "core/scoring/BoardStatisticsBoundsCalculator.h"
 #include "geometry/planar/Point.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Polyline.h"
@@ -25,6 +26,7 @@
 #include "rules/NetClass.h"
 #include "interactive/RatsNest.h"
 #include "logger/FRLogger.h"
+#include "settings/sources/DefaultSettings.h"
 
 namespace freerouting {
 namespace core {
@@ -472,6 +474,10 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
         traces_.totalVerticalLength *= static_cast<float>(factor);
         traces_.totalAngledLength *= static_cast<float>(factor);
     }
+
+    // Lower bounds for V2 optimizer score. Computed eagerly from the board
+    // while we still have the board pointer.
+    bounds_ = BoardStatisticsBoundsCalculator::calculate(*board);
 }
 
 std::string BoardStatistics::toString() const {
@@ -529,6 +535,151 @@ float BoardStatistics::getNormalizedScore(const settings::RoutingCostSettings& s
         return 0.0f;
     }
     return std::max(0.0f, calculateScore(scoringSettings) / maximumScore) * 1000.0f;
+}
+
+float BoardStatistics::get_legacy_normalized_score(const settings::RoutingCostSettings& scoring_settings)
+{
+    return getNormalizedScore(scoring_settings);
+}
+
+void BoardStatistics::ensure_difficulty()
+{
+    if (difficulty_.difficultyD != 0.0f)
+        return;
+
+    if (difficulty_.pinCount <= 0)
+    {
+        if (items_.pinCount > 0)
+            difficulty_.pinCount = items_.pinCount;
+        else if (pads_.totalCount > 0)
+            difficulty_.pinCount = pads_.totalCount;
+        else
+            difficulty_.pinCount = 0;
+    }
+
+    if (difficulty_.signalLayerCount <= 0)
+    {
+        if (layers_.signalCount > 0)
+            difficulty_.signalLayerCount = layers_.signalCount;
+        else if (layers_.totalCount > 0)
+            difficulty_.signalLayerCount = layers_.totalCount;
+        else
+            difficulty_.signalLayerCount = 0;
+    }
+
+    if (difficulty_.complexityC <= 0)
+    {
+        int pins   = difficulty_.pinCount;
+        int layers = difficulty_.signalLayerCount;
+        difficulty_.complexityC = std::max(1, pins * layers);
+    }
+
+    difficulty_.difficultyD = static_cast<float>(difficulty_.complexityC);
+}
+
+settings::RoutingCostSettings BoardStatistics::legacy_scoring_or_default(const settings::RouterSettings& settings)
+{
+    // Java parity: if scoring.unroutedNetPenalty is non-null, the caller has configured it;
+    // otherwise fall back to the default settings. The C++ RoutingCostSettings uses optionals:
+    // a default-constructed RouterSettings has all null scoring fields.
+    if (settings.scoring.unrouted_net_penalty.has_value())
+        return settings.scoring;
+    return settings::sources::DefaultSettings::create_settings().scoring;
+}
+
+float BoardStatistics::get_router_score(const settings::RouterSettings& settings)
+{
+    if (settings.router_scoring.version.has_value()
+        && *settings.router_scoring.version == settings::RouterScoringVersion::V2_CONTINUOUS)
+    {
+        return get_v2_router_score(settings.router_scoring);
+    }
+    return get_legacy_normalized_score(legacy_scoring_or_default(settings));
+}
+
+float BoardStatistics::get_optimizer_score(const settings::RouterSettings& settings)
+{
+    if (settings.optimizer_scoring.version.has_value()
+        && *settings.optimizer_scoring.version == settings::OptimizerScoringVersion::V2_LOWER_BOUND)
+    {
+        return get_v2_optimizer_score(settings.optimizer_scoring);
+    }
+    return get_legacy_normalized_score(legacy_scoring_or_default(settings));
+}
+
+float BoardStatistics::get_v2_router_score(const settings::RouterScoreSettings& s)
+{
+    ensure_difficulty();
+    double difficulty    = std::max(1.0, static_cast<double>(difficulty_.difficultyD));
+    double connections   = std::max(0, connections_.maximumCount);
+    double incomplete    = std::max(0, connections_.incompleteCount);
+    double violation_cnt = std::max(0, clearanceViolations_.totalCount);
+    double violation_depth = std::max(0.0, clearanceViolations_.totalViolationUm);
+
+    double split            = std::min(1.0, std::max(0.0, static_cast<double>(value_or_default(s.unrouted_free_fraction, 0.5f))));
+    double first_half_wt    = value_or_default(s.unrouted_first_half_weight,  1000.0f / 3.0f);
+    double second_half_wt   = value_or_default(s.unrouted_second_half_weight, 2000.0f / 3.0f);
+
+    double open_fraction = (connections > 0) ? incomplete / connections : 0.0;
+    double first_half_open, second_half_open;
+    if (connections <= 0)
+    {
+        first_half_open = 0.0;
+        second_half_open = 0.0;
+    }
+    else if (split <= 0.0)
+    {
+        first_half_open = 0.0;
+        second_half_open = open_fraction;
+    }
+    else if (split >= 1.0)
+    {
+        first_half_open = open_fraction;
+        second_half_open = 0.0;
+    }
+    else
+    {
+        first_half_open  = std::min(1.0, std::max(0.0, (open_fraction - split) / (1.0 - split)));
+        second_half_open = std::min(1.0, open_fraction / split);
+    }
+
+    double unrouted_penalty = first_half_wt * first_half_open + second_half_wt * second_half_open;
+    double depth_scale = std::max(1.0, static_cast<double>(value_or_default(s.clearance_violation_depth_scale, 1000.0f)));
+    double drc_penalty =
+        value_or_default(s.clearance_violation_count_weight, 25.0f) * violation_cnt / difficulty
+        + value_or_default(s.clearance_violation_depth_weight, 300.0f) * violation_depth / depth_scale / difficulty;
+
+    return static_cast<float>(std::max(0.0, 1000.0 - unrouted_penalty - drc_penalty));
+}
+
+float BoardStatistics::get_v2_optimizer_score(const settings::OptimizerScoreSettings& s)
+{
+    ensure_difficulty();
+    double difficulty         = std::max(1.0, static_cast<double>(difficulty_.difficultyD));
+    double min_trace_length   = std::max(0.0, static_cast<double>(bounds_.min_trace_length_mm.value_or(0.0f)));
+    double min_via_count      = std::max(0, bounds_.min_via_count.value_or(0));
+    double min_bend_count     = std::max(0, bounds_.min_bend_count.value_or(0));
+    double actual_trace_len   = std::max(0.0, static_cast<double>(traces_.totalLengthMm));
+    double actual_via_count   = std::max(0, vias_.totalCount);
+    double actual_bend_count  = std::max(0, bends_.totalCount);
+
+    double length_floor       = std::max(0.0, static_cast<double>(value_or_default(s.length_floor, 1.0f)));
+    double difficulty_floor   = std::max(1.0, static_cast<double>(value_or_default(s.difficulty_scale_floor, 1.0f)));
+
+    double length_penalty =
+        value_or_default(s.excess_wire_length_weight, 1000.0f)
+        * std::max(0.0, actual_trace_len - min_trace_length)
+        / std::max(min_trace_length, length_floor);
+    double via_penalty =
+        value_or_default(s.excess_via_weight, 2000.0f)
+        * std::max(0.0, actual_via_count - min_via_count)
+        / std::max(difficulty, difficulty_floor);
+    double bend_penalty =
+        value_or_default(s.excess_bend_weight, 500.0f)
+        * std::max(0.0, actual_bend_count - min_bend_count)
+        / std::max(difficulty, difficulty_floor);
+
+    return static_cast<float>(std::max(0.0, 1000.0 - length_penalty - via_penalty - bend_penalty));
 }
 
 } // namespace scoring

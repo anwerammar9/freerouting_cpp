@@ -26,6 +26,8 @@ public:
     BoardOutline(std::vector<std::shared_ptr<geometry::planar::PolylineShape>> p_shapes, int p_clearance_class_no,
         int p_id_no, BasicBoard* p_board);
 
+    std::unique_ptr<Item> copy(int p_id_no) const override;
+
     int tile_shape_count() const override;
     int shape_layer(int p_index) const override;
     bool is_obstacle(const Item* p_other) const override;

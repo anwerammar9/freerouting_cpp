@@ -36,6 +36,8 @@ public:
                   int p_clearance_type, int p_id_no, int p_group_no,
                   FixedState p_fixed_state);
 
+    std::unique_ptr<Item> copy(int p_id_no) const override;
+
     const geometry::planar::Point& first_corner() const override;
     const geometry::planar::Point& last_corner() const override;
     const std::vector<std::shared_ptr<geometry::planar::Point>>& corners() const override;

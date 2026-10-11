@@ -31,6 +31,9 @@ class BasicBoard
 public:
     BasicBoard(const LayerStructure& p_layer_structure,
                std::unique_ptr<rules::BoardRules> p_rules);
+    /** Non-owning overload used by RoutingBoard::deep_copy() to share rules. */
+    BasicBoard(const LayerStructure& p_layer_structure,
+               std::shared_ptr<rules::BoardRules> p_rules);
     virtual ~BasicBoard();
 
     int get_layer_count() const { return layer_structure_.layer_count(); }
@@ -44,6 +47,9 @@ public:
      * the pin edge to turn distance through the connection inserter).
      */
     rules::BoardRules& mutable_rules() { return *rules_; }
+
+    /** Returns the shared_ptr to rules (for deep copy sharing). */
+    std::shared_ptr<rules::BoardRules> rules_shared() { return rules_; }
 
     /**
      * Returns the bounding box of the board. The default implementation
@@ -180,9 +186,12 @@ public:
 
     std::string to_string() const { return "BasicBoard"; }
 
+protected:
+    void set_last_item_id(int p_id) { last_item_id_ = p_id; }
+
 private:
     LayerStructure layer_structure_;
-    std::unique_ptr<rules::BoardRules> rules_;
+    std::shared_ptr<rules::BoardRules> rules_;
     std::unique_ptr<SearchTreeManager> search_tree_manager_;
     bool flip_style_rotate_first_ = false;
     int last_item_id_ = 0;

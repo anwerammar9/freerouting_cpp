@@ -39,6 +39,14 @@ BasicBoard::BasicBoard(const LayerStructure& p_layer_structure,
 {
 }
 
+BasicBoard::BasicBoard(const LayerStructure& p_layer_structure,
+                       std::shared_ptr<rules::BoardRules> p_rules)
+    : layer_structure_(p_layer_structure)
+    , rules_(std::move(p_rules))
+    , search_tree_manager_(std::make_unique<SearchTreeManager>(this))
+{
+}
+
 BasicBoard::~BasicBoard() = default;
 
 geometry::planar::IntBox BasicBoard::get_bounding_box() const

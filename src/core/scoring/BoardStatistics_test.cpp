@@ -10,6 +10,9 @@
 #include "board/PolylineTrace.h"
 #include "board/Layer.h"
 #include "board/SearchTreeManager.h"
+#include "settings/RouterSettings.h"
+#include "settings/RouterScoringVersion.h"
+#include "settings/OptimizerScoringVersion.h"
 #include "settings/RoutingCostSettings.h"
 #include "settings/sources/DefaultSettings.h"
 #include "board/Unit.h"
@@ -265,4 +268,117 @@ TEST(BoardStatisticsTest, NormalizedScoreZeroForNoConnections) {
     // guard must clamp the result to zero.
     EXPECT_LE(stats.getMaximumScore(settings), 0.0f);
     EXPECT_FLOAT_EQ(stats.getNormalizedScore(settings), 0.0f);
+}
+
+// ---- T421: V2 router and optimizer scoring ----
+
+TEST(BoardStatisticsTest, V2RouterScoreFullyRoutedBoardIs1000) {
+    // Board with 2 pins on net1, connected by a trace → no incompletes, no DRC
+    // violations. V2_CONTINUOUS router score should be 1000.
+    std::vector<std::shared_ptr<Layer>> layers;
+    layers.push_back(std::make_shared<Layer>("Top", true));
+    layers.push_back(std::make_shared<Layer>("Bottom", true));
+    LayerStructure layer_structure(layers);
+    auto rules = std::make_unique<BoardRules>(layer_structure, 1);
+    rules->get_nets().add("net1", 1, false);
+    auto board = std::make_shared<RoutingBoard>(IntBox(0, 0, 10000, 10000),
+                                                layer_structure, std::move(rules), nullptr);
+    insert_smd_pin(board.get(), IntPoint(200, 200), {1});
+    insert_smd_pin(board.get(), IntPoint(4000, 200), {1});
+    insert_trace_on_layer0(board.get(), {IntPoint(200, 200), IntPoint(4000, 200)}, {1});
+
+    BoardStatistics stats(board.get());
+
+    RouterSettings router_settings;
+    router_settings.router_scoring.version = RouterScoringVersion::V2_CONTINUOUS;
+
+    float score = stats.get_router_score(router_settings);
+    EXPECT_FLOAT_EQ(score, 1000.0f);
+}
+
+TEST(BoardStatisticsTest, V2RouterScoreFallsWithUnrouted) {
+    // Board with 2 pins on net1, NOT connected → incompletes > 0.
+    // V2_CONTINUOUS router score must be < 1000 and >= 0.
+    std::vector<std::shared_ptr<Layer>> layers;
+    layers.push_back(std::make_shared<Layer>("Top", true));
+    layers.push_back(std::make_shared<Layer>("Bottom", true));
+    LayerStructure layer_structure(layers);
+    auto rules = std::make_unique<BoardRules>(layer_structure, 1);
+    rules->get_nets().add("net1", 1, false);
+    auto board = std::make_shared<RoutingBoard>(IntBox(0, 0, 10000, 10000),
+                                                layer_structure, std::move(rules), nullptr);
+    insert_smd_pin(board.get(), IntPoint(200, 200), {1});
+    insert_smd_pin(board.get(), IntPoint(4000, 200), {1});
+    // No trace → 1 incomplete connection.
+
+    BoardStatistics stats(board.get());
+
+    RouterSettings router_settings;
+    router_settings.router_scoring.version = RouterScoringVersion::V2_CONTINUOUS;
+
+    float score = stats.get_router_score(router_settings);
+    EXPECT_GE(score, 0.0f);
+    EXPECT_LT(score, 1000.0f);
+}
+
+TEST(BoardStatisticsTest, V2RouterScoreFallsBackToLegacyWhenVersionNotSet) {
+    // No version set → must delegate to legacy (getNormalizedScore).
+    auto board = make_test_board();
+    insert_smd_pin(board.get(), IntPoint(200, 200), {1});
+    insert_smd_pin(board.get(), IntPoint(4000, 200), {1});
+    insert_trace_on_layer0(board.get(), {IntPoint(200, 200), IntPoint(4000, 200)}, {1});
+
+    BoardStatistics stats(board.get());
+    RouterSettings default_settings;  // no version → V1_LEGACY path
+
+    float v2_score = stats.get_router_score(default_settings);
+    // Legacy normalized score is in [0, 1000].
+    EXPECT_GE(v2_score, 0.0f);
+    EXPECT_LE(v2_score, 1000.0f);
+}
+
+TEST(BoardStatisticsTest, V2OptimizerScoreFullyOptimizedIsNear1000) {
+    // Board where actual = lower bound (pins connected optimally on one layer).
+    // No excess wire, no excess vias, no excess bends → score close to 1000.
+    std::vector<std::shared_ptr<Layer>> layers;
+    layers.push_back(std::make_shared<Layer>("Top", true));
+    layers.push_back(std::make_shared<Layer>("Bottom", true));
+    LayerStructure layer_structure(layers);
+    auto rules = std::make_unique<BoardRules>(layer_structure, 1);
+    rules->get_nets().add("net1", 1, false);
+    auto board = std::make_shared<RoutingBoard>(IntBox(0, 0, 10000, 10000),
+                                                layer_structure, std::move(rules), nullptr);
+    // 2 pins at (200,200) and (4000,200) — straight horizontal trace = MST.
+    insert_smd_pin(board.get(), IntPoint(200, 200), {1});
+    insert_smd_pin(board.get(), IntPoint(4000, 200), {1});
+    insert_trace_on_layer0(board.get(), {IntPoint(200, 200), IntPoint(4000, 200)}, {1});
+
+    BoardStatistics stats(board.get());
+
+    RouterSettings router_settings;
+    router_settings.optimizer_scoring.version = OptimizerScoringVersion::V2_LOWER_BOUND;
+
+    float score = stats.get_optimizer_score(router_settings);
+    // Straight trace at MST distance → length_penalty ≈ 0, no excess vias/bends.
+    EXPECT_GE(score, 900.0f);
+    EXPECT_LE(score, 1000.0f);
+}
+
+TEST(BoardStatisticsTest, V2OptimizerScoreInRange) {
+    // General test: V2 optimizer score is always in [0, 1000].
+    auto board = make_test_board();
+    insert_smd_pin(board.get(), IntPoint(200, 200), {1});
+    insert_smd_pin(board.get(), IntPoint(4000, 200), {2});
+    insert_trace_on_layer0(board.get(),
+                           {IntPoint(200, 200), IntPoint(4000, 200), IntPoint(4000, 500)},
+                           {1});
+
+    BoardStatistics stats(board.get());
+
+    RouterSettings router_settings;
+    router_settings.optimizer_scoring.version = OptimizerScoringVersion::V2_LOWER_BOUND;
+
+    float score = stats.get_optimizer_score(router_settings);
+    EXPECT_GE(score, 0.0f);
+    EXPECT_LE(score, 1000.0f);
 }

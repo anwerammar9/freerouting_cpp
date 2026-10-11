@@ -3,6 +3,7 @@
 #include "management/HeadlessBoardManager.h"
 #include "board/RoutingBoard.h"
 #include "autoroute/BatchAutorouter.h"
+#include "autoroute/AutorouteBatchLoop.h"
 #include "designforms/specctra/BoardCountsDump.h"
 #include "designforms/specctra/DsnReader.h"
 #include "designforms/specctra/SessionWriter.h"
@@ -286,12 +287,15 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
     autorouter.set_board(routingJob.board.get());
     autorouter.set_settings(routingJob.router_settings);
 
-    // Java: autorouter.maxPasses == 0 means "no limit".
-    const int configured_max_passes = routingJob.router_settings.get_max_passes();
-    const int max_passes = configured_max_passes > 0 ? configured_max_passes : INT_MAX;
-    autoroute::RouteResult route_result = autorouter.route_all(max_passes, nullptr);
+    // Drive the full batch-loop (stagnation detection, history, fanout recovery).
+    // max_passes and stop-on-stagnation are handled inside AutorouteBatchLoop.
+    autoroute::AutorouteBatchLoop batch_loop(&autorouter);
+    const bool routing_completed = batch_loop.run();
 
-    logger::FRLogger::instance().info("DEBUG board items after route: " + std::to_string(routingJob.board->get_item_count()));
+    const int final_incomplete = autorouter.calculate_incomplete_count();
+    logger::FRLogger::instance().info(
+        "Routing " + std::string(routing_completed ? "completed" : "stopped")
+        + ". Incomplete connections: " + std::to_string(final_incomplete));
 
     // Write the resulting routes into the output SES file. Java writes the session with the job
     // name, the input file name without extension.
@@ -304,10 +308,7 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
 
     routingJob.set_state(core::RoutingJobState::COMPLETED);
 
-    logger::FRLogger::instance().info("Routing completed. Output file: " + globalSettings.initial_output_file);
-    logger::FRLogger::instance().info(
-        "  Routed: " + std::to_string(route_result.complete_count) +
-        "%  Incomplete: " + std::to_string(route_result.incomplete_count) + "%");
+    logger::FRLogger::instance().info("Output file: " + globalSettings.initial_output_file);
 
     return true;
 }

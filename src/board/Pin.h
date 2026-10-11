@@ -23,6 +23,7 @@ public:
         BasicBoard* p_board);
 
     bool is_pin() const override { return true; }
+    std::unique_ptr<Item> copy(int p_id_no) const override;
 
     /**
      * Returns the center point of this pin. If the center has not been

@@ -1,14 +1,22 @@
 #include "autoroute/BatchAutorouter.h"
+#include "autoroute/AutorouteConnectionRouter.h"
+#include "autoroute/AutorouteUnroutedReport.h"
 #include "autoroute/AutorouteEngine.h"
 #include "autoroute/AutorouteControl.h"
+#include "board/ConductionArea.h"
 #include "board/RoutingBoard.h"
 #include "board/Item.h"
+#include "board/SearchTreeManager.h"
+#include "board/ShapeSearchTree.h"
+#include "rules/Net.h"
 #include "settings/RouterSettings.h"
 #include "logger/FRLogger.h"
 #include "datastructures/Stoppable.h"
 
 #include <algorithm>
+#include <optional>
 #include <set>
+#include <unordered_set>
 #include <map>
 #include <cmath>
 
@@ -16,6 +24,7 @@ namespace freerouting::autoroute {
 
 BatchAutorouter::BatchAutorouter()
     : control_(std::make_unique<AutorouteControl>())
+    , connection_router_(std::make_unique<AutorouteConnectionRouter>(this))
 {
 }
 
@@ -167,152 +176,194 @@ int BatchAutorouter::count_nets_to_route() const
     return static_cast<int>(nets_with_items.size());
 }
 
-RouteResult BatchAutorouter::route_all(int p_max_passes, datastructures::Stoppable* p_stoppable)
+std::string BatchAutorouter::build_unrouted_connections_report() const
 {
-    RouteResult result;
+    return AutorouteUnroutedReport::build(board_);
+}
 
-    if (!board_)
+AutorouteAttemptResult BatchAutorouter::autoroute_item(
+    board::Item* item,
+    int route_net_no,
+    board::ItemSet& ripped_item_list,
+    std::map<board::Item*, int>& ripup_costs,
+    int ripup_pass_no)
+{
+    return connection_router_->route(item, route_net_no, ripped_item_list, ripup_costs, ripup_pass_no);
+}
+
+void BatchAutorouter::remove_tails(board::Item::StopConnectionOption p_option)
+{
+    if (!board_) return;
+    board_->start_marking_changed_area();
+    board_->remove_trace_tails(-1, p_option);
+    board_->opt_changed_area(
+        {},
+        nullptr,
+        trace_pull_tight_accuracy_,
+        thread_,
+        nullptr,
+        TIME_LIMIT_TO_PREVENT_ENDLESS_LOOP);
+}
+
+// Port of Java BatchAutorouter.getAutorouteItems(RoutingBoard board) (lines 347-433).
+// Planes first, then signal items; skips items already handled via connected set.
+std::vector<board::Item*> BatchAutorouter::get_autoroute_items_for_pass(
+    board::RoutingBoard* p_board) const
+{
+    if (p_board == nullptr) return {};
+
+    std::vector<board::Item*> plane_items;
+    std::vector<board::Item*> signal_items;
+    std::unordered_set<board::Item*> handled_items;
+
+    for (board::Item* current_item : p_board->get_connectable_items())
     {
-        freerouting::logger::FRLogger::instance().error("BatchAutorouter: no board set");
-        return result;
-    }
+        if (current_item == nullptr) continue;
 
-    freerouting::logger::FRLogger& logger = freerouting::logger::FRLogger::instance();
+        // Java: !currentItem.isRoutable() → i.e., it's a fixed endpoint (Pin/ConductionArea),
+        // not a movable trace or via.
+        if (current_item->is_trace() || current_item->is_via()) continue;
 
-    logger.info("Starting autoroute...");
-    logger.info("  Max passes: " + std::to_string(p_max_passes));
-    logger.info("  Layer count: " + std::to_string(board_->get_layer_count()));
+        if (handled_items.count(current_item)) continue;
 
-    const int pin_count = static_cast<int>(board_->get_pins().size());
-    logger.info("  Pins: " + std::to_string(pin_count));
+        bool needs_routing = false;
+        bool has_plane_net = false;
 
-    int item_count = board_->get_item_count();
-    logger.info("  Board items: " + std::to_string(item_count));
-
-    int initial_incomplete = count_incomplete_connections();
-    logger.info("  Initial incomplete connections: " + std::to_string(initial_incomplete));
-
-    if (initial_incomplete == 0)
-    {
-        result.success = true;
-        result.complete_count = 100;
-        result.incomplete_count = 0;
-        result.vias_removed = 0;
-        result.score = 1.0;
-        logger.info("Autoroute completed - nothing to route");
-        logger.info("  Complete: 100%");
-        return result;
-    }
-
-    int routed_count = 0;
-    int pass = 1;
-    int no_progress_passes = 0;
-    int debug_failures = 0;
-
-    const int via_costs = settings_ ? settings_->get_via_costs() : 1;
-
-    for (; pass <= p_max_passes && !stopped_; ++pass)
-    {
-        // Skip check if stoppable is null (headless mode)
-        if (p_stoppable && p_stoppable->is_stop_requested())
+        for (int i = 0; i < current_item->net_count(); ++i)
         {
-            break;
-        }
+            int current_net_no = current_item->get_net_no(i);
+            board::ItemSet connected_set = current_item->get_connected_set(current_net_no);
 
-        logger.info("Pass " + std::to_string(pass) + " of " + std::to_string(p_max_passes));
+            for (board::Item* ci : connected_set)
+            {
+                if (ci->net_count() <= 1) handled_items.insert(ci);
+            }
 
-        auto autoroute_items = get_autoroute_items();
-        logger.info("  Items to route: " + std::to_string(autoroute_items.size()));
+            int net_item_count =
+                static_cast<int>(p_board->get_connectable_items(current_net_no).size());
 
-        int pass_routed = 0;
-
-        // Interim pass body until the Java pipeline (AutoroutePassRunner /
-        // AutorouteConnectionRouter, TASKS T401-T409) is ported: every item
-        // with unconnected net members is routed through the Java-faithful
-        // RoutingBoard::autoroute facade, which builds a per-net
-        // AutorouteControl and routes the item's connected set to its
-        // unconnected set.
-        for (auto* item : autoroute_items)
-        {
-            if (p_stoppable && p_stoppable->is_stop_requested())
+            // Item is not yet fully connected AND has no ignored nets (not ported → always false)
+            if (static_cast<int>(connected_set.size()) < net_item_count)
             {
-                break;
-            }
-            if (item == nullptr || item->net_count() == 0)
-            {
-                continue;
-            }
-            const int net_no = item->get_net_no(0);
-            if (item->get_unconnected_set(net_no).empty())
-            {
-                continue;
-            }
-            auto route_result = board_->autoroute(item, settings_.get(), via_costs, p_stoppable, nullptr);
-            if (route_result.state == AutorouteAttemptState::ROUTED)
-            {
-                pass_routed++;
-                routed_count++;
-                routed_nets_.insert(net_no);
-            }
-            else if (debug_failures < 12)
-            {
-                logger.info("  FAIL net " + std::to_string(net_no) + ": " + route_result.details);
-                ++debug_failures;
+                rules::Net* net = p_board->get_rules().get_nets().get(current_net_no);
+                bool is_plane = net != nullptr && net->contains_plane();
+                if (is_plane)
+                {
+                    // Skip if already connected to a plane conduction area
+                    bool already_connected = false;
+                    for (board::Item* ci : connected_set)
+                    {
+                        if (dynamic_cast<board::ConductionArea*>(ci) != nullptr)
+                        {
+                            already_connected = true;
+                            break;
+                        }
+                    }
+                    if (already_connected) continue;
+                    has_plane_net = true;
+                }
+                needs_routing = true;
             }
         }
 
-        int current_incomplete = count_incomplete_connections();
-        logger.info("  Pass " + std::to_string(pass) + " routed: " + std::to_string(pass_routed));
-        logger.info("  Remaining incomplete: " + std::to_string(current_incomplete));
-
-        if (pass_routed > 0)
+        if (needs_routing)
         {
-            no_progress_passes = 0;
-        }
-        else
-        {
-            ++no_progress_passes;
-        }
-
-        if (current_incomplete == 0)
-        {
-            logger.info("All connections routed, stopping");
-            break;
-        }
-
-        if (no_progress_passes >= 2)
-        {
-            logger.info("No progress, stopping");
-            break;
+            if (has_plane_net)
+                plane_items.push_back(current_item);
+            else
+                signal_items.push_back(current_item);
         }
     }
 
-int final_incomplete = count_incomplete_connections();
-
-    result.success = true;
-    
-    // Calculate completion based on unique nets routed vs total nets
-    int nets_to_route = count_nets_to_route();
-    int nets_routed = static_cast<int>(routed_nets_.size());
-    
-    int reported_complete = (nets_to_route > 0) ? (nets_routed * 100) / nets_to_route : 100;
-    reported_complete = std::min(100, std::max(0, reported_complete));
-    
-    result.complete_count = reported_complete;
-    result.incomplete_count = 100 - result.complete_count;
-    result.vias_removed = 0;
-    result.score = result.complete_count / 100.0;
-
-    logger.info("Autoroute completed");
-    logger.info("  Passes: " + std::to_string(pass));
-    logger.info("  Unique nets routed: " + std::to_string(nets_routed) + " / " + std::to_string(nets_to_route));
-    logger.info("  Connections routed: " + std::to_string(routed_count));
-    logger.info("  Initial incomplete: " + std::to_string(initial_incomplete));
-    logger.info("  Final incomplete: " + std::to_string(final_incomplete));
-    logger.info("  Complete: " + std::to_string(result.complete_count) + "%");
-    logger.info("  Incomplete: " + std::to_string(result.incomplete_count) + "%");
-
+    // Planes first (leaves escape corridors around pads open for signal traces)
+    std::vector<board::Item*> result;
+    result.reserve(plane_items.size() + signal_items.size());
+    result.insert(result.end(), plane_items.begin(), plane_items.end());
+    result.insert(result.end(), signal_items.begin(), signal_items.end());
     return result;
+}
+
+namespace {
+
+/**
+ * Returns true if p_item has any clearance violation with another item on the board.
+ * Uses the same default-tree + overlapping_tree_entries_with_clearance approach as
+ * DesignRulesChecker::calculate_clearance_violations_for_item, but without importing
+ * freerouting_drc (which would create a CMake RESCAN cycle via interactive->board).
+ */
+bool item_has_clearance_violation(board::Item* p_item, board::RoutingBoard& p_board)
+{
+    board::ShapeSearchTree* default_tree =
+        p_board.search_tree_manager().get_default_tree();
+    if (default_tree == nullptr)
+    {
+        return false;
+    }
+
+    for (int i = 0; i < p_item->tile_shape_count(); ++i)
+    {
+        geometry::planar::IntOctagon tile_shape = p_item->get_tile_shape(i);
+        int layer = p_item->shape_layer(i);
+
+        auto overlapping = default_tree->overlapping_tree_entries_with_clearance(
+            tile_shape, layer, {}, p_item->get_clearance_class());
+
+        for (const auto& entry : overlapping)
+        {
+            auto* other = dynamic_cast<board::Item*>(entry.object);
+            if (other == nullptr || other == p_item)
+            {
+                continue;
+            }
+            if (other->is_obstacle(p_item))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+} // anonymous namespace
+
+// static
+std::optional<AutorouteAttemptResult> BatchAutorouter::enforce_strict_drc(
+    board::RoutingBoard* board, int route_net_no, int max_item_id_before)
+{
+    if (board == nullptr)
+    {
+        return AutorouteAttemptResult(AutorouteAttemptState::FAILED, "enforce_strict_drc: null board");
+    }
+
+    std::vector<board::Item*> new_items;
+    bool has_violation = false;
+
+    for (board::Item* current_item : board->get_connectable_items(route_net_no))
+    {
+        if (current_item == nullptr
+            || current_item->get_id() <= max_item_id_before
+            || (!current_item->is_trace() && !current_item->is_via()))
+        {
+            continue;
+        }
+        new_items.push_back(current_item);
+        if (!has_violation && item_has_clearance_violation(current_item, *board))
+        {
+            has_violation = true;
+        }
+    }
+
+    if (!has_violation)
+    {
+        return std::nullopt;
+    }
+
+    board->remove_items(new_items);
+    return AutorouteAttemptResult(
+        AutorouteAttemptState::FAILED,
+        "strict_drc: connection ripped because "
+            + std::to_string(new_items.size())
+            + " new item(s) included clearance violations");
 }
 
 } // namespace freerouting::autoroute

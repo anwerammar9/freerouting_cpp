@@ -244,3 +244,4 @@ std::optional<geometry::planar::FloatPoint> AutorouteAirlineCalculator::get_item
 }
 
 } // namespace freerouting::autoroute
+

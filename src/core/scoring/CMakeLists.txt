@@ -3,6 +3,7 @@
 
 set(SCORING_SOURCES
     BoardStatistics.cpp
+    BoardStatisticsBoundsCalculator.cpp
     ../BoardFileDetails.cpp
 )
 

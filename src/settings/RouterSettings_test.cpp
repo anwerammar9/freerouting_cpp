@@ -227,4 +227,73 @@ TEST(RouterSettingsTest, FieldTablePaths)
     EXPECT_TRUE(find_settings_field<RouterSettings>("layers")->is_transient);
 }
 
+// ---- T302 additions: out-of-range per-layer setters/getters ----
+
+// Java parity: out-of-range setters warn and return without changing state.
+TEST(RouterSettingsTest, OutOfRangeSettersLeaveStateUnchanged)
+{
+    RouterSettings settings(2);
+    settings.set_layer_active(0, false);   // valid: layer 0 inactive
+    settings.set_bend_cost(1, 3.0);        // valid: layer 1 bend cost 3
+    settings.set_preferred_direction_is_horizontal(0, true);  // valid: layer 0 horiz
+    settings.set_preferred_direction_trace_costs(0, 1.5);     // valid: layer 0 pref cost 1.5
+    settings.set_against_preferred_direction_trace_costs(1, 2.0);  // valid: layer 1 against 2.0
+
+    // Out-of-range calls must not modify any state.
+    settings.set_layer_active(5, true);
+    settings.set_layer_active(-1, false);
+    EXPECT_EQ(settings.get_layer_count(), 2);
+    EXPECT_FALSE(settings.is_layer_active(0));  // unchanged
+
+    settings.set_bend_cost(5, 9.0);
+    settings.set_bend_cost(-1, 9.0);
+    EXPECT_DOUBLE_EQ(settings.get_bend_cost(1), 3.0);  // unchanged
+
+    settings.set_preferred_direction_is_horizontal(5, false);
+    settings.set_preferred_direction_is_horizontal(-1, false);
+    EXPECT_TRUE(settings.get_preferred_direction_is_horizontal(0));  // unchanged
+
+    settings.set_preferred_direction_trace_costs(5, 9.0);
+    settings.set_preferred_direction_trace_costs(-1, 9.0);
+    EXPECT_DOUBLE_EQ(settings.get_preferred_direction_trace_costs(0), 1.5);  // unchanged
+
+    settings.set_against_preferred_direction_trace_costs(5, 9.0);
+    settings.set_against_preferred_direction_trace_costs(-1, 9.0);
+    EXPECT_DOUBLE_EQ(settings.get_against_preferred_direction_trace_costs(1), 2.0);  // unchanged
+}
+
+// Java parity: out-of-range getters return 0 (not 1.0), matching the Java FRLogger.warn+return path.
+TEST(RouterSettingsTest, OutOfRangeGettersReturnZero)
+{
+    RouterSettings settings(2);
+    settings.set_preferred_direction_trace_costs(0, 1.5);
+    settings.set_against_preferred_direction_trace_costs(0, 2.5);
+
+    EXPECT_DOUBLE_EQ(settings.get_bend_cost(-1), 0.0);
+    EXPECT_DOUBLE_EQ(settings.get_bend_cost(5), 0.0);
+
+    EXPECT_DOUBLE_EQ(settings.get_preferred_direction_trace_costs(-1), 0.0);
+    EXPECT_DOUBLE_EQ(settings.get_preferred_direction_trace_costs(5), 0.0);
+
+    EXPECT_DOUBLE_EQ(settings.get_against_preferred_direction_trace_costs(-1), 0.0);
+    EXPECT_DOUBLE_EQ(settings.get_against_preferred_direction_trace_costs(5), 0.0);
+
+    EXPECT_DOUBLE_EQ(settings.get_horizontal_trace_costs(-1), 0.0);
+    EXPECT_DOUBLE_EQ(settings.get_horizontal_trace_costs(5), 0.0);
+
+    EXPECT_DOUBLE_EQ(settings.get_vertical_trace_costs(-1), 0.0);
+    EXPECT_DOUBLE_EQ(settings.get_vertical_trace_costs(5), 0.0);
+}
+
+// Java parity: in-range getters return 1.0 when the cost array is null.
+TEST(RouterSettingsTest, InRangeGettersReturnOneWhenArrayIsNull)
+{
+    RouterSettings settings(3);
+    // No costs set yet → arrays are null.
+    EXPECT_DOUBLE_EQ(settings.get_preferred_direction_trace_costs(0), 1.0);
+    EXPECT_DOUBLE_EQ(settings.get_preferred_direction_trace_costs(2), 1.0);
+    EXPECT_DOUBLE_EQ(settings.get_against_preferred_direction_trace_costs(0), 1.0);
+    EXPECT_DOUBLE_EQ(settings.get_against_preferred_direction_trace_costs(2), 1.0);
+}
+
 } // namespace freerouting::settings
