@@ -88,6 +88,24 @@ public:
     const settings::RouterSettings& get_settings() const { return settings_; }
 
     /**
+     * Main optimizer entry point: runs passes until max_passes, max_items, timeout, or threshold.
+     * Java runBatchLoop().
+     */
+    void run_batch_loop();
+
+    /**
+     * Returns non-empty rejection reason when the candidate board should be discarded,
+     * or empty string when it is accepted (score improved, no DRC/connectivity regression).
+     * Java optimizerCandidateRejectionReason().
+     */
+    static std::string optimizer_candidate_rejection_reason(
+        int incumbent_incomplete_count,
+        int incumbent_clearance_violation_count,
+        float incumbent_optimizer_score,
+        const core::scoring::BoardStatistics& candidate,
+        float candidate_optimizer_score);
+
+    /**
      * Runs one optimization pass over all candidate items.
      * Returns improvement fraction [0,1] or -1 to force the loop to continue.
      * Java optRoutePass(int, boolean).
@@ -149,9 +167,16 @@ public:
     std::vector<int> prepare_candidate_items();
 
 protected:
-    board::RoutingBoard* board_;
+    /** Restores board_ from best_board_ (Java restoreIncumbentBoard). */
+    void restore_incumbent_board();
+
+    board::RoutingBoard* board_;          // non-owning (points at owned_board_ after first restore)
     settings::RouterSettings settings_;
     datastructures::Stoppable* thread_ = nullptr;
+
+    std::unique_ptr<board::RoutingBoard> best_board_;
+    // Holds ownership of restored board copies so board_ stays valid.
+    std::unique_ptr<board::RoutingBoard> owned_board_;
 
     // Sorted item reader; valid only during prepare_candidate_items().
     std::unique_ptr<ReadSortedRouteItems> sorted_route_items_;

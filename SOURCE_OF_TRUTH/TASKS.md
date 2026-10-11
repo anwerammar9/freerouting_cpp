@@ -256,8 +256,14 @@ real boards like Java as soon as possible.
     opt_route_item_on_board (854–941, static), get_item_position (943–950). Added total_weighted_trace_length()
     accessor to BoardStatistics. Fixed forward-decl bug (class ItemSet → removed; ItemSet is a using alias).
     4 new gtests. ctest 1121/1121.
-- [ ] T414 | deps: T413 | BatchOptimizer part 3 (scoring/acceptance, statistics)
+- [x] T414 | deps: T413 | BatchOptimizer part 3 (scoring/acceptance, statistics)
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T414)
+  - result: Implemented run_batch_loop(), restore_incumbent_board(), optimizer_candidate_rejection_reason(),
+    and parse_timespan_seconds() helper. Ports Java lines 280-587 faithfully: preflight guard bypass,
+    best-board tracking with deep_copy, improvement threshold (default 2.5%), timeout via
+    settings.optimizer.timeout_string, per-pass acceptance/rejection with CONNECTIVITY_REGRESSION /
+    DRC_COUNT_REGRESSION / OPTIMIZER_SCORE_NOT_IMPROVED reasons, final best-board restore on regression.
+    4 new gtests (rejection reasons + RunBatchLoopEmptyBoard). 18/18 BatchOptimizer tests pass. ctest all pass.
 - [ ] T415 | deps: T409,T411,T414 | RoutingPipeline + NamedAlgorithm + TaskState; wire into the CLI route path
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T415)
   - java: autoroute/pipeline/{RoutingPipeline,NamedAlgorithm,NamedAlgorithmType,TaskState}.java

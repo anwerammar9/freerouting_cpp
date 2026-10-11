@@ -603,4 +603,243 @@ geometry::planar::FloatPoint BatchOptimizer::get_item_position(board::Item* item
     return {0.0, 0.0};
 }
 
+// ─── T414: optimizer_candidate_rejection_reason ───────────────────────────
+
+std::string BatchOptimizer::optimizer_candidate_rejection_reason(
+    int incumbent_incomplete_count,
+    int incumbent_clearance_violation_count,
+    float incumbent_optimizer_score,
+    const core::scoring::BoardStatistics& candidate,
+    float candidate_optimizer_score)
+{
+    if (candidate.incomplete_connections() > incumbent_incomplete_count) {
+        return "CONNECTIVITY_REGRESSION";
+    }
+    if (candidate.clearance_violation_count() > incumbent_clearance_violation_count) {
+        return "DRC_COUNT_REGRESSION";
+    }
+    if (!(candidate_optimizer_score > incumbent_optimizer_score)) {
+        return "OPTIMIZER_SCORE_NOT_IMPROVED";
+    }
+    return {};
+}
+
+// ─── T414: restore_incumbent_board ────────────────────────────────────────
+
+void BatchOptimizer::restore_incumbent_board()
+{
+    if (!best_board_) return;
+    owned_board_ = best_board_->deep_copy();
+    board_ = owned_board_.get();
+}
+
+// ─── T414: parse_timespan_seconds (local helper) ──────────────────────────
+// Java parity: TextManager.parseTimespanString.  Parses "Ns", "Nm", "Nh" or plain integer seconds.
+
+namespace {
+
+std::optional<int64_t> parse_timespan_seconds(const std::string& s)
+{
+    if (s.empty()) return std::nullopt;
+    try {
+        size_t idx = 0;
+        double val = std::stod(s, &idx);
+        if (idx < s.size()) {
+            char unit = s[idx];
+            if (unit == 's' || unit == 'S') return static_cast<int64_t>(val);
+            if (unit == 'm' || unit == 'M') return static_cast<int64_t>(val * 60);
+            if (unit == 'h' || unit == 'H') return static_cast<int64_t>(val * 3600);
+        }
+        return static_cast<int64_t>(val); // bare number → seconds
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+} // unnamed namespace (timeout helper)
+
+// ─── T414: run_batch_loop ─────────────────────────────────────────────────
+
+void BatchOptimizer::run_batch_loop()
+{
+    constexpr float DEFAULT_IMPROVEMENT_THRESHOLD = 2.5f;
+
+    core::scoring::BoardStatistics initial_stats(board_);
+    float initial_router_score  = initial_stats.get_router_score(settings_);
+    float initial_optimizer_score = initial_stats.get_optimizer_score(settings_);
+    int initial_incomplete  = initial_stats.incomplete_connections();
+    int initial_violations  = initial_stats.clearance_violation_count();
+
+    FRLogger::instance().debug(
+        "Before optimization: Via count: " +
+        std::to_string(initial_stats.via_total_count()) +
+        ", trace length: " +
+        std::to_string(static_cast<int>(initial_stats.total_weighted_trace_length())));
+
+    // Preflight guards
+    std::string bypass_reason = evaluate_pre_flight_guards(initial_stats);
+    if (!bypass_reason.empty()) {
+        FRLogger::instance().info("Skipping optimization stage: " + bypass_reason + ".");
+        return;
+    }
+
+    use_increased_ripup_costs_ = true;
+
+    // Save incumbent state
+    best_board_ = board_->deep_copy();
+    best_score_ = initial_optimizer_score;
+    best_incomplete_count_ = initial_incomplete;
+    best_clearance_violation_count_ = initial_violations;
+
+    FRLogger::instance().info(
+        "Optimization stage started. Baseline router score: " +
+        std::to_string(initial_router_score) + ", optimizer score: " +
+        std::to_string(initial_optimizer_score) +
+        ", incomplete: " + std::to_string(initial_incomplete) +
+        ", violations: " + std::to_string(initial_violations));
+
+    // Timeout setup
+    int64_t session_start_ms = current_epoch_ms();
+    if (settings_.optimizer.timeout_string.has_value()) {
+        auto secs = parse_timespan_seconds(settings_.optimizer.timeout_string.value());
+        if (secs.has_value()) {
+            deadline_ms_ = session_start_ms + secs.value() * 1000;
+        }
+    }
+
+    // Improvement threshold validation (Java parity)
+    float improvement_threshold =
+        settings_.optimizer.optimization_improvement_threshold.value_or(DEFAULT_IMPROVEMENT_THRESHOLD);
+    if (std::isnan(improvement_threshold) || std::isinf(improvement_threshold) ||
+        improvement_threshold < 0.0f)
+    {
+        FRLogger::instance().warn(
+            "Invalid optimizer improvement threshold. Resetting to " +
+            std::to_string(DEFAULT_IMPROVEMENT_THRESHOLD) + "%.");
+        improvement_threshold = DEFAULT_IMPROVEMENT_THRESHOLD;
+    } else if (improvement_threshold > 0.0f && improvement_threshold < 0.1f) {
+        improvement_threshold *= 100.0f; // auto-scale fraction → percent
+        FRLogger::instance().info(
+            "Optimizer improvement threshold auto-scaled to " +
+            std::to_string(improvement_threshold) + "%.");
+    }
+
+    int max_passes = settings_.optimizer.max_passes.value_or(std::numeric_limits<int>::max());
+    int max_items  = settings_.optimizer.max_items.value_or(std::numeric_limits<int>::max());
+
+    double score_improvement = -1.0;
+    int current_pass = 0;
+
+    while (current_pass < max_passes && total_items_optimized_ < max_items
+           && (thread_ == nullptr || !thread_->is_stop_requested()))
+    {
+        if (deadline_ms_ > 0 && current_epoch_ms() >= deadline_ms_) {
+            is_timed_out_ = true;
+            FRLogger::instance().info(
+                "Optimizer stage timed out before starting pass #" +
+                std::to_string(current_pass + 1));
+            break;
+        }
+        ++current_pass;
+
+        core::scoring::BoardStatistics stats_before_pass(board_);
+        float score_before_pass = stats_before_pass.get_optimizer_score(settings_);
+
+        bool with_preferred = (current_pass % 2 != 0); // Java parity
+        opt_route_pass(current_pass, with_preferred);
+
+        if (is_timed_out_) break;
+
+        core::scoring::BoardStatistics pass_stats(board_);
+        float score_after_pass = pass_stats.get_optimizer_score(settings_);
+
+        // Acceptance decision
+        std::string rejection = optimizer_candidate_rejection_reason(
+            best_incomplete_count_, best_clearance_violation_count_, best_score_,
+            pass_stats, score_after_pass);
+
+        if (rejection.empty()) {
+            best_score_ = score_after_pass;
+            best_incomplete_count_ = pass_stats.incomplete_connections();
+            best_clearance_violation_count_ = pass_stats.clearance_violation_count();
+            best_board_ = board_->deep_copy();
+        } else {
+            FRLogger::instance().info(
+                "Optimizer pass #" + std::to_string(current_pass) +
+                " candidate rejected: " + rejection +
+                ". Restoring incumbent (optimizer score " + std::to_string(best_score_) +
+                ", incomplete: " + std::to_string(best_incomplete_count_) +
+                ", violations: " + std::to_string(best_clearance_violation_count_) + ").");
+            restore_incumbent_board();
+        }
+
+        double pass_improvement_fraction =
+            score_before_pass > 0
+                ? static_cast<double>(score_after_pass - score_before_pass) / score_before_pass
+                : 0.0;
+        double pass_improvement_pct = pass_improvement_fraction * 100.0;
+
+        std::string outcome =
+            score_after_pass > score_before_pass ? "IMPROVED"
+            : score_after_pass < score_before_pass ? "REGRESSED"
+            : "UNCHANGED";
+
+        FRLogger::instance().info(
+            "Optimizer pass #" + std::to_string(current_pass) +
+            ": score " + std::to_string(score_before_pass) +
+            " -> " + std::to_string(score_after_pass) +
+            " (" + outcome + "), router: " +
+            std::to_string(pass_stats.get_router_score(settings_)) +
+            ", incomplete: " + std::to_string(pass_stats.incomplete_connections()) +
+            ", violations: " + std::to_string(pass_stats.clearance_violation_count()));
+
+        if (use_increased_ripup_costs_ && score_after_pass <= score_before_pass) {
+            use_increased_ripup_costs_ = false;
+            score_improvement = -1.0; // keep going with normal costs
+        } else {
+            score_improvement = pass_improvement_pct;
+        }
+
+        if (score_improvement != -1.0 && score_improvement < improvement_threshold) {
+            FRLogger::instance().info(
+                "Stopping optimizer: improvement " +
+                std::to_string(score_improvement) +
+                "% is below threshold " +
+                std::to_string(improvement_threshold) + "%.");
+            break;
+        }
+    }
+
+    current_position_ = {0.0, 0.0};
+
+    // Restore best board if final state regressed
+    core::scoring::BoardStatistics final_stats(board_);
+    float final_optimizer_score = final_stats.get_optimizer_score(settings_);
+    if (final_optimizer_score < best_score_ && best_board_ != nullptr) {
+        FRLogger::instance().info(
+            "Restoring best board achieved (score " +
+            std::to_string(best_score_) + " vs final " +
+            std::to_string(final_optimizer_score) + ").");
+        restore_incumbent_board();
+    }
+    best_board_.reset();
+
+    double session_duration_s = (current_epoch_ms() - session_start_ms) / 1000.0;
+    float final_router_score  = core::scoring::BoardStatistics(board_).get_router_score(settings_);
+    float final_opt_score     = core::scoring::BoardStatistics(board_).get_optimizer_score(settings_);
+
+    std::string completion_status =
+        is_timed_out_ ? "completed with timeout:"
+        : (thread_ != nullptr && thread_->is_stop_requested() ? "interrupted:" : "completed:");
+
+    FRLogger::instance().info(
+        "Optimization stage " + completion_status +
+        " Baseline router " + std::to_string(initial_router_score) +
+        ", optimizer " + std::to_string(initial_optimizer_score) +
+        " → final router " + std::to_string(final_router_score) +
+        ", optimizer " + std::to_string(final_opt_score) +
+        " in " + std::to_string(session_duration_s) + " seconds." +
+        " passes: " + std::to_string(current_pass));
+}
+
 } // namespace freerouting::autoroute

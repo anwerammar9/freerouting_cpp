@@ -220,5 +220,47 @@ TEST(BatchOptimizerTest, OptRoutePassWithTraces)
     EXPECT_GE(result, -1.0f); // -1 = "keep going", 0 = no improvement, >0 = improved
 }
 
+// ─── T414: optimizer_candidate_rejection_reason ───────────────────────────
+
+TEST(BatchOptimizerTest, RejectionReasonConnectivityRegression)
+{
+    auto board = make_test_board();
+    core::scoring::BoardStatistics stats(board.get());
+    // candidate.incomplete_connections() == 0; incumbent = -1 → regression
+    std::string reason = BatchOptimizer::optimizer_candidate_rejection_reason(
+        -1, 0, 0.0f, stats, 0.0f);
+    EXPECT_EQ(reason, "CONNECTIVITY_REGRESSION");
+}
+
+TEST(BatchOptimizerTest, RejectionReasonOptimizerScoreNotImproved)
+{
+    auto board = make_test_board();
+    core::scoring::BoardStatistics stats(board.get());
+    // No connectivity/DRC regression, but score not improved (0.0 <= 1.0)
+    std::string reason = BatchOptimizer::optimizer_candidate_rejection_reason(
+        0, 0, 1.0f, stats, 0.0f);
+    EXPECT_EQ(reason, "OPTIMIZER_SCORE_NOT_IMPROVED");
+}
+
+TEST(BatchOptimizerTest, RejectionReasonAccepted)
+{
+    auto board = make_test_board();
+    core::scoring::BoardStatistics stats(board.get());
+    // Score improved (candidate 2.0 > incumbent 1.0) and no regressions
+    std::string reason = BatchOptimizer::optimizer_candidate_rejection_reason(
+        0, 0, 1.0f, stats, 2.0f);
+    EXPECT_EQ(reason, "");
+}
+
+// run_batch_loop on an empty board should complete without crash
+TEST(BatchOptimizerTest, RunBatchLoopEmptyBoard)
+{
+    auto board = make_test_board();
+    settings::RouterSettings settings;
+    settings.optimizer.max_passes = 1;
+    BatchOptimizer opt(board.get(), settings);
+    opt.run_batch_loop(); // should not crash or assert
+}
+
 } // namespace
 } // namespace freerouting::autoroute
