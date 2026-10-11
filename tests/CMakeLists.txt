@@ -105,6 +105,7 @@ if(BUILD_TESTS)
 
     # ---- gtest-based companion tests for compiled autoroute classes ----
     set(AUTOROUTE_TEST_SOURCES
+        ${CMAKE_SOURCE_DIR}/src/autoroute/AutorouteAirlineCalculator_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/AutorouteAttemptState_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/AutorouteEngine_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/BoardUpdateStrategy_test.cpp

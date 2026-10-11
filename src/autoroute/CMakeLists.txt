@@ -1,6 +1,7 @@
 # Autoroute package CMakeLists
 
 add_library(freerouting_autoroute STATIC
+    AutorouteAirlineCalculator.cpp
     AutorouteAttemptResult.cpp
     AutorouteAttemptState.cpp
     AutorouteControl.cpp
