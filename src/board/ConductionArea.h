@@ -47,8 +47,9 @@ public:
 
     std::vector<Item*> get_normal_contacts() const override;
     std::vector<std::shared_ptr<geometry::planar::Point>> get_ratsnest_corners() const override;
+    /** Java ConductionArea.java:368 — the only Connectable that returns its tree shape. */
     std::shared_ptr<geometry::planar::TileShape> get_trace_connection_shape(
-        const datastructures::ShapeTree& p_search_tree, int p_index) const;
+        const datastructures::ShapeTree& p_search_tree, int p_index) const override;
 
     bool is_obstacle(const Item* p_other) const override;
     bool get_is_obstacle() const { return is_obstacle_; }

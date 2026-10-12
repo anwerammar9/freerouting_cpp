@@ -71,6 +71,17 @@ geometry::planar::IntOctagon DrillItem::get_tile_shape(int p_index) const
     return Item::get_tile_shape(p_index);
 }
 
+std::shared_ptr<geometry::planar::TileShape> DrillItem::get_trace_connection_shape(
+    const datastructures::ShapeTree& p_tree, int p_index) const
+{
+    // Java DrillItem.java:359 — `TileShape.getInstance(this.getCenter())`, the
+    // degenerate box at the centre; the tree and index are ignored.
+    (void)p_tree;
+    (void)p_index;
+    return std::make_shared<geometry::planar::IntBox>(
+        geometry::planar::TileShape::get_instance(get_center()));
+}
+
 void DrillItem::clear_derived_data()
 {
     Item::clear_derived_data();

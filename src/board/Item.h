@@ -229,6 +229,17 @@ public:
                        const Item* p_come_from_item,
                        bool p_ignore_areas) const;
 
+    /**
+     * The shape a trace has to reach to make contact with this item.
+     * Java Connectable.getTraceConnectionShape — per item type, and for DrillItem
+     * explicitly NOT the tree shape: the tree shape is enlarged by clearance
+     * compensation, so its centre of gravity sits off the pin centre and a trace
+     * ending there never registers as a contact (Trace::get_normal_contacts compares
+     * exactly against get_center()).
+     */
+    virtual std::shared_ptr<::freerouting::geometry::planar::TileShape>
+    get_trace_connection_shape(const datastructures::ShapeTree& p_tree, int p_index) const;
+
     // ================= ShapeTree::Storable =================
     int tree_shape_count(const datastructures::ShapeTree& p_tree) const override;
     const ::freerouting::geometry::planar::TileShape* get_tree_shape(const datastructures::ShapeTree& p_tree, int p_index) const override;

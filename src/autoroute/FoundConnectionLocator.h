@@ -184,7 +184,7 @@ protected:
      * CompleteFreeSpaceExpansionRoom::calculate_target_doors() and
      * MazeSearchAlgo::get_trace_connection_shape().
      */
-    static const geometry::planar::TileShape* get_trace_connection_shape(board::Item* p_item,
+    static std::shared_ptr<geometry::planar::TileShape> get_trace_connection_shape(board::Item* p_item,
                                                                           int p_index,
                                                                           board::ShapeSearchTree* p_search_tree);
 

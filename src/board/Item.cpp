@@ -424,6 +424,22 @@ bool Item::is_cycle_recu(ItemSet& p_visited_items,
     return false;
 }
 
+std::shared_ptr<geometry::planar::TileShape> Item::get_trace_connection_shape(
+    const datastructures::ShapeTree& p_tree, int p_index) const
+{
+    // Interim: the tree shape, which is what every caller used before DrillItem got
+    // its Java-faithful override. Correct for ConductionArea (Java returns the tree
+    // shape there too) but NOT for Trace: Java PolylineTrace returns the zero-width
+    // simplex of line segment p_index + 1. Porting that needs the degenerate-shape
+    // handling in TileShape::intersection_of / nearest_point first (see T611a).
+    const geometry::planar::TileShape* shape = get_tree_shape(p_tree, p_index);
+    if (shape == nullptr)
+    {
+        return nullptr;
+    }
+    return std::shared_ptr<geometry::planar::TileShape>(shape->clone());
+}
+
 int Item::tree_shape_count(const datastructures::ShapeTree& p_tree) const
 {
     return static_cast<int>(ensure_tree_shapes(p_tree).size());

@@ -299,7 +299,7 @@ bool FoundConnectionLocator::initialize(const MazeSearchAlgo::Result& p_maze_res
             // the next trace leads to the final target
             connection_done = true;
             current_target_door_index_ = static_cast<int>(backtrack_array_.size()) - 1;
-            const geometry::planar::TileShape* target_shape =
+            const std::shared_ptr<geometry::planar::TileShape> target_shape =
                 get_trace_connection_shape(start_item, start_door_->tree_entry_no, p_search_tree);
             if (target_shape == nullptr)
             {
@@ -460,7 +460,7 @@ std::vector<FoundConnectionLocator::BacktrackElement> FoundConnectionLocator::ba
 std::optional<FloatPoint> FoundConnectionLocator::calculate_starting_point(TargetItemExpansionDoor* p_from_door,
                                                                           board::ShapeSearchTree* p_search_tree)
 {
-    const geometry::planar::TileShape* connection_shape =
+    const std::shared_ptr<geometry::planar::TileShape> connection_shape =
         get_trace_connection_shape(p_from_door->item, p_from_door->tree_entry_no, p_search_tree);
     if (connection_shape == nullptr)
     {
@@ -476,7 +476,7 @@ std::optional<FloatPoint> FoundConnectionLocator::calculate_starting_point(Targe
     return round_to_integer(intersection->centre_of_gravity());
 }
 
-const geometry::planar::TileShape* FoundConnectionLocator::get_trace_connection_shape(
+std::shared_ptr<geometry::planar::TileShape> FoundConnectionLocator::get_trace_connection_shape(
     board::Item* p_item, int p_index, board::ShapeSearchTree* p_search_tree)
 {
     if (p_item == nullptr || p_search_tree == nullptr)
@@ -487,7 +487,10 @@ const geometry::planar::TileShape* FoundConnectionLocator::get_trace_connection_
     {
         return nullptr;
     }
-    return p_item->get_tree_shape(*p_search_tree, p_index);
+    // Java Connectable.getTraceConnectionShape — per item type, NOT the tree shape.
+    // For a DrillItem this is the degenerate shape at the centre, so the connection
+    // point rounds to the pin centre exactly and Trace::get_normal_contacts finds it.
+    return p_item->get_trace_connection_shape(*p_search_tree, p_index);
 }
 
 bool FoundConnectionLocator::is_connectable(const board::Item* p_item)

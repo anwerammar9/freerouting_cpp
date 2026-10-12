@@ -266,7 +266,7 @@ bool MazeSearchAlgo::init(const board::ItemSet& p_start_items,
         {
             for (int i = 0; i < current_item->tree_shape_count(*search_tree_); i++)
             {
-                const TileShape* contained_shape = get_trace_connection_shape(current_item, i);
+                const std::shared_ptr<TileShape> contained_shape = get_trace_connection_shape(current_item, i);
                 if (contained_shape == nullptr)
                 {
                     continue;
@@ -334,7 +334,7 @@ bool MazeSearchAlgo::init(const board::ItemSet& p_start_items,
                 expansion_doors_destination++;
                 continue;
             }
-            const TileShape* connection_shape =
+            const std::shared_ptr<TileShape> connection_shape =
                 get_trace_connection_shape(current_door->item, current_door->tree_entry_no);
             if (connection_shape == nullptr)
             {
@@ -865,7 +865,7 @@ bool MazeSearchAlgo::expand_to_target_doors(const MazeListElement& p_list_elemen
             // Index out of range (trace was modified during routing)
             continue;
         }
-        const TileShape* target_shape = get_trace_connection_shape(to_door->item, to_door->tree_entry_no);
+        const std::shared_ptr<TileShape> target_shape = get_trace_connection_shape(to_door->item, to_door->tree_entry_no);
         if (target_shape == nullptr)
         {
             // Item's tree shape index out of range (can happen when traces are modified
@@ -1302,7 +1302,7 @@ std::optional<FloatLine> MazeSearchAlgo::segment_projection(const FloatLine& p_f
     return second_projection;
 }
 
-const TileShape* MazeSearchAlgo::get_trace_connection_shape(board::Item* p_item, int p_index) const
+std::shared_ptr<TileShape> MazeSearchAlgo::get_trace_connection_shape(board::Item* p_item, int p_index) const
 {
     if (p_item == nullptr || search_tree_ == nullptr)
     {
@@ -1312,7 +1312,10 @@ const TileShape* MazeSearchAlgo::get_trace_connection_shape(board::Item* p_item,
     {
         return nullptr;
     }
-    return p_item->get_tree_shape(*search_tree_, p_index);
+    // Java Connectable.getTraceConnectionShape — per item type, NOT the tree shape
+    // (the tree shape is clearance-compensated, which pushes trace end points off the
+    // pin centre so that no contact is ever detected).
+    return p_item->get_trace_connection_shape(*search_tree_, p_index);
 }
 
 bool MazeSearchAlgo::is_connectable(const board::Item* p_item)

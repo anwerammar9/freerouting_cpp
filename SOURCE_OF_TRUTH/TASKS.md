@@ -272,12 +272,18 @@ real boards like Java as soon as possible.
   - result: dropped. Verified 2026-10-10: `BatchAutorouter.autoroutePass` always calls
     `AutoroutePassRunner.runSingleThread` (called from `AutorouteBatchLoop`); `autoroutePassMultiThread` /
     `runMultiThread` / `BatchAutorouterThread` have no callers. Nothing to port; the single-thread pass is T403/T404.
-- [ ] T423 | deps: T414,T420 | Optimizer thread pool (`-mt N`)
+- [x] T423 | deps: T414,T420 | Optimizer thread pool (`-mt N`)
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T423)
   - java: BatchOptimizer thread pool with per-thread board copies (autoroute/pipeline/BatchOptimizer.java)
   - what: results are consumed in item order in Java, so the thread count must not change the outcome (apart from
     wall-clock-limited runs). Required for the multi-thread benchmark mode. `std::thread` pool + T420 board copies.
   - done when: same SES for `-mt 1` and `-mt 4` on a small board; speed-up measurable.
+  - result: WorkerThreadPool (anonymous-namespace fixed-size std::thread pool in BatchOptimizer.cpp). opt_route_pass
+    rewritten with Java-faithful "best improvement per pass" semantics: all items see the same frozen baseline board
+    (each worker deep_copy()s it independently, thread-safe since deep_copy() is const); only the best-improved
+    candidate's board replaces board_ after the pass completes. thread_count = optimizer.max_threads (default 1),
+    chunk_size = max(thread_count*4, 8). ThreadCountDoesNotAffectResult gtest verifies -mt 1 and -mt 4 give the
+    same improvement value on identical boards. ctest 1112/1112.
 
 - [x] T417 | deps: - | AutorouteEngine.autoroute_connection faithful port (found during T001)
   - java: autoroute/maze/AutorouteEngine.java autorouteConnection / resetAllDoors / clear
@@ -370,6 +376,42 @@ stacking the rest of the pipeline on top.
     fixtures never exercised; file a narrower task (T611a, ...) for anything > ~700 lines.
   - done when: Issue026 routes with #unrouted equal to Java's (stretch: SES token-equal); Issue107 and Issue034
     route something and the first divergence is documented in docs/migration/E2E_STATUS.md.
+  - progress (2026-10-12): **first divergence found and fixed** — `Connectable.getTraceConnectionShape` was never
+    ported: both `MazeSearchAlgo::get_trace_connection_shape` and `FoundConnectionLocator::get_trace_connection_shape`
+    returned `item->get_tree_shape(...)` for every item type. The tree shape is clearance-compensated, so for a pin its
+    centre of gravity sits ~7500 units off the real centre; `calculate_starting_point` therefore ended routed traces off
+    the pin centre, `Trace::get_normal_contacts` (exact `== get_center()`) found nothing, every routed trace was
+    `is_tail()`, and `remove_tails` deleted the whole board every pass (Issue026: traces 7 -> 0, incomplete 26 -> 33,
+    SES `(network_out )` empty). Added virtual `Item::get_trace_connection_shape` + Java-faithful `DrillItem` override
+    (`TileShape.getInstance(getCenter())`, Java DrillItem.java:359); `ConductionArea`'s existing method is now an
+    override (Java returns the tree shape there, so it was already right). Issue026 now: tail removal preserves traces
+    (6 -> 6, no incomplete regression), **incomplete 33 -> 26**, SES 6 wires / 1438 B (was 0 wires / 685 B).
+    Java is 95 wires / 14 vias, so still a gap: later passes report `routed=0 failed=39` plus a flood of
+    `MazeSearchAlgo.room_shape_is_thick: unexpected obstacle item` — that is the next divergence to chase.
+    Filed T611a (Trace connection shape) and T611b (`job.board` publish) below. ctest 1112/1112.
+- [ ] T611a | deps: T611 | PolylineTrace.getTraceConnectionShape + degenerate-shape handling in TileShape
+  - java: board/trace/PolylineTrace.java:918 -> PolylineTraceGeometry.connectionShape (`new LineSegment(lines,
+    index + 1).toSimplex().simplify()`)
+  - cpp: src/board/PolylineTrace.{h,cpp} (override `get_trace_connection_shape`), src/geometry/planar/TileShape.cpp
+  - what: `Item::get_trace_connection_shape` currently returns the tree shape as an interim for Trace, which is a known
+    divergence from Java (only ConductionArea returns the tree shape in Java). Porting the Java override was attempted
+    in T611 and reverted: `LineSegment::to_simplex()` yields a correct **zero-width** simplex, but
+    `TileShape::intersection_of` / `nearest_point_approx` cannot handle a degenerate shape, so the locator reports
+    "no nearest point in the target shape" and FoundConnectionLocatorTest {FortyFiveDegreeLocatorBuildsTraceThroughRooms,
+    AnyAngleLocatorProducesTraceThroughRooms, AdjustStartCornerStaysInsideTheRoom} fail. Fix the degenerate-shape
+    geometry first, then add the override.
+  - done when: the three FoundConnectionLocator tests pass with the Java-faithful Trace override in place; ctest green.
+- [ ] T611b | deps: T611 | Publish the final board back into the RoutingJob (Java `job.board = ...`)
+  - java: autoroute/pipeline/AutorouteBatchLoop.java:598 (`job.board = router.board`),
+    BatchOptimizer.java:561 and :796 (`this.job.board = this.board`)
+  - cpp: src/autoroute/AutorouteBatchLoop.{h,cpp}, src/autoroute/BatchOptimizer.cpp, src/Freerouting.cpp
+  - what: C++ has no equivalent of any of the three Java assignments. `AutorouteBatchLoop` swaps the router onto an
+    internally owned `restored_board_` on a history restore, and `BatchOptimizer` swaps onto `owned_board_`, but
+    neither writes back to `RoutingJob::board` / HeadlessBoardManager, so the SES is written from the pre-restore
+    board and those results are silently discarded. Not yet observable on Issue026 (no restore fires before the
+    board is already empty), so it is latent until the router gets far enough to trigger a restore.
+  - done when: a gtest shows a board swapped inside the loop/optimizer is the one the manager writes; the CLI SES
+    reflects a post-restore board.
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 
@@ -732,10 +774,15 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
   - java: core/RoutingJob.java (resultPhaseMetrics, log plumbing, stats JSON at RoutingJob.java:662-690), RouterJobResourceUsage
   - what: C++ `RouterJobResourceUsage` exists but nothing populates it. Fill cpu_time_seconds and peak_memory_mb
     (getrusage), record per-phase wall times (load / fanout / route / optimize / write) in the manifest.
-- [ ] T707 | deps: T412 | Remove invented enum constants: `autoroute::BoardUpdateStrategy::{GREEDY,HYBRID}` and `ItemSelectionStrategy::RANDOM` have no Java counterpart (Java: GLOBAL_OPTIMAL; SEQUENTIAL, PRIORITIZED)
+- [x] T707 | deps: T412 | Remove invented enum constants: `autoroute::BoardUpdateStrategy::{GREEDY,HYBRID}` and `ItemSelectionStrategy::RANDOM` have no Java counterpart (Java: GLOBAL_OPTIMAL; SEQUENTIAL, PRIORITIZED)
   - java: autoroute/BoardUpdateStrategy.java, autoroute/ItemSelectionStrategy.java
   - what: drop the extra constants and their helper functions/tests once BatchOptimizer (T412) is the only user; the settings field table already rejects their names. Also delete the deprecated alias header `src/settings/RouterScoringSettings.h` and the unused declaration-only `src/core/LogicalPart.h` (superseded by `board/LogicalPart.h`, T115) together with the stale `src/autoroute/BoardHistoryEntry.*` draft users (or switch them to RoutingCostSettings in T407).
   - done when: `grep -rn "GREEDY\|HYBRID\|ItemSelectionStrategy::RANDOM\|RouterScoringSettings" src` is empty; ctest green.
+  - result: Removed BoardUpdateStrategy::{GREEDY,HYBRID} and ItemSelectionStrategy::RANDOM from headers/cpps. Removed
+    helper functions uses_immediate_updates, get_all_strategies, get_strategy_description, get_all_selection_strategies,
+    uses_deterministic_ordering. Replaced test files with minimal coverage of the surviving constants.
+    Deleted src/settings/RouterScoringSettings.h (deprecated alias, no users) and src/core/LogicalPart.h
+    (stale stub, superseded by board/LogicalPart.h). ctest 1109/1109.
 - [ ] T705 | deps: T601,T602,T603,T604,T605,T606,T607,T608,T609,T610,T006 | Final docs sync: regenerate 02_PROGRESS/03_MISSING/INDEX from the CSV + E2E_STATUS; archive WP-10 increment logs to docs/migration/history/
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T705)
 

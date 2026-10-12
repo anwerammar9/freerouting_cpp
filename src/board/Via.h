@@ -65,6 +65,14 @@ public:
     /** Java Item.getTileShape: the bounding octagon of the default-tree shape. */
     geometry::planar::IntOctagon get_tile_shape(int p_index) const override;
 
+    /**
+     * Java DrillItem.getTraceConnectionShape: the degenerate shape at the centre,
+     * independent of the tree and the index. A trace must end exactly on the centre
+     * to count as a contact (Trace::get_normal_contacts compares against get_center()).
+     */
+    std::shared_ptr<geometry::planar::TileShape> get_trace_connection_shape(
+        const datastructures::ShapeTree& p_tree, int p_index) const override;
+
     void clear_derived_data() override;
 
     Padstack* get_padstack() const { return padstack_; }
