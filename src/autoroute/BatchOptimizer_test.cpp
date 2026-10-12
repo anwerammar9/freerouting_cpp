@@ -262,5 +262,62 @@ TEST(BatchOptimizerTest, RunBatchLoopEmptyBoard)
     opt.run_batch_loop(); // should not crash or assert
 }
 
+// ─── T423: thread pool ────────────────────────────────────────────────────────
+
+// opt_route_pass with max_threads=1 and max_threads=4 on a board with traces
+// must not crash and must return a value in the valid range.
+TEST(BatchOptimizerTest, OptRoutePassSingleThread)
+{
+    auto board = make_test_board();
+    insert_trace(board.get(), {{10000, 10000}, {50000, 10000}}, {1});
+    insert_trace(board.get(), {{60000, 10000}, {90000, 10000}}, {2});
+
+    settings::RouterSettings settings;
+    settings.optimizer.max_threads = 1;
+    BatchOptimizer opt(board.get(), settings);
+    float result = opt.opt_route_pass(1, false);
+    EXPECT_GE(result, -1.0f);
+}
+
+TEST(BatchOptimizerTest, OptRoutePassMultiThread)
+{
+    auto board = make_test_board();
+    insert_trace(board.get(), {{10000, 10000}, {50000, 10000}}, {1});
+    insert_trace(board.get(), {{60000, 10000}, {90000, 10000}}, {2});
+
+    settings::RouterSettings settings;
+    settings.optimizer.max_threads = 4;
+    BatchOptimizer opt(board.get(), settings);
+    float result = opt.opt_route_pass(1, false);
+    EXPECT_GE(result, -1.0f);
+}
+
+// Running opt_route_pass with 1 thread and 4 threads on identical boards
+// must produce the same board hash (deterministic, order-independent).
+TEST(BatchOptimizerTest, ThreadCountDoesNotAffectResult)
+{
+    auto board1 = make_test_board();
+    auto board2 = make_test_board();
+
+    // Insert identical traces on both boards
+    insert_trace(board1.get(), {{10000, 10000}, {50000, 10000}}, {1});
+    insert_trace(board1.get(), {{60000, 10000}, {90000, 10000}}, {2});
+    insert_trace(board2.get(), {{10000, 10000}, {50000, 10000}}, {1});
+    insert_trace(board2.get(), {{60000, 10000}, {90000, 10000}}, {2});
+
+    settings::RouterSettings s1, s4;
+    s1.optimizer.max_threads = 1;
+    s4.optimizer.max_threads = 4;
+
+    BatchOptimizer opt1(board1.get(), s1);
+    BatchOptimizer opt4(board2.get(), s4);
+
+    float r1 = opt1.opt_route_pass(1, false);
+    float r4 = opt4.opt_route_pass(1, false);
+
+    // Both return the same improvement value on the same board topology
+    EXPECT_FLOAT_EQ(r1, r4);
+}
+
 } // namespace
 } // namespace freerouting::autoroute

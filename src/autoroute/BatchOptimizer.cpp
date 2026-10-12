@@ -17,11 +17,81 @@
 using namespace freerouting::logger;
 
 #include <chrono>
+#include <condition_variable>
 #include <ctime>
+#include <functional>
+#include <future>
 #include <limits>
+#include <mutex>
 #include <queue>
+#include <thread>
 
 namespace freerouting::autoroute {
+
+// ─── WorkerThreadPool ─────────────────────────────────────────────────────────
+// Fixed-size thread pool: each thread pulls tasks from a shared queue.
+// Java analogue: Executors.newFixedThreadPool used in optRoutePass.
+
+namespace {
+
+class WorkerThreadPool {
+public:
+    explicit WorkerThreadPool(int n)
+    {
+        for (int i = 0; i < n; ++i)
+            threads_.emplace_back(&WorkerThreadPool::worker_loop, this);
+    }
+
+    ~WorkerThreadPool()
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            stop_ = true;
+        }
+        cv_.notify_all();
+        for (auto& t : threads_)
+            if (t.joinable()) t.join();
+    }
+
+    // Submit a callable; returns a future for its result.
+    template<class F>
+    auto submit(F f) -> std::future<std::invoke_result_t<F>>
+    {
+        using R = std::invoke_result_t<F>;
+        auto task = std::make_shared<std::packaged_task<R()>>(std::move(f));
+        auto future = task->get_future();
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            tasks_.push([task]() mutable { (*task)(); });
+        }
+        cv_.notify_one();
+        return future;
+    }
+
+private:
+    void worker_loop()
+    {
+        for (;;) {
+            std::function<void()> task;
+            {
+                std::unique_lock<std::mutex> lock(mutex_);
+                cv_.wait(lock, [&] { return stop_ || !tasks_.empty(); });
+                if (stop_ && tasks_.empty()) return;
+                task = std::move(tasks_.front());
+                tasks_.pop();
+            }
+            task();
+        }
+    }
+
+    std::vector<std::thread> threads_;
+    std::queue<std::function<void()>> tasks_;
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    bool stop_ = false;
+};
+
+} // anonymous namespace
 
 using geometry::planar::FloatPoint;
 
@@ -363,14 +433,14 @@ float BatchOptimizer::opt_route_pass(int pass_no, bool with_preferred_directions
                 "). Stopping optimizer.");
             return 0.0f;
         }
-        if (static_cast<int>(candidate_item_ids.size()) > remaining) {
+        if (static_cast<int>(candidate_item_ids.size()) > remaining)
             candidate_item_ids.resize(static_cast<size_t>(remaining));
-        }
     }
 
     if (candidate_item_ids.empty()) return 0.0f;
 
-    // T423 will parallelize; for now run sequentially (equivalent to 1 thread).
+    int thread_count = std::max(1, settings_.optimizer.max_threads.value_or(1));
+    int chunk_size = std::max(thread_count * 4, 8);
     int max_consecutive_failures = (pass_no == 1)
         ? settings_.optimizer.max_consecutive_failures_pass1.value_or(12)
         : settings_.optimizer.max_consecutive_failures.value_or(50);
@@ -380,69 +450,136 @@ float BatchOptimizer::opt_route_pass(int pass_no, bool with_preferred_directions
         " with " + std::to_string(candidate_item_ids.size()) + " items, " +
         std::to_string(stats_before.via_total_count()) + " vias and " +
         std::to_string(static_cast<int>(stats_before.total_trace_length())) +
-        " trace length running on 1 thread(s).";
+        " trace length running on " + std::to_string(thread_count) + " thread(s).";
 
     FRLogger::instance().trace_entry(pass_id);
 
-    // Best board across all items: Java uses a CandidateResult (WorkerBoardState);
-    // T423 adds per-worker board copies. Here we apply improvements in-place
-    // and track the best improvement fraction.
+    // Per-candidate result carrying the worker board if the candidate improved.
+    // Java: CandidateResult inner class (952-971).
+    struct CandidateResult {
+        ItemRouteResult result;
+        std::unique_ptr<board::RoutingBoard> board; // non-null only when improved
+        geometry::planar::FloatPoint position{0.0f, 0.0f};
+    };
+
+    // Best improvement across ALL items in this pass (Java: winningCandidate).
+    // Java parity: board_ is NOT mutated until the pass is complete; all workers
+    // deep-copy from the same baseline.  C++ analogue of WorkerBoardState.acquire.
+    board::RoutingBoard* baseline = board_;
+    double frozen_trace_length = min_cumulative_trace_length_;
+    bool frozen_use_increased   = use_increased_ripup_costs_;
+
+    std::unique_ptr<board::RoutingBoard> winning_board;
+    ItemRouteResult winning_result(0); // sentinel: item_id 0 is never a real candidate
+    bool has_winner = false;
+
     int consecutive_failures = 0;
     bool stopped_or_timed_out = false;
     bool early_stop = false;
-    float winning_improvement = 0.0f;
-    bool any_improvement = false;
 
-    for (int item_id : candidate_item_ids) {
-        if (deadline_ms_ > 0 && current_epoch_ms() >= deadline_ms_) {
-            FRLogger::instance().info("Optimizer stage timed out.");
-            is_timed_out_ = true;
-            stopped_or_timed_out = true;
-            break;
-        }
-        if (thread_ != nullptr && thread_->is_stop_requested()) {
-            stopped_or_timed_out = true;
-            break;
-        }
+    {
+        WorkerThreadPool pool(thread_count);
 
-        // Locate the item on the current board by id
-        board::Item* item = nullptr;
-        for (board::Item* it : board_->get_items()) {
-            if (it && it->get_id() == item_id) { item = it; break; }
-        }
-        if (!item) continue;
-
-        ++total_items_optimized_;
-        current_position_ = get_item_position(item);
-
-        ItemRouteResult result = opt_route_item_on_board(
-            board_, item, min_cumulative_trace_length_,
-            with_preferred_directions, use_increased_ripup_costs_,
-            thread_, deadline_ms_, settings_);
-
-        result_map_.emplace(result.item_id(), result);
-
-        if (result.improved()) {
-            consecutive_failures = 0;
-            // Update min_cumulative_trace_length_ from board after improvement
-            min_cumulative_trace_length_ =
-                core::scoring::BoardStatistics(board_).total_weighted_trace_length();
-            any_improvement = true;
-            winning_improvement = result.improvement_percentage();
-        } else {
-            ++consecutive_failures;
-            if (consecutive_failures >= max_consecutive_failures) {
-                FRLogger::instance().info(
-                    "Stopping optimization pass #" + std::to_string(pass_no) +
-                    " early after " + std::to_string(consecutive_failures) +
-                    " consecutive items could not be improved.");
-                early_stop = true;
+        for (size_t i = 0; i < candidate_item_ids.size() && !stopped_or_timed_out && !early_stop;
+             i += static_cast<size_t>(chunk_size))
+        {
+            if (deadline_ms_ > 0 && current_epoch_ms() >= deadline_ms_) {
+                FRLogger::instance().info("Optimizer stage timed out.");
+                is_timed_out_ = true;
+                stopped_or_timed_out = true;
                 break;
             }
-        }
-    }
+            if (thread_ != nullptr && thread_->is_stop_requested()) {
+                stopped_or_timed_out = true;
+                break;
+            }
 
-    float route_improved = any_improvement ? winning_improvement : 0.0f;
+            size_t end = std::min(i + static_cast<size_t>(chunk_size),
+                                  candidate_item_ids.size());
+
+            // Submit one task per item in the chunk.
+            std::vector<std::future<CandidateResult>> futures;
+            futures.reserve(end - i);
+
+            for (size_t j = i; j < end; ++j) {
+                int item_id = candidate_item_ids[j];
+                futures.push_back(pool.submit(
+                    [this, item_id, baseline, frozen_trace_length, frozen_use_increased,
+                     with_preferred_directions]() -> CandidateResult
+                    {
+                        // Early exit before doing any work.
+                        if ((thread_ != nullptr && thread_->is_stop_requested()) ||
+                            (deadline_ms_ > 0 && current_epoch_ms() >= deadline_ms_))
+                        {
+                            return { ItemRouteResult(item_id), nullptr, {0.0f, 0.0f} };
+                        }
+
+                        // Java WorkerBoardState.acquire: deep copy of the baseline.
+                        // Each worker owns its copy; baseline is never mutated here.
+                        auto worker_board = baseline->deep_copy();
+
+                        // Resolve item_id → Item* on the worker board.
+                        board::Item* item = nullptr;
+                        for (board::Item* it : worker_board->get_items()) {
+                            if (it && it->get_id() == item_id) { item = it; break; }
+                        }
+                        if (!item)
+                            return { ItemRouteResult(item_id), nullptr, {0.0f, 0.0f} };
+
+                        geometry::planar::FloatPoint position = get_item_position(item);
+
+                        ItemRouteResult result = opt_route_item_on_board(
+                            worker_board.get(), item, frozen_trace_length,
+                            with_preferred_directions, frozen_use_increased,
+                            thread_, deadline_ms_, settings_);
+
+                        if (result.improved())
+                            return { result, std::move(worker_board), position };
+                        return { result, nullptr, position };
+                    }));
+            }
+
+            // Collect futures in submission order (Java: future.get() loop).
+            for (auto& future : futures) {
+                CandidateResult res = future.get();
+                ++total_items_optimized_;
+                result_map_.emplace(res.result.item_id(), res.result);
+
+                if (res.position.x != 0.0f || res.position.y != 0.0f)
+                    current_position_ = res.position;
+
+                if (res.result.improved()) {
+                    consecutive_failures = 0;
+                    // Java: track winningCandidate as best improved_over
+                    if (!has_winner || res.result.improved_over(winning_result)) {
+                        winning_result = res.result;
+                        winning_board  = std::move(res.board);
+                        has_winner = true;
+                    }
+                } else {
+                    ++consecutive_failures;
+                    if (consecutive_failures >= max_consecutive_failures) {
+                        FRLogger::instance().info(
+                            "Stopping optimization pass #" + std::to_string(pass_no) +
+                            " early after " + std::to_string(consecutive_failures) +
+                            " consecutive items could not be improved.");
+                        early_stop = true;
+                        break;
+                    }
+                }
+            }
+        }
+    } // WorkerThreadPool destructor joins all worker threads
+
+    // Java: adopt the winning candidate's board (one update per pass).
+    float route_improved = 0.0f;
+    if (!stopped_or_timed_out && has_winner && winning_board) {
+        owned_board_ = std::move(winning_board);
+        board_ = owned_board_.get();
+        min_cumulative_trace_length_ =
+            core::scoring::BoardStatistics(board_).total_weighted_trace_length();
+        route_improved = winning_result.improvement_percentage();
+    }
 
     if (use_increased_ripup_costs_ && route_improved == 0.0f) {
         use_increased_ripup_costs_ = false;
@@ -450,8 +587,6 @@ float BatchOptimizer::opt_route_pass(int pass_no, bool with_preferred_directions
     }
 
     double pass_duration = FRLogger::instance().trace_exit(pass_id);
-    (void)stopped_or_timed_out;
-    (void)early_stop;
 
     core::scoring::BoardStatistics stats_after(board_);
     FRLogger::instance().info(
