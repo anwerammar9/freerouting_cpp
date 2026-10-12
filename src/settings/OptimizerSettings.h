@@ -57,10 +57,7 @@ int copy_fields(const OptimizerSettings& p_source, OptimizerSettings& p_target);
 template <>
 const std::vector<SettingsField<OptimizerSettings>>& settings_fields<OptimizerSettings>();
 
-/**
- * Java enum autoroute.BoardUpdateStrategy has the single constant GLOBAL_OPTIMAL; the extra C++
- * constants (GREEDY, HYBRID) have no Java name and cannot be parsed from settings text.
- */
+/** Java enum autoroute.BoardUpdateStrategy has the single constant GLOBAL_OPTIMAL (T707: removed C++ GREEDY/HYBRID). */
 template <>
 struct SettingsEnumNames<autoroute::BoardUpdateStrategy>
 {
