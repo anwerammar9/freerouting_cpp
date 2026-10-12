@@ -7,8 +7,10 @@
 #include <optional>
 #include <vector>
 
+#include "board/BoardLibrary.h"
 #include "board/Component.h"
 #include "board/Padstack.h"
+#include "board/Padstacks.h"
 #include "board/RoutingBoard.h"
 #include "board/Package.h"
 #include "geometry/planar/ConvexTileShape.h"
@@ -39,6 +41,40 @@ Pin::Pin(int p_component_no,
     // pin center is calculated from the component placement on the first
     // get_center() call.
     center_is_set_ = false;
+    // Java Pin.getPadstack() resolves the padstack from the component package
+    // on every call; the C++ DrillItem caches it, so resolve it here. Without
+    // this every Pin created outside RoutingBoard::insert_pin (above all
+    // Pin::copy, used by RoutingBoard::deep_copy) would keep a null padstack,
+    // which makes its tree shapes empty and hides the pin from every search
+    // tree.
+    set_padstack(lookup_padstack());
+}
+
+Padstack* Pin::lookup_padstack() const
+{
+    // Port of Java Pin.getPadstack().
+    const Component* component = get_component();
+    if (component == nullptr)
+    {
+        logger::FRLogger::instance().warn("Pin.get_padstack; component not found");
+        return nullptr;
+    }
+    const Package* lib_package = component->get_package();
+    if (lib_package == nullptr)
+    {
+        return nullptr;
+    }
+    const Package::Pin* package_pin = lib_package->get_pin(pin_no_);
+    if (package_pin == nullptr)
+    {
+        return nullptr;
+    }
+    const auto* routing_board = dynamic_cast<const RoutingBoard*>(board_);
+    if (routing_board == nullptr)
+    {
+        return nullptr;
+    }
+    return routing_board->library().padstacks().get(package_pin->padstack_id);
 }
 
 /**

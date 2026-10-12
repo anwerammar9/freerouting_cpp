@@ -69,7 +69,8 @@ std::string Trace::to_string() const
 
 bool Trace::is_routable() const
 {
-    return get_fixed_state() != FixedState::USER_FIXED && !net_nos_.empty();
+    // Port of Java Trace.isRoutable(): !isUserFixed() && netCount() > 0.
+    return !is_user_fixed() && !net_nos_.empty();
 }
 
 ItemSet Trace::get_normal_contacts(const geometry::planar::Point& p_point, bool p_ignore_net) const

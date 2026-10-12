@@ -906,3 +906,14 @@ inverting its expectation (+1 element) → **ctest 755/755** + run_tests PASSED.
   `MAXIMUM_TRIES_ON_THE_SAME_BOARD = 3`; default scoring is `V2_CONTINUOUS` (router) / `V2_LOWER_BOUND` (optimizer, needs
   `BoardStatisticsBounds`); Java emits `compare_trace_*` records (`--debug.enable_detailed_logging=true`) that the M3
   first-divergence tool consumes — C++ must emit the same records at the same call sites.
+
+- **2026-10-13 (T611 shakedown, 2nd divergence)**: the maze search no longer builds `ObstacleExpansionRoom`s for pins
+  and keepouts — see MIGRATION_board.md for the `Item::is_routable()` fix that caused the
+  `MazeSearchAlgo.room_shape_is_thick: unexpected obstacle item` flood (11701x on Issue026, 0x in Java).
+  Also `FoundConnectionLocator::initialize` now aborts the connection when
+  `TileShape::intersection_of(trace connection shape, start room shape)` is **empty**. Java stores that intersection
+  unchecked and then throws an NPE in `roundToInteger` (its `nearestPointApprox` returns null for
+  `borderLineCount() == 0`), which aborts the connection; the C++ `nearest_point_approx` returns `nullopt` instead, so
+  the corner loop of `calculate_next_trace` kept calling `calculate_next_trace_corners` without ever advancing
+  `current_to_door_index_` — Issue107 span forever (16.7M warnings, OOM-killed) once pins stopped being routable.
+  Why the intersection is empty at all is open as **T611c**.

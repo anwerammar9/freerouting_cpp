@@ -389,7 +389,33 @@ stacking the rest of the pipeline on top.
     Java is 95 wires / 14 vias, so still a gap: later passes report `routed=0 failed=39` plus a flood of
     `MazeSearchAlgo.room_shape_is_thick: unexpected obstacle item` — that is the next divergence to chase.
     Filed T611a (Trace connection shape) and T611b (`job.board` publish) below. ctest 1112/1112.
-- [ ] T611a | deps: T611 | PolylineTrace.getTraceConnectionShape + degenerate-shape handling in TileShape
+  - progress (2026-10-13): **second divergence found and fixed** — `Item::is_routable()` returned `true` in the
+    C++ base class, while Java `Item.isRoutable()` returns **false** (only `Trace` and `Via` override it, both with
+    `!isUserFixed() && netCount() > 0`). `Via` had no override at all and `Trace`'s used
+    `fixed_state != USER_FIXED` instead of Java's `isUserFixed()` (ordinal >= USER_FIXED), so a SYSTEM_FIXED trace
+    counted as routable. Consequence: every pin, keepout, conduction area and outline passed every
+    `isRoutable()` gate — `SortedRoomNeighbours`/`Sorted45DegreeRoomNeighbours` built `ObstacleExpansionRoom`s for
+    pins and areas (hence 11701 `MazeSearchAlgo.room_shape_is_thick: unexpected obstacle item` warnings, which Java
+    never emits), the maze ripped up and shoved pins, and `BatchAutorouter` queued non-routable items.
+    Fixed base/Trace/Via to Java. Issue026: **incomplete 26/27 -> 22/23**, SES 6 -> **11 wires + 1 via**,
+    ripped 19 -> 0, the `room_shape_is_thick` and `CalcFromSide: this.no >= 0` floods gone (Java: 0 incomplete,
+    95 wires / 14 vias). Issue107: incomplete 146 -> **127**, 42 wires.
+    Also fixed along the way: `Pin::copy` dropped the padstack (Java `Pin.getPadstack()` re-resolves it from the
+    component package on every call, the C++ `DrillItem` caches it), so every `RoutingBoard::deep_copy` produced
+    pins with a null padstack, empty tree shapes and 59 `ShapeTree.insert: bounding shape of Storable is empty`
+    warnings per load — the Pin ctor now resolves the padstack (`Pin::lookup_padstack`, port of
+    Java `Pin.getPadstack()`).
+    And a hang guard: with routable pins gone, Issue107 reached a *new* state where
+    `FoundConnectionLocator::initialize` stores an **empty** `current_target_shape_`
+    (`TileShape::intersection_of(trace connection shape, start room)` = empty). Java would NPE there
+    (`nearestPointApprox` returns null for `borderLineCount() == 0`) and abort the connection; the C++
+    `nearest_point_approx` returns `nullopt`, the corner loop never advances `current_to_door_index_` and the
+    router span forever (16.7M warnings, OOM-killed). The locator now aborts the connection on an empty target
+    shape, like Java. Why the intersection is empty at all is T611c below.
+    New gtest `src/board/ItemIsRoutable_test.cpp` (6 tests). ctest 1118/1118, run_tests PASSED.
+    Next divergence to chase: `offset_shapes: shape is empty` (2643x on Issue026, never in Java) plus the new
+    `LineSegment.start_point: lines are parallel` (56x).
+- [ ] T611a | deps: - | PolylineTrace.getTraceConnectionShape + degenerate-shape handling in TileShape
   - java: board/trace/PolylineTrace.java:918 -> PolylineTraceGeometry.connectionShape (`new LineSegment(lines,
     index + 1).toSimplex().simplify()`)
   - cpp: src/board/PolylineTrace.{h,cpp} (override `get_trace_connection_shape`), src/geometry/planar/TileShape.cpp
@@ -401,7 +427,7 @@ stacking the rest of the pipeline on top.
     AnyAngleLocatorProducesTraceThroughRooms, AdjustStartCornerStaysInsideTheRoom} fail. Fix the degenerate-shape
     geometry first, then add the override.
   - done when: the three FoundConnectionLocator tests pass with the Java-faithful Trace override in place; ctest green.
-- [ ] T611b | deps: T611 | Publish the final board back into the RoutingJob (Java `job.board = ...`)
+- [ ] T611b | deps: - | Publish the final board back into the RoutingJob (Java `job.board = ...`)
   - java: autoroute/pipeline/AutorouteBatchLoop.java:598 (`job.board = router.board`),
     BatchOptimizer.java:561 and :796 (`this.job.board = this.board`)
   - cpp: src/autoroute/AutorouteBatchLoop.{h,cpp}, src/autoroute/BatchOptimizer.cpp, src/Freerouting.cpp
@@ -412,6 +438,19 @@ stacking the rest of the pipeline on top.
     board is already empty), so it is latent until the router gets far enough to trigger a restore.
   - done when: a gtest shows a board swapped inside the loop/optimizer is the one the manager writes; the CLI SES
     reflects a post-restore board.
+- [ ] T611c | deps: - | Empty target shape in FoundConnectionLocator (why `intersection_of` is empty)
+  - java: autoroute/path/FoundConnectionLocator.java:164-166 (`targetShape.intersection(startDoor.room.getShape())`),
+    geometry/planar/TileShape.java:310 (`nearestPointApprox`), 365 (`nearestBorderPointApprox`)
+  - cpp: src/autoroute/FoundConnectionLocator.cpp (the guard added in T611 is the symptom fix),
+    src/geometry/planar/TileShape.cpp, src/board/Item.cpp (`get_trace_connection_shape`)
+  - what: on Issue107 the intersection of the start item's trace connection shape with the start door's room shape
+    comes out **empty** (dimension -1, 0 border lines), which cannot happen in Java without aborting the connection.
+    Either `TileShape::intersection_of` loses a degenerate overlap (see gotcha 15: the C++ treats every degenerate
+    tile as empty while Java only compares against its EMPTY singletons) or the interim
+    `Item::get_trace_connection_shape` for Trace (T611a) is the wrong shape. Find out which, and whether Java
+    really produces a non-empty intersection for the same connection.
+  - done when: Issue107 routes without the "empty target shape at the start item" warning, or the warning is proven
+    to match a Java connection failure; ctest green.
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 

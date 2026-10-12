@@ -161,6 +161,9 @@ public:
 
     bool is_via() const override { return true; }
 
+    /** Port of Java Via.isRoutable(): !isUserFixed() && netCount() > 0. */
+    bool is_routable() const override;
+
 protected:
     /** Java Via.getShape: the padstack shapes translated to the via center. */
     std::vector<std::unique_ptr<geometry::planar::Shape>> calculate_shapes() const override;

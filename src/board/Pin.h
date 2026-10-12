@@ -57,6 +57,17 @@ public:
     /** Java Pin.isPlacedOnFront: the side of the component, true without a component. */
     bool is_placed_on_front() const override;
 
+    /**
+     * Looks the padstack of this pin up in the board library through its
+     * component package. Port of Java Pin.getPadstack(), which resolves the
+     * padstack dynamically on every call
+     * (board.library.padstacks.get(component.getPackage().getPin(pinIndex).padstackId)).
+     * The C++ DrillItem caches the padstack instead, so the lookup runs in the
+     * constructor - a Pin must never be left without one, or its tree shapes
+     * stay empty and the search trees do not see it at all.
+     */
+    Padstack* lookup_padstack() const;
+
     int get_pin_no() const { return pin_no_; }
     Pin* get_changed_to() const { return changed_to_; }
     void set_changed_to(Pin* p_pin) { changed_to_ = p_pin; }

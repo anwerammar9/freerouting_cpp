@@ -316,6 +316,12 @@ void DrillItem::set_padstack(Padstack* p_padstack)
     }
 }
 
+bool Via::is_routable() const
+{
+    // Port of Java Via.isRoutable(): !isUserFixed() && netCount() > 0.
+    return !is_user_fixed() && !net_nos_.empty();
+}
+
 std::unique_ptr<Item> Via::copy(int p_id_no) const
 {
     return std::make_unique<Via>(padstack_, get_center(), net_nos_, clearance_class_,

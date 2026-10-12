@@ -62,7 +62,12 @@ public:
     virtual int first_layer() const { return get_layer(); }
     virtual int last_layer() const { return get_layer(); }
     virtual bool shares_layer(const Item* p_other) const;
-    virtual bool is_routable() const { return true; }
+    /**
+     * Returns true, if this item is an unfixed trace or via, so it can be routed
+     * by the auto-router. Port of Java Item.isRoutable(), which returns false in
+     * the base class; only Trace and Via override it.
+     */
+    virtual bool is_routable() const { return false; }
     virtual bool is_trace() const { return false; }
     virtual bool is_via() const { return false; }
     virtual bool is_pin() const { return false; }

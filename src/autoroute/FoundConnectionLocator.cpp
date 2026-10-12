@@ -308,7 +308,14 @@ bool FoundConnectionLocator::initialize(const MazeSearchAlgo::Result& p_maze_res
             }
             current_target_shape_ = geometry::planar::TileShape::intersection_of(
                 *target_shape, start_door_->get_complete_room()->get_shape_tile());
-            if (!current_target_shape_)
+            // Java parity (divergence): Java does not check the intersection here, it
+            // just stores it. An empty shape makes Java TileShape.nearestPointApprox
+            // return null (borderLineCount() == 0) and the locator throws a
+            // NullPointerException in roundToInteger, which aborts this connection.
+            // The C++ nearest_point_approx returns no value instead, and the corner
+            // loop of calculate_next_trace then spins forever without advancing
+            // current_to_door_index_, so abort the connection like Java does.
+            if (!current_target_shape_ || current_target_shape_->is_empty())
             {
                 logger::FRLogger::instance().warn("FoundConnectionLocator: empty target shape at the start item");
                 return false;

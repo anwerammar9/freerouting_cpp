@@ -301,3 +301,26 @@ tree consistent incl. the out-of-range guard, first-corner reduction, last-corne
   box through Simplices and loses point-sized contained shapes — the 45 degree tree divides octagons like Java.
 - The order of obstacles in `completeShape` is the tree's stack order, pruned by the shrinking bounding octagon; it
   only matches Java when every tree shape matches (compare them first when rooms differ).
+
+## T611 shakedown, 2nd divergence — `Item.isRoutable()` and the padstack of a copied Pin (2026-10-13)
+
+- **`Item::is_routable()` was inverted.** Java `Item.isRoutable()` returns **false** in the base class and only
+  `Trace` and `Via` override it (`!isUserFixed() && netCount() > 0`). The C++ base returned `true`, `Via` had no
+  override at all, and `Trace`'s used `fixed_state != USER_FIXED` instead of `isUserFixed()` (Java is
+  `ordinal() >= USER_FIXED`, so SYSTEM_FIXED counts as user fixed). Every pin, keepout, conduction area and board
+  outline therefore passed every `isRoutable()` gate: `SortedRoomNeighbours` / `Sorted45DegreeRoomNeighbours` /
+  `SortedOrthogonalRoomNeighbours` built `ObstacleExpansionRoom`s for them (Java only ever does that for traces and
+  vias, which is why `MazeSearchAlgo::room_shape_is_thick` warned 11701 times on Issue026 and never warns in Java),
+  `MazeRipupResolver` and `ShoveTraceAlgo` treated pins as rippable/shovable, and `BatchAutorouter` queued
+  non-routable items. Effect on Issue026: incomplete 26/27 -> 22/23, SES 6 -> 11 wires + 1 via, ripped 19 -> 0;
+  Issue107: incomplete 146 -> 127.
+- **`Pin::copy` lost the padstack.** Java `Pin.getPadstack()` resolves the padstack on every call
+  (`board.library.padstacks.get(component.getPackage().getPin(pinIndex).padstackId)`), so Java's `Pin.copy()` has no
+  padstack to pass on. The C++ `DrillItem` caches it in `padstack_` and only `RoutingBoard::insert_pin` used to fill
+  it in, so every `RoutingBoard::deep_copy` produced pins with a null padstack: `DrillItem::calculate_tree_shapes`
+  fell back to the Item base, the pins got **empty** tree shapes and were dropped from the search trees
+  (59 `ShapeTree.insert: bounding shape of Storable is empty` per Issue026 load). The Pin constructor now runs the
+  Java lookup through the new `Pin::lookup_padstack()`. Note C++ `ShapeTree::insert` skips an *empty* bounding shape
+  where Java only skips a *null* one — another reason a degenerate shape must never reach the tree.
+- Guarded by `src/board/ItemIsRoutable_test.cpp` (6 gtests): pin/obstacle-area not routable, trace and via routable
+  unless user/system fixed or netless, a copied pin and a deep-copied board keep the padstack and non-empty tree shapes.
