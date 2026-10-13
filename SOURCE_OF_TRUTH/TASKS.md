@@ -326,7 +326,8 @@ real boards like Java as soon as possible.
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T302)
   - java: settings/{FanoutSettings,RoutingCostSettings,LayerSettings,AutorouterSettings,OptimizerScoreSettings,RouterScoreSettings}.java
   - result: All RouterSettings getters/setters with Java null fallbacks were already implemented in T301 (get_run_router true when null, get_run_optimizer false when null, get_run_fanout true/is_fanout_enabled false when null, get_vias_allowed true when null, per-layer trace costs 1.0 when array is null, all cost setters clamped). Added 3 tests to RouterSettings_test.cpp: OutOfRangeSettersLeaveStateUnchanged (5 setters × 2 directions), OutOfRangeGettersReturnZero (10 cases — Java parity: bend/preferred/against/horizontal/vertical return 0 not 1.0 for out-of-range), InRangeGettersReturnOneWhenArrayIsNull. Total RouterSettings_test: 14 tests. ctest 1096/1096.
-- [ ] T303 | deps: T302 | SettingsMerger + GlobalSettings load/save (hand-rolled JSON with the `@SerializedName` names)
+- [!] T303 | deps: T302 | SettingsMerger + GlobalSettings load/save (hand-rolled JSON with the `@SerializedName` names)
+  - blocked: gate failed after 3 attempts on 20261013-214916 (logs: .migration-logs/20261013-214916-T303-try*.log)
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T303)
   - java: settings/SettingsMerger.java (199), settings/GlobalSettings.java (996)
 - [ ] T304 | deps: T303 | CLI parity with Freerouting.java argument parsing
