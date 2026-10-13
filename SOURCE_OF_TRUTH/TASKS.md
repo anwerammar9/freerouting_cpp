@@ -326,8 +326,7 @@ real boards like Java as soon as possible.
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T302)
   - java: settings/{FanoutSettings,RoutingCostSettings,LayerSettings,AutorouterSettings,OptimizerScoreSettings,RouterScoreSettings}.java
   - result: All RouterSettings getters/setters with Java null fallbacks were already implemented in T301 (get_run_router true when null, get_run_optimizer false when null, get_run_fanout true/is_fanout_enabled false when null, get_vias_allowed true when null, per-layer trace costs 1.0 when array is null, all cost setters clamped). Added 3 tests to RouterSettings_test.cpp: OutOfRangeSettersLeaveStateUnchanged (5 setters × 2 directions), OutOfRangeGettersReturnZero (10 cases — Java parity: bend/preferred/against/horizontal/vertical return 0 not 1.0 for out-of-range), InRangeGettersReturnOneWhenArrayIsNull. Total RouterSettings_test: 14 tests. ctest 1096/1096.
-- [!] T303 | deps: T302 | SettingsMerger + GlobalSettings load/save (hand-rolled JSON with the `@SerializedName` names)
-  - blocked: gate failed after 3 attempts on 20261013-214916 (logs: .migration-logs/20261013-214916-T303-try*.log)
+- [ ] T303 | deps: T302 | SettingsMerger + GlobalSettings load/save (hand-rolled JSON with the `@SerializedName` names)
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T303)
   - java: settings/SettingsMerger.java (199), settings/GlobalSettings.java (996)
 - [ ] T304 | deps: T303 | CLI parity with Freerouting.java argument parsing
@@ -354,15 +353,13 @@ real boards like Java as soon as possible.
     `FREEROUTING__LOGGING__*` env vars; replace Java reflection with an explicit field registry that keeps the
     `@SerializedName` names. DsnFileSettings needs T117 (`DsnReader.readMetadata`), RulesFileSettings needs T204a.
   - done when: gtests merge defaults < json < env < dsn < rules < cli and match Java's effective settings.
-- [!] T307 | deps: T302 | RouterSettings.applyBoardSpecificOptimizations + scoring versions
-  - blocked: gate failed after 3 attempts on 20261013-214920 (logs: .migration-logs/20261013-214920-T307-try*.log)
+- [ ] T307 | deps: T302 | RouterSettings.applyBoardSpecificOptimizations + scoring versions
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T307)
   - java: settings/RouterSettings.java (lines ~300-430), RouterScoringVersion.java, OptimizerScoringVersion.java
   - what: this method changes the effective router settings per board (layer count, net count, ...) and therefore the
     routing result; port verbatim.
   - done when: gtests on synthetic boards (2/4/6 layers, few/many nets) equal values taken from the Java harness.
-- [!] T305 | deps: T302 | `fallbackToBoardVias` fanout via-rule combination (needs FanoutSettings + BoardRules via rules)
-  - blocked: gate failed after 3 attempts on 20261013-214924 (logs: .migration-logs/20261013-214924-T305-try*.log)
+- [ ] T305 | deps: T302 | `fallbackToBoardVias` fanout via-rule combination (needs FanoutSettings + BoardRules via rules)
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T305)
 
 ## Phase 2b — Core shakedown (first contact of the ported router with real boards; highest-risk step)

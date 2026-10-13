@@ -16,7 +16,9 @@
 #   --fallback-model  switch to this model when the primary keeps hitting provider errors
 #                     e.g. --model freellmapi/auto --fallback-model cheaperinference/glm-5.2
 # Stop gracefully: touch STOP   (checked between iterations)
-# Extra opencode flags: OPENCODE_EXTRA_ARGS="--variant high" ./loop_migration.sh
+# Extra opencode flags: OPENCODE_EXTRA_ARGS="--auto" ./loop_migration.sh
+# Reasoning effort is a MODEL variant (opencode >= 2 removed the --variant flag):
+#   LOOP_MODEL="freellmapi/auto:smart#high" ./loop_migration.sh
 # ============================================================
 
 set -u
@@ -44,8 +46,10 @@ FALLBACK_AFTER=3          # provider errors on the primary model before switchin
 FREELLMAPI_URL="${FREELLMAPI_URL:-http://127.0.0.1:3001}"
 DRY_RUN=0
 ALLOW_DIRTY=0
-# Maximum reasoning effort unless the caller chose a variant.
-[[ "${OPENCODE_EXTRA_ARGS:-}" == *--variant* ]] || OPENCODE_EXTRA_ARGS="${OPENCODE_EXTRA_ARGS:-} --variant high"
+# Extra flags for `opencode run` (word-split on use). Do NOT put --variant here:
+# opencode >= 2 rejects it ("Unrecognized flag: --variant in command opencode run").
+# Select reasoning effort through the model string instead (provider/model#variant).
+OPENCODE_EXTRA_ARGS="${OPENCODE_EXTRA_ARGS:-}"
 
 COMMIT_PATHS=(src tests tools docs SOURCE_OF_TRUTH CMakeLists.txt JavaToCppClassMap.csv AGENTS.md CLAUDE.md)
 PROVIDER_ERROR_RE='Error from provider|Rate limit exceeded|rate_limit_error|overloaded_error|Too Many Requests|insufficient_quota|all_providers_exhausted|No available model|no_available_models|Service Unavailable|Insufficient wallet balance|insufficient_balance|Payment Required'
@@ -302,16 +306,25 @@ run_opencode() {
     local -a args
 
     while :; do
+        # Health-check (and possibly switch MODEL to the fallback) BEFORE building the
+        # argument list, otherwise the first call still names the unreachable model.
+        check_model_backend
         args=(run --title "migration $id")
         [[ -n "$MODEL" ]] && args+=(--model "$MODEL")
         # shellcheck disable=SC2206
         [[ -n "${OPENCODE_EXTRA_ARGS:-}" ]] && args+=(${OPENCODE_EXTRA_ARGS})
-        check_model_backend
         local start_lines=0
         [[ -f "$logf" ]] && start_lines=$(wc -l < "$logf")
         timeout -k 60 "$((TIMEOUT_MIN * 60))" opencode "${args[@]}" "$prompt" 2>&1 | tee -a "$logf"
         rc=${PIPESTATUS[0]}
         [[ $rc -eq 124 ]] && log "opencode timed out after ${TIMEOUT_MIN} min (work so far is kept)"
+
+        # A CLI/config error means the script is misconfigured, not that the task failed.
+        # Abort loudly instead of burning attempts and marking every task [!] blocked.
+        if tail -n +"$((start_lines + 1))" "$logf" | grep -qiE 'Unrecognized flag|Unrecognized argument|unknown (flag|command)|No such model|model .* not found|invalid model'; then
+            tail -n +"$((start_lines + 1))" "$logf" | tail -5 >&2
+            die "opencode rejected the command line (check MODEL / OPENCODE_EXTRA_ARGS) — see $logf"
+        fi
 
         if tail -n +"$((start_lines + 1))" "$logf" | tail -30 | grep -qE "$PROVIDER_ERROR_RE"; then
             retry=$((retry + 1))

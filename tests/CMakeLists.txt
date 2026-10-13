@@ -159,6 +159,7 @@ if(BUILD_TESTS)
     set(SETTINGS_TEST_SOURCES
         ${CMAKE_SOURCE_DIR}/src/settings/AutorouterSettings_test.cpp
         ${CMAKE_SOURCE_DIR}/src/settings/FanoutSettings_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/settings/Json_test.cpp
         ${CMAKE_SOURCE_DIR}/src/settings/LayerSettings_test.cpp
         ${CMAKE_SOURCE_DIR}/src/settings/OptimizerScoreSettings_test.cpp
         ${CMAKE_SOURCE_DIR}/src/settings/OptimizerSettings_test.cpp
@@ -166,6 +167,7 @@ if(BUILD_TESTS)
         ${CMAKE_SOURCE_DIR}/src/settings/RouterSettings_test.cpp
         ${CMAKE_SOURCE_DIR}/src/settings/RoutingCostSettings_test.cpp
         ${CMAKE_SOURCE_DIR}/src/settings/SettingsFieldTable_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/settings/SettingsMerger_test.cpp
         ${CMAKE_SOURCE_DIR}/src/settings/sources/DefaultSettings_test.cpp
     )
 

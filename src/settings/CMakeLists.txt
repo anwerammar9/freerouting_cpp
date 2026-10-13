@@ -3,12 +3,14 @@
 add_library(freerouting_settings STATIC
     AutorouterSettings.cpp
     FanoutSettings.cpp
+    Json.cpp
     LayerSettings.cpp
     OptimizerScoreSettings.cpp
     OptimizerSettings.cpp
     RouterScoreSettings.cpp
     RouterSettings.cpp
     RoutingCostSettings.cpp
+    SettingsMerger.cpp
     sources/DefaultSettings.cpp
     RuntimeEnvironment.cpp
     GlobalSettings.cpp
