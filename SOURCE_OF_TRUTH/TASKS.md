@@ -439,6 +439,41 @@ stacking the rest of the pipeline on top.
     line turning — the last one verified to fail without the fix). ctest 1122/1122, run_tests PASSED.
     Next divergence to chase: `LineSegment from Polyline: p_no out of range` (255x on Issue107, 41x on Issue034,
     0x on Issue026) and `ShapeTraceEntries.next_substitute_trace_piece: inconsistent edge numbers` (14x / 2x).
+  - progress (2026-10-13): **fourth divergence found and fixed** — `PolylineTrace::change(Polyline)` never updated
+    the search tree. Java `PolylineTrace.change` (PolylineTrace.java:937-1005) returns early when the trace is off
+    the board, calls `additionalUpdateAfterChange` + `saveForUndo`, finds the first/last differing line (returning
+    when there is none), hands the new polyline plus `keepAtStartCount`/`keepAtEndCount` to
+    `ShapeSearchTree.changeEntries` — which rebuilds **both** the leaves and the precalculated tree shapes — and
+    ends with `normalize(changedArea.getArea(layer))`. The C++ only reassigned `polyline_`, cleared the corner cache
+    and reset the bounding box, so every `pull_tight()` and every `ShoveTraceAlgo` substitute-trace change left the
+    trace's leaves and `precalculated_tree_shapes` describing the *previous* polyline: on Issue107
+    `tree_shape_count` was measurably always `tile_shape_count() + 1`, the tree handed out obstacle shapes for
+    segments that no longer existed, and `PolylineTrace::split` built
+    `LineSegment(found_trace->polyline(), found_entry.shape_index_in_object + 1)` out of range — the whole
+    `LineSegment from Polyline: p_no out of range` flood (Java emits it 0 times on all three boards).
+    Ported faithfully except the leaf reuse: `change()` uses the slow remove/reassign/reinsert path like
+    `combine_at_start/end` already do instead of Java `mergeEntriesInFront/AtEnd`; because
+    `keepAtStartCount = max(idxFirstDifferent - 2, 0)` only keeps leaves whose offset shape depends on unchanged
+    lines, the recomputed shapes are identical and `changeEntries` would be a pure performance optimization.
+    Java's line comparison is **reference** equality (the tightener returns the untouched `Line` objects); the C++
+    `Polyline` owns its lines by value, so it compares with `Line::equals` — only observable in the two
+    "both polylines are equal" early returns, commented in the code.
+    Effect: Issue107 `LineSegment from Polyline: p_no out of range` **255 -> 0**, `FoundConnectionLocator: empty
+    target shape` 10 -> 8; Issue034 the same warning **41 -> 0** and `ShapeTraceEntries.next_substitute_trace_piece`
+    2 -> 0. The routed counts moved the other way — Issue107 incomplete 91 -> 97 / wires 55 -> 50, Issue034
+    139 -> 140 incomplete (3 wires either way), Issue034 `CalcFromSide: this.no >= 0 expected` 9 -> 40 — but the old
+    numbers came out of a corrupt search tree, so they are not a baseline to defend. Issue026 unchanged
+    (it never changes a trace polyline): incomplete 23, 11 wires + 1 via, log still clean.
+    Also **confirmed lead (1)**: there really is no fanout stage. `AutorouteBatchLoop.cpp:83-91` keeps only the
+    `is_fanout_enabled()` guard with a `// T411` stub where Java runs `BatchFanout.fanoutBoard` (Java lines
+    110-257); Java's Issue026 log does 3 fanout passes (+21 vias) for 39 of 53 SMD pins before the router starts.
+    `BatchFanout.java` is 800 lines and is already filed as T410 + T411, so nothing was started here — but note
+    **T410 still has `deps: T409,T305` and T305 is open**, so `loop_migration.sh` cannot pick it up; T305 or the
+    dependency needs resolving before the fanout stage can land.
+    New gtest `src/board/PolylineTraceChange_test.cpp` (2 tests; the first verified to fail with the old
+    `change()`). ctest 1124/1124, run_tests PASSED.
+    Next divergence to chase: `CalcFromSide: this.no >= 0 expected` (40x Issue034, 2x Issue107, 0x in Java) and
+    `ShapeTraceEntries.next_substitute_trace_piece: inconsistent edge numbers` (14x Issue107).
 - [ ] T611a | deps: - | PolylineTrace.getTraceConnectionShape + degenerate-shape handling in TileShape
   - java: board/trace/PolylineTrace.java:918 -> PolylineTraceGeometry.connectionShape (`new LineSegment(lines,
     index + 1).toSimplex().simplify()`)

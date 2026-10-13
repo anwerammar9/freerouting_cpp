@@ -156,12 +156,94 @@ void PolylineTrace::clear_derived_data()
 
 void PolylineTrace::change(const std::shared_ptr<geometry::planar::Polyline>& p_new_polyline)
 {
+    if (p_new_polyline == nullptr)
+    {
+        return;
+    }
+    if (!is_on_board())
+    {
+        // Just change the polyline of this trace.
+        polyline_ = p_new_polyline;
+        corner_points_.clear();
+        set_bounding_box(polyline_->bounding_box().offset(get_half_width()));
+        return;
+    }
+    BasicBoard* board = get_board();
+    auto* routing_board = dynamic_cast<RoutingBoard*>(board);
+    if (routing_board != nullptr)
+    {
+        routing_board->additional_update_after_change(this);
+    }
+    // Java: board.item_list.save_for_undo(this) - no undo in the C++ port.
+
+    // Java parity: PolylineTrace.change compares the old and the new lines with
+    // Java reference equality (newPolyline.lines[i] != lines.lines[i]), because
+    // the tightener hands back the untouched Line objects of the old polyline.
+    // The C++ Polyline owns its lines by value, so the comparison is by value;
+    // the result only differs for lines that are equal but distinct objects,
+    // and the two early returns below ("both polylines are equal, no change
+    // necessary") are the only places the outcome is observable.
+    const std::vector<geometry::planar::Line>& new_arr = p_new_polyline->arr;
+    const std::vector<geometry::planar::Line>& old_arr = polyline_->arr;
+    const int last_index = static_cast<int>(std::min(new_arr.size(), old_arr.size()));
+    int index_of_first_different_line = last_index;
+    for (int i = 0; i < last_index; ++i)
+    {
+        if (!new_arr[i].equals(old_arr[i]))
+        {
+            index_of_first_different_line = i;
+            break;
+        }
+    }
+    if (index_of_first_different_line == last_index)
+    {
+        return; // both polylines are equal, no change necessary
+    }
+    int index_of_last_different_line = -1;
+    for (int i = 1; i <= last_index; ++i)
+    {
+        if (!new_arr[new_arr.size() - i].equals(old_arr[old_arr.size() - i]))
+        {
+            index_of_last_different_line = static_cast<int>(new_arr.size()) - i;
+            break;
+        }
+    }
+    if (index_of_last_different_line < 0)
+    {
+        return; // both polylines are equal, no change necessary
+    }
+
+    // Java hands keepAtStartCount / keepAtEndCount to
+    // ShapeSearchTree.changeEntries, which reuses the leaves outside the
+    // changed range for performance. The C++ port uses the slow
+    // remove / reassign / reinsert path instead, exactly like
+    // combine_at_start() / combine_at_end(): the resulting leaf shapes are
+    // recomputed from the new polyline either way, so only the leaf identities
+    // differ. What must not be skipped is the update itself - leaving the
+    // search tree and the precalculated tree shapes of the old polyline in
+    // place makes every later get_tree_shape() / TreeEntry.shape_index_in_object
+    // of this trace refer to a segment that no longer exists.
+    SearchTreeManager* manager = board != nullptr ? board->get_search_tree_manager() : nullptr;
+    if (manager != nullptr)
+    {
+        manager->remove(this);
+    }
     polyline_ = p_new_polyline;
     corner_points_.clear();
-    if (polyline_ != nullptr)
+    clear_derived_data();
+    set_bounding_box(polyline_->bounding_box().offset(get_half_width()));
+    if (manager != nullptr)
     {
-        set_bounding_box(polyline_->bounding_box().offset(get_half_width()));
+        manager->insert(this);
     }
+
+    std::unique_ptr<geometry::planar::IntOctagon> clip_shape;
+    if (routing_board != nullptr && routing_board->changed_area() != nullptr)
+    {
+        clip_shape = std::make_unique<geometry::planar::IntOctagon>(
+            routing_board->changed_area()->get_area(get_layer()));
+    }
+    normalize(clip_shape.get());
 }
 
 bool PolylineTrace::pull_tight(bool p_own_net_only, int p_pull_tight_accuracy,

@@ -324,3 +324,39 @@ tree consistent incl. the out-of-range guard, first-corner reduction, last-corne
   where Java only skips a *null* one — another reason a degenerate shape must never reach the tree.
 - Guarded by `src/board/ItemIsRoutable_test.cpp` (6 gtests): pin/obstacle-area not routable, trace and via routable
   unless user/system fixed or netless, a copied pin and a deep-copied board keep the padstack and non-empty tree shapes.
+
+## T611 shakedown, 4th divergence — `PolylineTrace.change()` never updated the search tree (2026-10-13)
+
+- Java `PolylineTrace.change(Polyline)` (PolylineTrace.java:937-1005) does six things: return early when the trace
+  is not on the board, `board.additionalUpdateAfterChange(this)`, `itemList.saveForUndo(this)`, locate the first and
+  the last differing line (returning when there is none), hand the new polyline plus
+  `keepAtStartCount`/`keepAtEndCount` to `ShapeSearchTree.changeEntries` — **which rebuilds both the leaves and the
+  precalculated tree shapes** — and finally `normalize(changedArea.getArea(layer))`.
+  The C++ port only did `polyline_ = p_new_polyline; corner_points_.clear(); set_bounding_box(...)`.
+- Consequence: every `pull_tight()` and every `ShoveTraceAlgo` substitute-trace change left the trace's leaves and
+  its `precalculated_tree_shapes` describing the **previous** polyline. The search tree then reported obstacle
+  shapes for segments that no longer existed, and `TreeEntry::shape_index_in_object` ran one past the end
+  (measured on Issue107: `tree_shape_count` was always `tile_shape_count() + 1`), which is where the
+  `LineSegment from Polyline: p_no out of range` flood came from — `PolylineTrace::split` builds
+  `LineSegment(found_trace->polyline(), found_entry.shape_index_in_object + 1)` from it (Java PolylineTrace.java:518).
+  Java never emits that warning on any of the three shakedown boards.
+- Ported faithfully except for the leaf reuse: `change()` now uses the slow remove / reassign / reinsert path
+  (`SearchTreeManager::remove` -> set polyline -> `clear_derived_data` -> `insert`), exactly like
+  `combine_at_start()` / `combine_at_end()` already do instead of Java's `mergeEntriesInFront`/`AtEnd`. The result is
+  identical: `keepAtStartCount = max(idxFirstDifferent - 2, 0)` keeps only leaves whose offset shape depends on
+  unchanged lines, so a full recompute produces the same shapes — only the leaf identities differ. A port of
+  `ShapeSearchTree.changeEntries` would be a pure performance optimization.
+- One parity note: Java compares the old and new lines with **reference** equality
+  (`newPolyline.lines[i] != lines.lines[i]`), because the tightener hands back the untouched `Line` objects. The C++
+  `Polyline` owns its lines by value, so the comparison is `Line::equals`. It only matters for the two
+  "both polylines are equal, no change necessary" early returns.
+- Effect (`-mp 10`): Issue107 `LineSegment from Polyline: p_no out of range` **255 -> 0**,
+  `FoundConnectionLocator: empty target shape` 10 -> 8; Issue034 the same warning **41 -> 0** and
+  `ShapeTraceEntries.next_substitute_trace_piece: inconsistent edge numbers` 2 -> 0. The routed result moved the
+  other way, though: Issue107 incomplete 91 -> 97 and 55 -> 50 wires, Issue034 139 -> 140 incomplete (3 wires
+  either way), and Issue034 `CalcFromSide: this.no >= 0 expected` grew 9 -> 40. Those earlier numbers were produced
+  with a corrupt search tree, so they are not a baseline worth keeping; `CalcFromSide: this.no >= 0 expected`
+  (40x Issue034, 2x Issue107 — Java emits it 0 times) is now the loudest remaining divergence.
+  Issue026 is unaffected (it never changed a trace polyline): incomplete 23, 11 wires + 1 via, log still clean.
+- Guarded by `src/board/PolylineTraceChange_test.cpp` (2 gtests; the first one verified to fail with the old
+  `change()` in place).
