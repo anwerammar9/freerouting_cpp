@@ -20,6 +20,30 @@
 touch STOP                           # stop gracefully after the current task
 ```
 
+## Reviewing the Port by Hand
+
+`tools/review_site.py` builds a static, offline site that puts each Java class next to the C++ that
+replaced it, so the port can be read rather than inferred from status tables.
+
+```bash
+python3 tools/review_site.py                 # review/index.html + review/pairs/*.html
+python3 tools/review_site.py --format both   # also review/REVIEW.md (a prioritised worklist)
+python3 tools/review_site.py --only geometry # one module at a time
+python3 tools/review_site.py --open          # open the index when it is done
+```
+
+The index ranks all 375 class pairs by signals that say *where to look*, never whether the port is
+correct: code-line ratio, the share of Java method names that reappear in the C++ in snake_case, and
+the `// Java parity` / `divergence` / `not ported` / `TODO` comments already in the source. Review
+marks and notes are kept in the browser's localStorage keyed by class name, so regenerating the site
+after a commit preserves them, and the index exports them as Markdown.
+
+Pairing starts from `JavaToCppClassMap.csv` but re-checks every path on disk and prefers a header
+whose directory matches the Java package, because the CSV matches simple class names only — it
+currently mispairs four `io.specctra.parser` classes with same-named classes in `board`/`rules`
+(listed under "Pairings corrected against the class map" in `REVIEW.md`; T002 owns fixing the CSV).
+`review/` is gitignored.
+
 ## How to Use This Folder
 
 | File | Contents |

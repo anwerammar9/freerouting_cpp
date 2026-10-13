@@ -15,6 +15,9 @@ __pycache__/
 !gradle/wrapper/gradle-wrapper.jar
 !gradle/wrapper/gradle-wrapper.properties
 
+# Generated review site (tools/review_site.py)
+/review/
+
 # Agent worktrees / session dumps
 .kilo/
 .kilocode/
