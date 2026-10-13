@@ -477,6 +477,15 @@ stacking the rest of the pipeline on top.
     `change()`). ctest 1124/1124, run_tests PASSED.
     Next divergence to chase: `CalcFromSide: this.no >= 0 expected` (40x Issue034, 2x Issue107, 0x in Java) and
     `ShapeTraceEntries.next_substitute_trace_piece: inconsistent edge numbers` (14x Issue107).
+  - progress (2026-10-13): **divergence-diff tooling** (T611 still partial, no router change) — added
+    `tools/first_divergence.py`, which parses the `[<method>] [<operation>] <message>: <items>` records and the
+    `Pass #N:` summaries from a Java and a C++ route log and prints the first differing line. So the C++ can emit
+    those records, `FRLogger` gained the Java `trace(method, operation, message, impactedItems)` overload behind a
+    `granular_trace_enabled_` flag (port of Java `FRLogger.granularTraceEnabled`), switched on by
+    `--debug.enable_detailed_logging=true` exactly like Java `Freerouting.java:1190-1195`; Java's
+    `debug/DebugControl.check()` is not ported (the C++ logs unconditionally when the flag is on). No router call
+    sites instrumented yet — next is to add the `compare_trace_*` records to `BatchAutoroute`/`MazeSearchAlgo` so
+    the two logs are comparable. Build green, ctest 1124/1124.
 - [ ] T611a | deps: - | PolylineTrace.getTraceConnectionShape + degenerate-shape handling in TileShape
   - java: board/trace/PolylineTrace.java:918 -> PolylineTraceGeometry.connectionShape (`new LineSegment(lines,
     index + 1).toSimplex().simplify()`)

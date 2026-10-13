@@ -46,10 +46,14 @@ public:
     void enable_logging();
 
     void trace(std::string_view msg);
+    void trace(std::string_view method, std::string_view operation, std::string_view message,
+               std::string_view impacted_items);
     void debug(std::string_view msg);
     void info(std::string_view msg);
     void warn(std::string_view msg);
     void error(std::string_view msg);
+    void set_granular_trace_enabled(bool enabled);
+    bool is_granular_trace_enabled() const;
 
     void trace_entry(std::string_view perf_id);
     double trace_exit(std::string_view perf_id);
@@ -73,6 +77,7 @@ private:
 
     std::atomic<bool> enabled_{true};
     std::atomic<LogLevel> log_level_{LogLevel::Info};
+    std::atomic<bool> granular_trace_enabled_{false};
 
     std::unordered_map<int64_t, std::chrono::steady_clock::time_point> perf_data_;
     mutable std::mutex perf_mutex_;

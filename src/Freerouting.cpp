@@ -92,6 +92,17 @@ int Freerouting::main(const std::vector<std::string>& args)
             }
         }
     }
+    // Detailed trace logging
+    for (const auto& arg : args) {
+        if (arg.starts_with("--debug.enable_detailed_logging=")) {
+            std::string val = arg.substr(std::string("--debug.enable_detailed_logging=").length());
+            if (val == "true" || val == "1") {
+                logger::FRLogger::instance().set_log_level("TRACE");
+                logger::FRLogger::instance().set_granular_trace_enabled(true);
+            }
+            break;
+        }
+    }
 
     logger::FRLogger::instance().info("Freerouting " + VERSION_NUMBER_STRING);
 
