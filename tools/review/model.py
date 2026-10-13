@@ -40,6 +40,33 @@ CANONICAL_OVERRIDES = {
     "Components": "src/board/Component.h",
 }
 
+# Java top-level package -> the module a reviewer thinks in, and the migration
+# doc that covers it. The port renamed one tree: Java ``io.specctra`` lives
+# under ``src/designforms/specctra``, so ``io`` is shown as ``designforms``.
+MODULES = {
+    "autoroute": ("autoroute", "MIGRATION_autoroute.md"),
+    "board": ("board", "MIGRATION_board.md"),
+    "io": ("designforms", "MIGRATION_designforms.md"),
+    "core": ("core", "MIGRATION_core.md"),
+    "settings": ("settings", "MIGRATION_settings.md"),
+    "geometry": ("geometry", "MIGRATION_geometry.md"),
+    "datastructures": ("datastructures", "MIGRATION_datastructures.md"),
+    "rules": ("rules", "MIGRATION_rules.md"),
+    "management": ("management", "MIGRATION_management.md"),
+    "drc": ("drc", "MIGRATION_drc.md"),
+    "logger": ("logger", "MIGRATION_logger.md"),
+    "constants": ("constants", "MIGRATION_constants.md"),
+    "interactive": ("interactive", "MIGRATION_interactive.md"),
+    # No migration doc: these are the trees the headless port leaves out, plus
+    # the odds and ends that never had one.
+    "gui": ("gui", ""),
+    "analytics": ("analytics", ""),
+    "api": ("api", ""),
+    "debug": ("debug", ""),
+    "util": ("util", ""),
+    "": ("(root)", ""),
+}
+
 # Comment markers that a reviewer wants to see before reading a single line.
 MARKER_PATTERNS = [
     ("divergence", re.compile(r"divergen", re.I), "known difference from Java"),
@@ -81,29 +108,40 @@ def _read(path: str) -> str:
 
 
 def code_line_count(text: str, language: str) -> int:
-    """Lines that are neither blank nor comment-only. Cheap, and comparable
-    across the two languages, which raw line counts are not."""
+    """Lines that carry code: blank lines and comment-only lines dropped.
+
+    A heuristic, and deliberately a line-oriented one - it does not track
+    string literals, so a ``"/*"`` inside a string would start a phantom block.
+    That is rare in this tree, and the point is a figure comparable between the
+    two languages, which raw line counts are not.
+    """
     count = 0
     in_block = False
     for raw in text.splitlines():
         line = raw.strip()
         if in_block:
-            if "*/" in line:
-                in_block = False
-                line = line.split("*/", 1)[1].strip()
-                if not line:
-                    continue
-            else:
+            end = line.find("*/")
+            if end < 0:
                 continue
-        if not line:
-            continue
-        if line.startswith("//"):
-            continue
-        if line.startswith("/*"):
-            if "*/" not in line:
+            in_block = False
+            line = line[end + 2:].strip()
+        # Drop every block comment that opens and closes on this line, so
+        # `/* why */ do_it();` still counts as a line of code.
+        while True:
+            start = line.find("/*")
+            if start < 0:
+                break
+            end = line.find("*/", start + 2)
+            if end < 0:
                 in_block = True
-            continue
-        count += 1
+                line = line[:start].strip()
+                break
+            line = (line[:start] + " " + line[end + 2:]).strip()
+        comment = line.find("//")
+        if comment >= 0:
+            line = line[:comment].strip()
+        if line:
+            count += 1
     return count
 
 
@@ -221,6 +259,35 @@ class Pair:
     @property
     def test_lines(self) -> int:
         return sum(f.code_lines for f in self.cpp if f.role == "test")
+
+    @property
+    def module(self) -> str:
+        """The module this pair is filed under: the Java top-level package,
+        renamed where the C++ tree differs (see MODULES)."""
+        top = self.java_package.split(".")[0]
+        return MODULES.get(top, (top or "(root)", ""))[0]
+
+    @property
+    def module_dir(self) -> str:
+        return "_root" if self.module == "(root)" else self.module
+
+    @property
+    def module_doc(self) -> str:
+        return MODULES.get(self.java_package.split(".")[0], ("", ""))[1]
+
+    @property
+    def subpackage(self) -> str:
+        """The package below the module, e.g. ``trace`` for ``board.trace``."""
+        return ".".join(self.java_package.split(".")[1:])
+
+    @property
+    def out_path(self) -> str:
+        """Where this pair's page is written, mirroring the Java package as
+        folders. The localStorage key stays ``slug``, so review marks survive a
+        change of layout."""
+        module = "_root" if self.module == "(root)" else self.module
+        parts = [module] + self.java_package.split(".")[1:]
+        return "/".join(parts + [self.java_class + ".html"])
 
     @property
     def header(self) -> str | None:

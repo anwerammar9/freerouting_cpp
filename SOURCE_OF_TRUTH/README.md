@@ -26,23 +26,39 @@ touch STOP                           # stop gracefully after the current task
 replaced it, so the port can be read rather than inferred from status tables.
 
 ```bash
-python3 tools/review_site.py                 # review/index.html + review/pairs/*.html
+python3 tools/review_site.py                 # review/index.html and the module tree
 python3 tools/review_site.py --format both   # also review/REVIEW.md (a prioritised worklist)
 python3 tools/review_site.py --only geometry # one module at a time
-python3 tools/review_site.py --open          # open the index when it is done
+python3 tools/review_site.py --open          # open the overview when it is done
+python3 tools/test_review_site.py            # tests for the generator itself
 ```
 
-The index ranks all 375 class pairs by signals that say *where to look*, never whether the port is
-correct: code-line ratio, the share of Java method names that reappear in the C++ in snake_case, and
-the `// Java parity` / `divergence` / `not ported` / `TODO` comments already in the source. Review
-marks and notes are kept in the browser's localStorage keyed by class name, so regenerating the site
-after a commit preserves them, and the index exports them as Markdown.
+Output is organised by module, mirroring the Java package tree:
 
-Pairing starts from `JavaToCppClassMap.csv` but re-checks every path on disk and prefers a header
-whose directory matches the Java package, because the CSV matches simple class names only — it
-currently mispairs four `io.specctra.parser` classes with same-named classes in `board`/`rules`
-(listed under "Pairings corrected against the class map" in `REVIEW.md`; T002 owns fixing the CSV).
-`review/` is gitignored.
+```
+review/index.html              module overview: per-module counts, flags and review progress
+review/all.html                every pair in one sortable table, grouped by module
+review/worklist.html           only the pairs worth a look, thinnest ports first
+review/board/index.html        one module, grouped by sub-package
+review/board/trace/PolylineTrace.html        Java left, C++ (.h / .cpp / test) right
+review/REVIEW.md               the same material as Markdown
+```
+
+Module names follow the Java top-level package and the matching `docs/migration/MIGRATION_*.md`,
+which each module page links to. The one rename is Java `io.specctra`, shown as `designforms`
+because the port keeps it under `src/designforms/specctra`.
+
+Each listing ranks pairs by signals that say *where to look*, never whether the port is correct:
+code-line ratio, the share of Java method names that reappear in the C++ in snake_case, and the
+`// Java parity` / `divergence` / `not ported` / `TODO` comments already in the source. Review marks
+and notes are kept in the browser's localStorage keyed by the dotted class name, so regenerating the
+site - or rearranging its layout - preserves them, and any page exports them as Markdown.
+
+Pairing starts from `JavaToCppClassMap.csv` but re-checks every path on disk, skips the known dead
+files (`board/Components.h`, `board/DrillItem.h`) and prefers a header whose directory matches the
+Java package, because the CSV matches simple class names only - it currently mispairs four
+`io.specctra.parser` classes with same-named classes in `board`/`rules` (listed under "Pairings
+corrected against the class map" in `REVIEW.md`; T002 owns fixing the CSV). `review/` is gitignored.
 
 ## How to Use This Folder
 
