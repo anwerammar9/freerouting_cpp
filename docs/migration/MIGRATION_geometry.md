@@ -82,3 +82,32 @@
 - **2026-10-10 (T109c)**: `Polygon(std::vector<IntPoint>)` collinear removal fixed to Java semantics (interior points only,
   one per pass). The old cyclic removal turned closed corner lists (last == first) into triangles. Golden tests in
   `PolygonShape_test.cpp` (`PolygonJavaParityTest`).
+
+## T611 shakedown, 3rd divergence — the two `Polyline` constructors (2026-10-13)
+
+Both halves of the `offset_shapes: shape is empty` flood (2643x per Issue026 run, 1458x per Issue107 run, never in
+Java) were missing pieces of the Java `Polyline` constructors.
+
+- **`Polyline::from_corners` skipped `Polygon`.** Java `new Polyline(Point[] points)` is
+  `this(new Polygon(points))`, and the `Polygon` constructor removes duplicate points and points collinear with
+  their previous and next point, looping until nothing changes. The C++ built one `Line` per consecutive point pair
+  plus the two 45 degree stubs, with no filtering, so a corner list with a collinear run (routed traces produce them
+  constantly: Issue026 had `(325091,0)`, `(1095301,-770210)`, `(1095303,-770212)`, `(1109195,-784104)`, all on one
+  45 degree line) yielded two **parallel** consecutive lines. The "corner" between parallel lines is not a point:
+  `corner_approx()` returned NaN, `Polyline::bounding_octagon()` kept its `numeric_limits` sentinels
+  (`std::min(x, NaN)` returns `x`) and came out as `(2147483647, 2147483647, ...)`, and the offset shape of that
+  segment was empty. The same NaN corners are behind `LineSegment.start_point/end_point: lines are parallel` and
+  `LineSegment from Polyline: p_no out of range`.
+- **`Polyline(std::vector<Line>)` skipped the direction normalization.** Java `Polyline(Line[])` ends with a loop
+  that turns each line so that it points from the previous corner to the next corner. `offset_shapes()` translates
+  every line to its **right hand side**, so a line pointing the other way puts its offset half plane on the wrong
+  side and the four half planes of the segment no longer bound a shape — the simplex comes out empty with perfectly
+  good (non-NaN) corners.
+- **Deliberately not ported:** Java also sets `lines = new Line[0]` when fewer than 3 lines survive filtering. The
+  C++ has an extra points constructor (no Java counterpart, see 01_MEMORY gotcha 22) that legitimately produces 1
+  and 2 line polylines, and `translate_by` / `TileShape::cutout` round-trip through the lines constructor, so
+  emptying them breaks `TileShapeCutoutTest.CutoutOfASingleLinePolylineNeverSplitsIt` and
+  `run_tests test_polyline_core_ops`. The divergence is commented at `normalize_line_directions()`.
+
+Effect: every `offset_shapes` / `lines are parallel` warning gone on Issue026; Issue107 incomplete 127 -> 114 and
+42 -> 55 wires. Guarded by 3 gtests in `Polyline_test.cpp`.

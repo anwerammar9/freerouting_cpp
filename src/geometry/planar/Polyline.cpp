@@ -1,5 +1,6 @@
 #include "geometry/planar/Polyline.h"
 #include "geometry/planar/IntBox.h"
+#include "geometry/planar/Polygon.h"
 #include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/LineSegment.h"
 #include "geometry/planar/Direction.h"
@@ -18,6 +19,36 @@ namespace planar {
 Polyline::Polyline(const std::vector<Line>& p_line_arr)
     : arr(remove_overlaps(remove_consecutive_parallel_lines(p_line_arr)))
 {
+    normalize_line_directions();
+}
+
+void Polyline::normalize_line_directions()
+{
+    // Divergence: Java additionally empties the line array when fewer than 3
+    // lines are left. The C++ has an extra points constructor that legitimately
+    // produces 1 and 2 line polylines (and translate_by / cutout round-trip
+    // through this constructor), so they are kept; the loop below is a no-op for
+    // them anyway.
+    // Port of the normalization loop of Java Polyline(Line[]): turn the direction
+    // of the lines so that they always point from the previous corner to the next
+    // corner. offset_shapes() translates every line to its right hand side, so a
+    // line pointing the other way puts the offset half plane on the wrong side and
+    // the four half planes of a segment no longer bound a shape ("offset_shapes:
+    // shape is empty").
+    for (size_t i = 1; i + 1 < arr.size(); ++i)
+    {
+        const FloatPoint corner = arr[i].intersection_approx(arr[i + 1]);
+        const Side side_of_line = arr[i - 1].side_of(corner);
+        if (side_of_line != Side::COLLINEAR)
+        {
+            const IntVector prev_direction = arr[i - 1].direction();
+            const IntVector curr_direction = arr[i].direction();
+            if (prev_direction.side_of(curr_direction) != side_of_line)
+            {
+                arr[i] = arr[i].opposite();
+            }
+        }
+    }
 }
 
 Polyline::Polyline(const std::vector<IntPoint>& p_points)
@@ -74,9 +105,22 @@ Polyline& Polyline::operator=(const Polyline& p_other)
 
 Polyline Polyline::from_corners(const std::vector<IntPoint>& p_points)
 {
+    // Java new Polyline(Point[] points) is new Polyline(new Polygon(points)), and
+    // the Polygon constructor removes multiple points and points that are
+    // collinear with their previous and next point. Without that filtering two
+    // consecutive lines of the polyline can be parallel, so their intersection -
+    // a corner of the polyline - is not a point: corner_approx() comes out NaN
+    // and everything derived from it (bounding boxes and octagons, offset shapes,
+    // LineSegment end points) silently degenerates.
+    const std::vector<IntPoint> corners = Polygon(p_points).corner_array();
     Polyline result;
-    if (p_points.size() < 2)
+    if (corners.size() < 2)
     {
+        // Java Polyline(Polygon) warns and leaves an empty line array.
+        if (!p_points.empty())
+        {
+            logger::FRLogger::instance().warn("Polyline: must contain at least 2 different points");
+        }
         return result;
     }
     auto normalized_direction = [](const IntPoint& p_from, const IntPoint& p_to)
@@ -90,17 +134,17 @@ Polyline Polyline::from_corners(const std::vector<IntPoint>& p_points)
         }
         return IntVector(dx / divisor, dy / divisor);
     };
-    const IntVector first_direction = normalized_direction(p_points[0], p_points[1]);
-    result.arr.emplace_back(p_points[0], IntPoint(p_points[0].x - first_direction.y,
-                                                 p_points[0].y + first_direction.x));
-    for (size_t i = 1; i < p_points.size(); ++i)
+    const IntVector first_direction = normalized_direction(corners[0], corners[1]);
+    result.arr.emplace_back(corners[0],
+        IntPoint(corners[0].x - first_direction.y, corners[0].y + first_direction.x));
+    for (size_t i = 1; i < corners.size(); ++i)
     {
-        result.arr.emplace_back(p_points[i - 1], p_points[i]);
+        result.arr.emplace_back(corners[i - 1], corners[i]);
     }
     const IntVector last_direction =
-        normalized_direction(p_points[p_points.size() - 2], p_points.back());
-    result.arr.emplace_back(p_points.back(), IntPoint(p_points.back().x - last_direction.y,
-                                                      p_points.back().y + last_direction.x));
+        normalized_direction(corners[corners.size() - 2], corners.back());
+    result.arr.emplace_back(corners.back(),
+        IntPoint(corners.back().x - last_direction.y, corners.back().y + last_direction.x));
     return result;
 }
 

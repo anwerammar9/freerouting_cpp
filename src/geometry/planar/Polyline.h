@@ -106,6 +106,12 @@ private:
 
     static std::vector<Line> remove_consecutive_parallel_lines(const std::vector<Line>& p_line_arr);
     static std::vector<Line> remove_overlaps(const std::vector<Line>& p_line_arr);
+    /**
+     * Turns the direction of the lines so that they always point from the previous
+     * corner to the next corner. Port of the normalization loop of the Java
+     * Polyline(Line[]) constructor.
+     */
+    void normalize_line_directions();
 };
 
 } // namespace planar

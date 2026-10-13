@@ -413,8 +413,32 @@ stacking the rest of the pipeline on top.
     router span forever (16.7M warnings, OOM-killed). The locator now aborts the connection on an empty target
     shape, like Java. Why the intersection is empty at all is T611c below.
     New gtest `src/board/ItemIsRoutable_test.cpp` (6 tests). ctest 1118/1118, run_tests PASSED.
-    Next divergence to chase: `offset_shapes: shape is empty` (2643x on Issue026, never in Java) plus the new
-    `LineSegment.start_point: lines are parallel` (56x).
+  - progress (2026-10-13): **third divergence found and fixed** — both halves of the `offset_shapes: shape is
+    empty` flood were missing pieces of the Java `Polyline` constructors.
+    (a) `Polyline::from_corners` (the port of Java `new Polyline(Point[])`) built one line per point pair without
+    running the points through `Polygon` first. Java's `Polyline(Point[])` is `this(new Polygon(points))` and the
+    `Polygon` ctor removes duplicate points and points collinear with their neighbours, iterating until stable.
+    Without it a routed trace with collinear corners (Issue026 had runs like `(1095301,-770210)`,
+    `(1095303,-770212)`, both on one 45 degree line) produced two **parallel** consecutive lines, so the corner
+    between them is not a point: `corner_approx()` was NaN, `bounding_octagon()` came back as all-sentinel
+    (`2147483647, ...`), and every offset shape of that segment was empty.
+    (b) The `Polyline(std::vector<Line>)` ctor was missing the normalization loop at the end of Java
+    `Polyline(Line[])`, which turns each line so it points from the previous corner to the next corner.
+    `offset_shapes` translates every line to its right hand side, so a line pointing the other way puts its offset
+    half plane on the wrong side and the four half planes stop bounding a shape (`s1.is_empty()`).
+    Effect: Issue026 `offset_shapes: shape is empty` **2643 -> 0**, `LineSegment.start_point: lines are parallel`
+    56 -> 0, `LineSegment from Polyline: p_no out of range` 20 -> 0 — the only warning left on Issue026 is the
+    KiCad version notice. Issue107: **incomplete 127 -> 114**, **42 -> 55 wires**, `offset_shapes` 1458 -> 0.
+    Issue026 routing itself is unchanged (incomplete 23, 11 wires + 1 via).
+    **Not** ported: Java also empties the line array when fewer than 3 lines are left. The C++ has an extra
+    points ctor that legitimately yields 1 and 2 line polylines and `translate_by`/`cutout` round-trip through the
+    lines ctor, so `TileShapeCutoutTest.CutoutOfASingleLinePolylineNeverSplitsIt` and
+    `run_tests test_polyline_core_ops` both break on it; the divergence is commented in
+    `normalize_line_directions()`.
+    3 new gtests in `src/geometry/planar/Polyline_test.cpp` (collinear/duplicate filtering, collinear run,
+    line turning — the last one verified to fail without the fix). ctest 1122/1122, run_tests PASSED.
+    Next divergence to chase: `LineSegment from Polyline: p_no out of range` (255x on Issue107, 41x on Issue034,
+    0x on Issue026) and `ShapeTraceEntries.next_substitute_trace_piece: inconsistent edge numbers` (14x / 2x).
 - [ ] T611a | deps: - | PolylineTrace.getTraceConnectionShape + degenerate-shape handling in TileShape
   - java: board/trace/PolylineTrace.java:918 -> PolylineTraceGeometry.connectionShape (`new LineSegment(lines,
     index + 1).toSimplex().simplify()`)

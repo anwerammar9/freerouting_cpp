@@ -1,11 +1,14 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <memory>
 #include <optional>
 #include <vector>
 
 #include "geometry/planar/LineSegment.h"
 #include "geometry/planar/Point.h"
 #include "geometry/planar/Polyline.h"
+#include "geometry/planar/TileShape.h"
 #include "geometry/planar/Vector.h"
 
 namespace freerouting {
@@ -58,6 +61,81 @@ TEST_F(PolylineTest, ConstructorKeepsCleanOrthogonalPolyline)
     EXPECT_EQ(IntPoint(100, 0), polyline.corner(0));
     EXPECT_EQ(IntPoint(100, 100), polyline.corner(1));
     EXPECT_EQ(IntPoint(150, 100), polyline.corner(2));
+}
+
+// Java new Polyline(Point[]) runs the points through new Polygon(points), which
+// removes duplicates and points collinear with their neighbours. Without that,
+// two consecutive lines of the polyline are parallel and the corner between them
+// (their intersection) is not a point: corner_approx() is NaN and every derived
+// value - bounding box, bounding octagon, offset shapes, LineSegment end points -
+// degenerates silently.
+TEST_F(PolylineTest, FromCornersRemovesCollinearAndDuplicateCorners)
+{
+    const std::vector<IntPoint> corners{
+        IntPoint(0, 0), IntPoint(325091, 0), IntPoint(1095301, -770210),
+        IntPoint(1095303, -770212),   // collinear with its neighbours
+        IntPoint(1109195, -784104)};
+    const Polyline polyline = Polyline::from_corners(corners);
+    // The last three corners all sit on the same 45 degree line, so the whole run
+    // collapses into one segment: 3 corners left -> 2 segment lines + 2 closing
+    // lines, i.e. 3 polyline corners.
+    EXPECT_EQ(3, polyline.corner_count());
+    EXPECT_EQ(IntPoint(0, 0), polyline.corner(0));
+    EXPECT_EQ(IntPoint(325091, 0), polyline.corner(1));
+    EXPECT_EQ(IntPoint(1109195, -784104), polyline.corner(2));
+    for (int i = 0; i < polyline.corner_count(); ++i)
+    {
+        const FloatPoint corner = polyline.corner_approx(i);
+        EXPECT_FALSE(std::isnan(corner.x)) << "corner " << i;
+        EXPECT_FALSE(std::isnan(corner.y)) << "corner " << i;
+    }
+    EXPECT_FALSE(polyline.bounding_box().is_empty());
+}
+
+TEST_F(PolylineTest, FromCornersWithDuplicateCornersOnlyIsEmpty)
+{
+    const std::vector<IntPoint> corners{IntPoint(7, 9), IntPoint(7, 9), IntPoint(7, 9)};
+    const Polyline polyline = Polyline::from_corners(corners);
+    EXPECT_TRUE(polyline.is_empty());
+}
+
+// A straight run of collinear corners collapses to a single segment, which still
+// gives a valid 3 line polyline (Java: 2 points -> 3 lines).
+TEST_F(PolylineTest, FromCornersKeepsASingleSegmentForACollinearRun)
+{
+    const std::vector<IntPoint> corners{
+        IntPoint(0, 0), IntPoint(50, 0), IntPoint(100, 0), IntPoint(200, 0)};
+    const Polyline polyline = Polyline::from_corners(corners);
+    EXPECT_FALSE(polyline.is_empty());
+    EXPECT_EQ(2, polyline.corner_count());
+    EXPECT_EQ(IntPoint(0, 0), polyline.corner(0));
+    EXPECT_EQ(IntPoint(200, 0), polyline.corner(1));
+}
+
+// Java Polyline(Line[]) ends with a loop that turns the direction of the lines so
+// that they always point from the previous corner to the next corner.
+// offset_shapes() translates every line to its right hand side, so an unturned
+// line puts its offset half plane on the wrong side and the four half planes of
+// the segment no longer bound a shape. Geometry taken from Issue107, where this
+// produced "offset_shapes: shape is empty" 1458 times per run.
+TEST_F(PolylineTest, ConstructorTurnsLinesTowardsTheNextCorner)
+{
+    const std::vector<Line> lines{
+        Line(IntPoint(784113, -676163), IntPoint(955387, -676163)),
+        Line(IntPoint(981734, -676163), IntPoint(981734, -676162)),
+        Line(IntPoint(984464, -705240), IntPoint(981735, -702511))};
+    const Polyline polyline(lines);
+    ASSERT_EQ(3u, polyline.arr.size());
+    // The middle line now runs from corner 0 towards corner 1.
+    const FloatPoint corner_0 = polyline.corner_approx(0);
+    const FloatPoint corner_1 = polyline.corner_approx(1);
+    const IntVector middle_direction = polyline.arr[1].direction();
+    EXPECT_GT(static_cast<double>(middle_direction.x) * (corner_1.x - corner_0.x)
+            + static_cast<double>(middle_direction.y) * (corner_1.y - corner_0.y),
+        0.0);
+    const std::unique_ptr<TileShape> offset_shape = polyline.offset_shape(200, 0);
+    ASSERT_NE(nullptr, offset_shape);
+    EXPECT_FALSE(offset_shape->is_empty());
 }
 
 TEST_F(PolylineTest, ShortenCreatesRequestedLineCountAndLength)
