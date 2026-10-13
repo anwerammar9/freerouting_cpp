@@ -361,7 +361,8 @@ real boards like Java as soon as possible.
   - what: this method changes the effective router settings per board (layer count, net count, ...) and therefore the
     routing result; port verbatim.
   - done when: gtests on synthetic boards (2/4/6 layers, few/many nets) equal values taken from the Java harness.
-- [ ] T305 | deps: T302 | `fallbackToBoardVias` fanout via-rule combination (needs FanoutSettings + BoardRules via rules)
+- [!] T305 | deps: T302 | `fallbackToBoardVias` fanout via-rule combination (needs FanoutSettings + BoardRules via rules)
+  - blocked: gate failed after 3 attempts on 20261013-214924 (logs: .migration-logs/20261013-214924-T305-try*.log)
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T305)
 
 ## Phase 2b — Core shakedown (first contact of the ported router with real boards; highest-risk step)
