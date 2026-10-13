@@ -354,7 +354,8 @@ real boards like Java as soon as possible.
     `FREEROUTING__LOGGING__*` env vars; replace Java reflection with an explicit field registry that keeps the
     `@SerializedName` names. DsnFileSettings needs T117 (`DsnReader.readMetadata`), RulesFileSettings needs T204a.
   - done when: gtests merge defaults < json < env < dsn < rules < cli and match Java's effective settings.
-- [ ] T307 | deps: T302 | RouterSettings.applyBoardSpecificOptimizations + scoring versions
+- [!] T307 | deps: T302 | RouterSettings.applyBoardSpecificOptimizations + scoring versions
+  - blocked: gate failed after 3 attempts on 20261013-214920 (logs: .migration-logs/20261013-214920-T307-try*.log)
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T307)
   - java: settings/RouterSettings.java (lines ~300-430), RouterScoringVersion.java, OptimizerScoringVersion.java
   - what: this method changes the effective router settings per board (layer count, net count, ...) and therefore the
