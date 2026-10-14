@@ -7,6 +7,7 @@
 #include "designforms/specctra/BoardCountsDump.h"
 #include "designforms/specctra/DsnReader.h"
 #include "designforms/specctra/SessionWriter.h"
+#include "settings/AppPaths.h"
 #include "settings/sources/DefaultSettings.h"
 
 #include <iostream>
@@ -17,11 +18,49 @@
 #include <climits>
 #include <cstdlib>
 #include <algorithm>
+#include <iomanip>
+#include <optional>
+#include <random>
 #include <sstream>
 
 namespace fs = std::filesystem;
 
 namespace freerouting {
+
+namespace {
+
+/** Java UUID.randomUUID().toString() (version 4). */
+std::string generate_uuid()
+{
+    std::random_device device;
+    std::mt19937 generator(device());
+    std::uniform_int_distribution<uint32_t> distribution(0, 0xFFFFFFFF);
+
+    auto hex8 = [&](uint32_t p_value) {
+        std::ostringstream oss;
+        oss << std::hex << std::setfill('0') << std::setw(8) << p_value;
+        return oss.str();
+    };
+    auto hex4 = [&](uint32_t p_value) {
+        std::ostringstream oss;
+        oss << std::hex << std::setfill('0') << std::setw(4) << (p_value & 0xFFFF);
+        return oss.str();
+    };
+
+    const uint32_t time_low = distribution(generator);
+    const uint32_t time_mid = distribution(generator) & 0xFFFF;
+    const uint32_t time_hi = (distribution(generator) & 0x0FFF) | 0x4000; // Version 4
+    const uint32_t clock_seq = (distribution(generator) & 0x3FFF) | 0x8000; // Variant 1
+    const uint32_t node1 = distribution(generator);
+    const uint32_t node2 = distribution(generator);
+
+    std::ostringstream oss;
+    oss << hex8(time_low) << "-" << hex4(time_mid) << "-" << hex4(time_hi) << "-" << hex4(clock_seq)
+        << "-" << hex8(node1) << hex8(node2).substr(0, 4);
+    return oss.str();
+}
+
+} // namespace
 
 std::string Freerouting::VERSION_NUMBER_STRING = std::string("v") +
     std::string(constants::FREEROUTING_VERSION.data()) +
@@ -121,14 +160,14 @@ int Freerouting::main(const std::vector<std::string>& args)
     if (!globalSettings || globalSettings->get_version() != std::string(constants::FREEROUTING_VERSION)) {
         std::string user_id;
         if (globalSettings) {
-            user_id = globalSettings->get_user_profile_settings().user_id;
+            user_id = globalSettings->get_user_profile_settings().user_id.value_or("");
         }
 
         globalSettings = std::make_unique<settings::GlobalSettings>();
         if (!user_id.empty()) {
             globalSettings->get_user_profile_settings().user_id = user_id;
         }
-        globalSettings->get_version() = std::string(constants::FREEROUTING_VERSION);
+        globalSettings->set_version(std::string(constants::FREEROUTING_VERSION));
 
         try {
             settings::GlobalSettings::save_as_json(*globalSettings);
@@ -245,7 +284,7 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
 
     // Start a new Freerouting session
     auto cli_session = management::SessionManager::instance().create_session(
-        globalSettings.get_user_profile_settings().user_id,
+        globalSettings.get_user_profile_settings().user_id.value_or(""),
         "Freerouting/" + globalSettings.get_version());
 
     // Create a new routing job
@@ -346,12 +385,12 @@ bool Freerouting::InitializeDRC(settings::GlobalSettings& globalSettings)
 
     // Start a new Freerouting session
     auto drc_session = management::SessionManager::instance().create_session(
-        globalSettings.get_user_profile_settings().user_id,
+        globalSettings.get_user_profile_settings().user_id.value_or(""),
         "Freerouting/" + globalSettings.get_version());
 
     // Create a new routing job (but won't route it)
     core::RoutingJob drcJob(drc_session->get_id());
-    drcJob.drc_report_file = globalSettings.get_drc_settings().drc_report_file;
+    drcJob.drc_report_file = globalSettings.drc_report_file;
 
     try {
         drcJob.set_input(globalSettings.initial_input_file);

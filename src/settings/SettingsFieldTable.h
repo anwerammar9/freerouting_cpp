@@ -15,6 +15,7 @@
 #include <cctype>
 #include <charconv>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <functional>
 #include <limits>
@@ -24,6 +25,8 @@
 #include <string_view>
 #include <type_traits>
 #include <vector>
+
+#include "settings/Json.h"
 
 namespace freerouting::settings {
 
@@ -62,6 +65,14 @@ struct SettingsField
     std::function<void(S&, const std::vector<std::string>& p_path, std::size_t p_index,
                        const std::string& p_value)>
         set;
+    /**
+     * Returns the field's value as JSON (T303). Empty for Java-transient fields. A null value is
+     * returned as a JSON null; the serializer omits it, matching Gson's default serializeNulls
+     * = false.
+     */
+    std::function<Json(const S&)> json_get;
+    /** Applies a JSON value to the field (T303). Empty for Java-transient fields. */
+    std::function<void(S&, const Json&)> json_set;
 };
 
 /** The field table of one settings struct; specialized in the struct's .cpp file. */
@@ -375,6 +386,21 @@ std::string format_java_floating(T p_value)
     return result;
 }
 
+/**
+ * Gson writes Float/Double through GsonProvider's TwoDecimalFloatAdapter / TwoDecimalDoubleAdapter,
+ * i.e. `new BigDecimal(String.format(Locale.ROOT, "%.2f", value))` — always two decimals ("2.50").
+ * Non-finite values are written as JSON null by that adapter.
+ * Java parity: unlike Double.toString, this is only used for JSON; the text form of a setting
+ * (SettingsValueConverter) keeps Double.toString.
+ */
+template <class T>
+std::string format_java_json_floating(T p_value)
+{
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), "%.2f", static_cast<double>(p_value));
+    return buffer;
+}
+
 template <class T>
 struct SettingsValueConverter;
 
@@ -487,6 +513,112 @@ struct SettingsValueConverter<E>
 };
 
 // ---------------------------------------------------------------------------------------------
+// C++ <-> JSON value conversion (T303)
+// ---------------------------------------------------------------------------------------------
+
+template <class T>
+struct JsonValueConverter;
+
+template <>
+struct JsonValueConverter<bool>
+{
+    static Json to(bool p_value) { return Json(p_value); }
+    static bool from(const Json& p_value) { return p_value.as_bool(); }
+};
+
+template <>
+struct JsonValueConverter<int>
+{
+    static Json to(int p_value) { return Json::number(std::to_string(p_value)); }
+    static int from(const Json& p_value) { return static_cast<int>(p_value.as_long()); }
+};
+
+template <>
+struct JsonValueConverter<long long>
+{
+    static Json to(long long p_value) { return Json::number(std::to_string(p_value)); }
+    static long long from(const Json& p_value) { return p_value.as_long(); }
+};
+
+template <>
+struct JsonValueConverter<float>
+{
+    static Json to(float p_value)
+    {
+        // Java parity: GsonProvider.TwoDecimalFloatAdapter writes null for non-finite floats.
+        if (!std::isfinite(p_value))
+        {
+            return Json();
+        }
+        return Json::number(format_java_json_floating(p_value));
+    }
+    static float from(const Json& p_value) { return static_cast<float>(p_value.as_double()); }
+};
+
+template <>
+struct JsonValueConverter<double>
+{
+    static Json to(double p_value)
+    {
+        if (!std::isfinite(p_value))
+        {
+            return Json();
+        }
+        return Json::number(format_java_json_floating(p_value));
+    }
+    static double from(const Json& p_value) { return p_value.as_double(); }
+};
+
+template <>
+struct JsonValueConverter<std::string>
+{
+    static Json to(const std::string& p_value) { return Json(p_value); }
+    static std::string from(const Json& p_value) { return p_value.as_string(); }
+};
+
+/** Arrays (String[], double[], Integer[]): a JSON array, element-wise. */
+template <class T>
+struct JsonValueConverter<std::vector<T>>
+{
+    static Json to(const std::vector<T>& p_value)
+    {
+        Json result = Json::array();
+        for (const auto& element : p_value)
+        {
+            result.push_back(JsonValueConverter<T>::to(element));
+        }
+        return result;
+    }
+
+    static std::vector<T> from(const Json& p_value)
+    {
+        std::vector<T> result;
+        for (const auto& element : p_value.as_array())
+        {
+            result.push_back(JsonValueConverter<T>::from(element));
+        }
+        return result;
+    }
+};
+
+/** Enums: serialized as the Java constant name string. */
+template <class E>
+    requires std::is_enum_v<E>
+struct JsonValueConverter<E>
+{
+    static Json to(E p_value) { return Json(SettingsValueConverter<E>::format(p_value)); }
+    static E from(const Json& p_value) { return SettingsValueConverter<E>::parse(p_value.as_string()); }
+};
+
+/** Serializes a settings struct using its field table (Gson: only non-null, non-transient fields). */
+template <class S>
+Json settings_to_json(const S& p_object);
+
+/** Applies a JSON object produced by settings_to_json (or Gson) to a settings struct. */
+template <class S>
+void settings_apply_json(S& p_object, const Json& p_json);
+
+// ---------------------------------------------------------------------------------------------
 // Field table entry factories
 // ---------------------------------------------------------------------------------------------
 
@@ -517,6 +649,53 @@ SettingsField<S> settings_leaf_field(std::string p_java_name, std::string p_json
         }
         p_object.*p_member = SettingsValueConverter<T>::parse(p_value);
     };
+    field.json_get = [p_member](const S& p_object) -> Json {
+        const auto& value = p_object.*p_member;
+        if (!value)
+        {
+            return Json();
+        }
+        return JsonValueConverter<T>::to(*value);
+    };
+    field.json_set = [p_member](S& p_object, const Json& p_value) {
+        if (p_value.is_null())
+        {
+            p_object.*p_member = std::nullopt;
+            return;
+        }
+        p_object.*p_member = JsonValueConverter<T>::from(p_value);
+    };
+    return field;
+}
+
+/** A leaf field stored as a plain (never null) value, e.g. GlobalSettings.version. */
+template <class S, class T>
+SettingsField<S> settings_plain_leaf_field(std::string p_java_name, std::string p_json_name,
+                                           T S::*p_member,
+                                           std::vector<std::string> p_alternate_names = {})
+{
+    SettingsField<S> field;
+    field.java_name = std::move(p_java_name);
+    field.json_name = std::move(p_json_name);
+    field.alternate_names = std::move(p_alternate_names);
+    field.get = [p_member](const S& p_object) -> std::optional<std::string> {
+        return SettingsValueConverter<T>::format(p_object.*p_member);
+    };
+    field.set = [p_member, name = field.json_name](S& p_object, const std::vector<std::string>& p_path,
+                                                   std::size_t p_index, const std::string& p_value) {
+        if (p_index + 1 != p_path.size())
+        {
+            throw std::invalid_argument("No field found with name or SerializedName: " + p_path[p_index + 1]
+                                        + " (" + name + " is not an object)");
+        }
+        p_object.*p_member = SettingsValueConverter<T>::parse(p_value);
+    };
+    field.json_get = [p_member](const S& p_object) -> Json {
+        return JsonValueConverter<T>::to(p_object.*p_member);
+    };
+    field.json_set = [p_member](S& p_object, const Json& p_value) {
+        p_object.*p_member = JsonValueConverter<T>::from(p_value);
+    };
     return field;
 }
 
@@ -536,6 +715,12 @@ SettingsField<S> settings_object_field(std::string p_java_name, std::string p_js
             throw std::invalid_argument("Cannot set object field " + name + " from text");
         }
         set_field_value_at(p_object.*p_member, p_path, p_index + 1, p_value);
+    };
+    field.json_get = [p_member](const S& p_object) -> Json {
+        return settings_to_json(p_object.*p_member);
+    };
+    field.json_set = [p_member](S& p_object, const Json& p_value) {
+        settings_apply_json(p_object.*p_member, p_value);
     };
     return field;
 }
@@ -569,6 +754,32 @@ SettingsField<S> settings_object_array_field(std::string p_java_name, std::strin
         {
             set_field_value_at((*array)[i], p_path, p_index + 1, field_table_detail::trim(tokens[i]));
         }
+    };
+    field.json_get = [p_member](const S& p_object) -> Json {
+        Json result = Json::array();
+        if (p_object.*p_member)
+        {
+            for (const auto& element : *(p_object.*p_member))
+            {
+                result.push_back(settings_to_json(element));
+            }
+        }
+        return result;
+    };
+    field.json_set = [p_member](S& p_object, const Json& p_value) {
+        if (p_value.is_null())
+        {
+            p_object.*p_member = std::nullopt;
+            return;
+        }
+        std::vector<N> array;
+        for (const auto& element : p_value.as_array())
+        {
+            N item{};
+            settings_apply_json(item, element);
+            array.push_back(std::move(item));
+        }
+        p_object.*p_member = std::move(array);
     };
     return field;
 }
@@ -606,6 +817,28 @@ int copy_boxed_field(const std::optional<T>& p_source, std::optional<T>& p_targe
     return 1;
 }
 
+/**
+ * Primitive scalar (boolean/int/long/float/double) field, such as DesignRulesCheckerSettings.
+ * includeWarnings: Java copyFields suppresses a primitive source value equal to its Java default
+ * (false / 0 / 0.0, from ReflectionUtil.getDefaultValue), so e.g. an explicit
+ * `"include_warnings": false` in freerouting.json is silently ignored on load and the target keeps
+ * its own default. This helper reproduces that quirk.
+ */
+template <class T>
+int copy_primitive_field(T p_source, T& p_target)
+{
+    if (p_source == T{})
+    {
+        return 0;
+    }
+    if (p_target == p_source)
+    {
+        return 0;
+    }
+    p_target = p_source;
+    return 1;
+}
+
 /** Enum field: a non-null source value is always copied and always counted. */
 template <class E>
 int copy_enum_field(const std::optional<E>& p_source, std::optional<E>& p_target)
@@ -632,6 +865,22 @@ int copy_array_field(const std::optional<std::vector<T>>& p_source, std::optiona
         return 1;
     }
     return 0;
+}
+
+/**
+ * Array field whose Java declaration has an initializer (e.g. DebugSettings.operationFilters), so the
+ * target is never null: ReflectionUtil.copyFields copies it when the source array has elements and
+ * counts it. filterByNet is a Java Set, not an array, so it is not handled here (see DebugSettings).
+ */
+template <class T>
+int copy_array_field(const std::vector<T>& p_source, std::vector<T>& p_target)
+{
+    if (p_source.empty())
+    {
+        return 0;
+    }
+    p_target = p_source;
+    return 1;
 }
 
 /**
@@ -665,6 +914,50 @@ int copy_object_array_field(const std::optional<std::vector<N>>& p_source,
         p_target = std::move(new_target);
     }
     return static_cast<int>(p_source->size());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Field-table driven JSON (de)serialisation (T303)
+// ---------------------------------------------------------------------------------------------
+
+template <class S>
+Json settings_to_json(const S& p_object)
+{
+    Json result = Json::object();
+    for (const auto& field : settings_fields<S>())
+    {
+        // Gson skips Java `transient` fields and (by default) null fields.
+        if (field.is_transient || !field.json_get)
+        {
+            continue;
+        }
+        Json value = field.json_get(p_object);
+        if (value.is_null())
+        {
+            continue;
+        }
+        result[field.json_name] = std::move(value);
+    }
+    return result;
+}
+
+template <class S>
+void settings_apply_json(S& p_object, const Json& p_json)
+{
+    if (!p_json.is_object())
+    {
+        throw JsonParseError("expected a JSON object for a settings value");
+    }
+    for (const auto& member : p_json.as_object())
+    {
+        const SettingsField<S>* field = find_settings_field<S>(member.first);
+        if (field == nullptr || field->is_transient || !field->json_set)
+        {
+            // Gson ignores unknown JSON keys (lenient).
+            continue;
+        }
+        field->json_set(p_object, member.second);
+    }
 }
 
 } // namespace freerouting::settings

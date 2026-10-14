@@ -159,6 +159,7 @@ if(BUILD_TESTS)
     set(SETTINGS_TEST_SOURCES
         ${CMAKE_SOURCE_DIR}/src/settings/AutorouterSettings_test.cpp
         ${CMAKE_SOURCE_DIR}/src/settings/FanoutSettings_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/settings/GlobalSettings_test.cpp
         ${CMAKE_SOURCE_DIR}/src/settings/Json_test.cpp
         ${CMAKE_SOURCE_DIR}/src/settings/LayerSettings_test.cpp
         ${CMAKE_SOURCE_DIR}/src/settings/OptimizerScoreSettings_test.cpp

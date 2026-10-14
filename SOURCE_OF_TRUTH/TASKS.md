@@ -326,10 +326,51 @@ real boards like Java as soon as possible.
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T302)
   - java: settings/{FanoutSettings,RoutingCostSettings,LayerSettings,AutorouterSettings,OptimizerScoreSettings,RouterScoreSettings}.java
   - result: All RouterSettings getters/setters with Java null fallbacks were already implemented in T301 (get_run_router true when null, get_run_optimizer false when null, get_run_fanout true/is_fanout_enabled false when null, get_vias_allowed true when null, per-layer trace costs 1.0 when array is null, all cost setters clamped). Added 3 tests to RouterSettings_test.cpp: OutOfRangeSettersLeaveStateUnchanged (5 setters × 2 directions), OutOfRangeGettersReturnZero (10 cases — Java parity: bend/preferred/against/horizontal/vertical return 0 not 1.0 for out-of-range), InRangeGettersReturnOneWhenArrayIsNull. Total RouterSettings_test: 14 tests. ctest 1096/1096.
-- [ ] T303 | deps: T302 | SettingsMerger + GlobalSettings load/save (hand-rolled JSON with the `@SerializedName` names)
+- [x] T303a | deps: T302 | Hand-rolled JSON (value/parser/pretty writer) + settings field-table JSON (de)serialisation + SettingsMerger
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T303)
-  - java: settings/SettingsMerger.java (199), settings/GlobalSettings.java (996)
-- [ ] T304 | deps: T303 | CLI parity with Freerouting.java argument parsing
+  - java: settings/SettingsMerger.java (199)
+  - result: `src/settings/Json.{h,cpp}`: a dependency-free `Json` value (null/bool/number/string/array/ordered-object), a
+    recursive-descent parser (UTF-16 `\uXXXX` escapes incl. surrogate pairs), a Gson-style 2-space pretty writer and a
+    compact writer, and number-text preservation so integers stay integers; `JsonParseError`; 10 JsonTest cases.
+    `SettingsFieldTable.h` gained the field-table-driven JSON layer: `JsonValueConverter<T>`
+    (scalars/String/enum/vector), `settings_leaf_field`/`settings_plain_leaf_field`/`settings_object_field`/
+    `settings_object_array_field` json_get+json_set, and `settings_to_json`/`settings_apply_json` (skip Java `transient`
+    and unset/null fields like Gson, ignore unknown keys). `SettingsMerger` (stable priority sort, clone the first source
+    as base, `apply_new_values_from` the rest, `validate`) with 7 cases. Added 3 SettingsFieldTableTest cases: full
+    `DefaultSettings` RouterSettings JSON round trip (stable text), transient/unset omission, unknown+transient key
+    ignore (8 cases total). ctest 1144/1144; run_tests PASSED.
+- [x] T303b | deps: T303a | GlobalSettings JSON load/save (align nested settings to the Java `@SerializedName` names, then read/write `<user_data_path>/freerouting.json`)
+  - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T303)
+  - java: settings/GlobalSettings.java (load 290-393, saveAsJson 394-471, version handling),
+    settings/{UserProfileSettings,DesignRulesCheckerSettings,FeatureFlagsSettings,UsageAndDiagnosticDataSettings,StatisticsSettings,RuntimeEnvironment}.java
+  - what: the C++ nested settings in ProfileSettings.h carry *invented* fields with no Java counterpart
+    (DesignRulesCheckerSettings.check_clearances/check_min_trace_width/drc_report_file,
+    FeatureFlagsSettings.enable_batch_autorouter/enable_interactive_routing,
+    UsageAndDiagnosticDataSettings.allow_telemetry/allow_error_reports, StatisticsSettings.track_routing_time/
+    track_memory_usage). Align them to the Java fields and `@SerializedName` names first (do not fabricate names; the
+    CLI users of these fields are fixed in T304). Then add `settings_fields<>` tables for the nested types, a
+    GlobalSettings field table, and `GlobalSettings::save_to_file`/`load_from_file`/`load`/`save_as_json` with Java's
+    semantics: Gson 2-space pretty output, `runtimeEnvironment` is `transient` (never written), `load` copies non-null
+    fields onto a fresh default instance (`ReflectionUtil.copyFields`), and the release-safe version is stamped and the
+    file re-saved when it changes.
+  - done when: a gtest round-trips a GlobalSettings through `save_to_file`/`load_from_file` (values equal) and a
+    `freerouting.json` produced by the Java jar loads with the same effective router settings.
+  - result: nested non-router settings reworked to the Java fields with their field tables and `copy_fields`
+    (`ProfileSettings.{h,cpp}`): UserProfileSettings, DesignRulesCheckerSettings, FeatureFlagsSettings,
+    StatisticsSettings, UsageAndDiagnosticDataSettings; new `LoggingSettings` and `DebugSettings` structs and the
+    AppPaths user-data/config/log path logic. `GlobalSettings` gained the Java field table (profile / router / drc /
+    usage_and_diagnostic_data / feature_flags / statistics / logging plus the transient `debug` and `version`),
+    `copy_fields`, `save_to_file` / `load_from_file`, `load()` (null for a missing/corrupt file instead of Java's
+    throw), `save_as_json` (release-safe version stamped, best-effort owner-only permissions) and
+    `set_default_value` / `set_value`. The written file is Gson 2-space style with no trailing newline; the
+    gui / api_server / mcp_server / network sections are not modelled (ignored on load, not written). Also fixed
+    `SettingsFieldTable.h` with a plain-vector `copy_array_field` overload (DebugSettings::operation_filters).
+    New `GlobalSettings_test` (5 cases): `save_to_file`/`load_from_file` round trip compared JSON-equal; load of a
+    config written by the Java 2.1.0 jar (router values set through Java `setDefaultValue`: max_passes 7, optimizer
+    max_threads 4, strict_drc, job_timeout 01:30:00) yields the same effective router settings; `load()` via
+    `<user_data_path>/freerouting.json`; `load()` returns null when the file is missing; transient/unmodelled fields
+    are omitted from the written file. ctest 1149/1149; run_tests PASSED.
+- [ ] T304 | deps: T303b | CLI parity with Freerouting.java argument parsing
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T304)
   - known gaps (03_MISSING.md §4): `-dl` sets the wrong field, `set_input()` does not read the file,
     generic `--property=value`, `session.add_job()` commented out
@@ -344,7 +385,7 @@ real boards like Java as soon as possible.
     `router.job_timeout`, `router.scoring.*`, `router.result_json`, `router.strict_drc`. Also fix the C++
     bug that any argument containing "help" prints the help text.
   - done when: a table-driven gtest feeds each Java flag spelling to the C++ parser and checks the resulting settings.
-- [ ] T306 | deps: T303 | Settings sources and their priority order
+- [ ] T306 | deps: T303b | Settings sources and their priority order
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T306)
   - java: settings/sources/{DefaultSettings (237),CliSettings (203),DsnFileSettings (69),RulesFileSettings (109),
     JsonFileSettings (79),EnvironmentVariablesSource (140)}.java, settings/LegacyRouterSettingsBridge.java (126),
@@ -868,12 +909,12 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T406)
 - [ ] T701 | deps: T117 | CLI DRC mode calls DesignRulesChecker; DrcReport JSON field names match Java
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T701)
-- [ ] T702 | deps: T303 | RoutingJobScheduler + RoutingJobSchedulerActionThread (headless, synchronous)
+- [ ] T702 | deps: T303b | RoutingJobScheduler + RoutingJobSchedulerActionThread (headless, synchronous)
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T702)
   - java: management/jobs/*.java (986)
 - [ ] T703 | deps: T002,T421 | Scoring stragglers: BenchmarkScoreCalculator (`--calculate-benchmark-scores`), BoardScoreBreakdown, ScoringWeightComparison
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T703)
-- [ ] T704 | deps: T415,T421,T303 | core/results RoutingResultManifest (`--router.result_json`; the benchmark's per-phase metrics channel on BOTH sides, T801 depends on it)
+- [ ] T704 | deps: T415,T421,T303b | core/results RoutingResultManifest (`--router.result_json`; the benchmark's per-phase metrics channel on BOTH sides, T801 depends on it)
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T704)
   - java: core/results/RoutingResultManifest.java (256)
 - [ ] T706 | deps: T702,T704 | RoutingJob phase metrics + resource usage

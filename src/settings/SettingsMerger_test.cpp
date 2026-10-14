@@ -78,7 +78,6 @@ TEST(SettingsMergerTest, PriorityOverlapAppliesHigherPriorityLast)
 TEST(SettingsMergerTest, NullSettingsSourceIsSkipped)
 {
     auto empty = std::make_shared<RouterSettings>();
-    empty->strict_drc = false; // all null except nothing meaningful
 
     auto real = std::make_shared<RouterSettings>();
     real->autorouter.max_passes = 3;
@@ -124,7 +123,7 @@ TEST(SettingsMergerTest, CloneKeepsSources)
     SettingsMerger merger;
     merger.add_or_replace_source(std::make_shared<FakeSettingsSource<0>>(
         "defaults", 0, settings_setting_via_costs(50)));
-    const SettingsMerger copy = merger.clone();
+    SettingsMerger copy = merger.clone();
     ASSERT_EQ(copy.sources().size(), 1u);
     EXPECT_EQ(copy.merge().get_via_costs(), 50);
 }
