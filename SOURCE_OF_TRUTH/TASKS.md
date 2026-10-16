@@ -633,7 +633,8 @@ stacking the rest of the pipeline on top.
     `debug/DebugControl.check()` is not ported (the C++ logs unconditionally when the flag is on). No router call
     sites instrumented yet — next is to add the `compare_trace_*` records to `BatchAutoroute`/`MazeSearchAlgo` so
     the two logs are comparable. Build green, ctest 1124/1124.
-- [ ] T611a | deps: - | PolylineTrace.getTraceConnectionShape + degenerate-shape handling in TileShape
+- [!] T611a | deps: - | PolylineTrace.getTraceConnectionShape + degenerate-shape handling in TileShape
+  - blocked: gate failed after 3 attempts on 20261016-234328 (logs: .migration-logs/20261016-234328-T611a-try*.log)
   - java: board/trace/PolylineTrace.java:918 -> PolylineTraceGeometry.connectionShape (`new LineSegment(lines,
     index + 1).toSimplex().simplify()`)
   - cpp: src/board/PolylineTrace.{h,cpp} (override `get_trace_connection_shape`), src/geometry/planar/TileShape.cpp
