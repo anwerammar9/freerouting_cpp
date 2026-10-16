@@ -657,7 +657,8 @@ stacking the rest of the pipeline on top.
     board is already empty), so it is latent until the router gets far enough to trigger a restore.
   - done when: a gtest shows a board swapped inside the loop/optimizer is the one the manager writes; the CLI SES
     reflects a post-restore board.
-- [ ] T611c | deps: - | Empty target shape in FoundConnectionLocator (why `intersection_of` is empty)
+- [!] T611c | deps: - | Empty target shape in FoundConnectionLocator (why `intersection_of` is empty)
+  - blocked: gate failed after 3 attempts on 20261016-234334 (logs: .migration-logs/20261016-234334-T611c-try*.log)
   - java: autoroute/path/FoundConnectionLocator.java:164-166 (`targetShape.intersection(startDoor.room.getShape())`),
     geometry/planar/TileShape.java:310 (`nearestPointApprox`), 365 (`nearestBorderPointApprox`)
   - cpp: src/autoroute/FoundConnectionLocator.cpp (the guard added in T611 is the symptom fix),
