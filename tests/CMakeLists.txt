@@ -599,6 +599,17 @@ if(BUILD_TESTS)
     target_compile_definitions(RouterSettingsBoardOptimizations_test PRIVATE FREEROUTING_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
     gtest_discover_tests(RouterSettingsBoardOptimizations_test)
 
+    # ---- Full settings source ladder (default < json < dsn < ses < env < cli) vs the Java oracle (T306) ----
+    add_executable(SettingsMergeOracle_test
+        ${CMAKE_SOURCE_DIR}/src/settings/sources/SettingsMergeOracle_test.cpp)
+    target_include_directories(SettingsMergeOracle_test PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(SettingsMergeOracle_test PRIVATE
+        $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_scoring,freerouting_drc,freerouting_interactive,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
+        GTest::gtest_main
+    )
+    target_compile_definitions(SettingsMergeOracle_test PRIVATE FREEROUTING_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+    gtest_discover_tests(SettingsMergeOracle_test)
+
     # ---- DSN reader parity: every tests/data board against the Java oracle JSON (T117/T118) ----
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)

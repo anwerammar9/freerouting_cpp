@@ -106,5 +106,31 @@ TEST(SettingsSourcesMergeTest, HigherPriorityWins)
     EXPECT_TRUE(merged.fanout.enabled.value_or(false));        // from DefaultSettings
 }
 
+// Full ladder including the SES placeholder (Java SesFileSettings contributes nothing; the file
+// carries no router settings) and the not-yet-ported RULES slot between SES and the environment.
+TEST(SettingsSourcesMergeTest, FullLadderWithSesPlaceholder)
+{
+    auto dsn_settings = std::make_shared<RouterSettings>();
+    dsn_settings->scoring.via_costs = 33;
+    dsn_settings->strict_drc = true;
+    std::ofstream((std::filesystem::temp_directory_path() / "freerouting_sources_ladder.json").string())
+            << R"({"router": {"scoring": {"via_costs": 11}, "max_threads": 7}, "logging": {}})";
+    SettingsMerger merger(std::vector<std::shared_ptr<SettingsSource>>{
+            std::make_shared<JsonFileSettings>(
+                    (std::filesystem::temp_directory_path() / "freerouting_sources_ladder.json").string()),
+            std::make_shared<DsnFileSettings>(dsn_settings, 2, "board.dsn"),
+            std::make_shared<SesFileSettings>("board.ses"),
+            std::make_shared<EnvironmentVariablesSource>(std::map<std::string, std::string>{
+                    {"FREEROUTING__ROUTER__SCORING__VIA_COSTS", "44"}}),
+            std::make_shared<CliSettings>(std::vector<std::string>{"--router.scoring.via_costs=55"}),
+            std::make_shared<DefaultSettings>()});
+    const RouterSettings merged = merger.merge();
+    EXPECT_EQ(merged.scoring.via_costs.value_or(-1), 55); // CLI over environment over DSN over json
+    EXPECT_TRUE(merged.strict_drc.value_or(false));       // DSN over json (json has no strict_drc)
+    EXPECT_EQ(merged.max_threads.value_or(-1), 7);        // json (the CLI does not set it)
+    EXPECT_EQ(merged.get_layer_count(), 2);               // DSN layer count, not disturbed by SES
+    std::filesystem::remove(std::filesystem::temp_directory_path() / "freerouting_sources_ladder.json");
+}
+
 } // namespace
 } // namespace freerouting::settings::sources

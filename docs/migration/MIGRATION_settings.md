@@ -2,7 +2,7 @@
 
 **Module**: `src/settings/`
 **CMake Target**: `freerouting_settings`
-**Java Files**: 21 | **C++ Headers**: 20 | **C++ Impls**: 16 | **Tests**: 13
+**Java Files**: 21 | **C++ Headers**: 23 | **C++ Impls**: 19 | **Tests**: 17
 
 ---
 
@@ -24,7 +24,7 @@
 
 | Java Class | C++ Header | C++ Impl | Java Lines | What's Missing |
 |------------|-----------|----------|-----------|----------------|
-| SettingsSource | SettingsSource.h | - | N/A | Concrete sources land in T306 |
+| RulesFileSettings | - | - | 109 | Needs the RULES reader (T204a) — see T306a |
 
 ## Not Migrated
 
@@ -33,28 +33,25 @@ The non-router settings (`DesignRulesCheckerSettings`, `FeatureFlagsSettings`, `
 `RouterOptimizerSettings`/`RouterScoringSettings` were replaced in T301 by `OptimizerSettings` /
 `RoutingCostSettings`.
 
-### Sources Submodule (Not Migrated)
+### Sources Submodule (T306, 2026-10-16)
 
-| Java Class | Java Lines | Priority | Dependencies / Notes |
+| Java Class | C++ | Priority | Notes |
 |------------|-----------|----------|---------------------|
-| ApiSettings | N/A | LOW | API settings source |
-| CliSettings | 115 | MED | CLI settings parsing |
-| DefaultSettings | N/A | MED | Default settings values |
-| DsnFileSettings | N/A | MED | DSN file settings |
-| EnvironmentVariablesSource | 129 | MED | Env var source |
-| GuiSettings | N/A | LOW | GUI settings |
-| JsonFileSettings | 76 | MED | JSON file settings |
-| RulesFileSettings | N/A | MED | Rules file settings |
-| SesFileSettings | N/A | MED | SES file settings |
+| DefaultSettings | sources/DefaultSettings.{h,cpp} | 0 | Ported early (T301) |
+| JsonFileSettings | sources/SettingsSources.{h,cpp} | 10 | The `router` object of freerouting.json |
+| DsnFileSettings | sources/SettingsSources.{h,cpp} | 20 | Seeded from `DsnReader::read_metadata` + layer count |
+| SesFileSettings | sources/SettingsSources.{h,cpp} | 30 | Structural placeholder (SES carries no router settings) |
+| RulesFileSettings | - | 40 | **Not ported** (T306a, blocked on T204a RulesReader) |
+| EnvironmentVariablesSource | sources/SettingsSources.{h,cpp} | 55 | `FREEROUTING__ROUTER__*` |
+| CliSettings | sources/SettingsSources.{h,cpp} | 60 | `--router.x.y=v` via LegacyRouterSettingsBridge |
+| ApiSettings / GuiSettings | - | N/A | Headless subset: not modelled (as before) |
 
 ## Summary
 
 - **Done**: `RouterSettings`, `GlobalSettings` (+ the `ProfileSettings` bundle: user profile / DRC / feature flags /
   statistics / usage+diagnostics), `LoggingSettings`, `DebugSettings`, `AppPaths`, `RuntimeEnvironment`,
-  `SettingsMerger`, `Json` (helper).
-- **Partial**: `SettingsSource` (interface only).
-- **Remaining**: the concrete settings sources and the priority order (`CliSettings`, `DsnFileSettings`,
-  `RulesFileSettings`, `JsonFileSettings`, `EnvironmentVariablesSource`, `LegacyRouterSettingsBridge`) — T306.
+  `SettingsMerger`, `Json` (helper), and all T306 settings sources except `RulesFileSettings`.
+- **Remaining**: `RulesFileSettings` (T306a, needs T204a).
 
 ## T301 — Settings data model (2026-10-11)
 
@@ -225,4 +222,42 @@ the `--debug.*` details. ctest 1217/1217; run_tests PASSED.
   manual cost change (costs must not be re-initialised).
 - CLI: applied after the board load in Java's order (interim in `Freerouting::InitializeCLI`, moves to
   HeadlessBoardManager with T124b).
+
+## T306 — Settings sources and their priority order (2026-10-16)
+
+- `src/settings/sources/SettingsSources.{h,cpp}` ports the remaining Java sources, each a `SettingsSource`
+  with the Java priority: `CliSettings` (60), `EnvironmentVariablesSource` (55), `SesFileSettings` (30,
+  structural placeholder — SES files carry no router settings), `DsnFileSettings` (20) and `JsonFileSettings`
+  (10). `DefaultSettings` (0) was already ported in T301. All of them build their `RouterSettings`
+  (null = "no opinion") exactly like the Java constructors/`getSettings`.
+- `DsnFileSettings` takes what the settings library cannot read itself: the extracted
+  `(autoroute_settings ...)` settings from `DsnReader::read_metadata` plus the DSN layer count (which seeds
+  the layer arrays, as in Java `DsnFileSettings.setLayerCount`).
+- `CliSettings` routes `--router.x.y=v` arguments through `LegacyRouterSettingsBridge`
+  (`src/settings/LegacyRouterSettingsBridge.{h,cpp}`, port of the Java bridge): nested `router.*` paths pass
+  through, flat legacy keys (`max_passes`, `via_costs`, ...) map to their `autorouter.*`/`scoring.*` targets
+  with the Java deprecation warning. `-mp`/`-mt` are handled by `GlobalSettings::apply_command_line_arguments`
+  (T304), not here — same split as Java.
+- `EnvironmentVariablesSource` parses `FREEROUTING__<SECTION>__<PATH>` variables (upper-case path segments,
+  `__` as the separator) through the same field tables; an invalid value or unknown path is ignored with the
+  Java log message.
+- The full ladder is wired in `Freerouting.cpp` (Default < json < DSN < SES < [RULES — skipped with a
+  "RULES reader is not ported yet (T204a)" warning] < env < CLI) and merged with `SettingsMerger`, which
+  stable-sorts by priority.
+- **Java parity proof**: `tools/java_ref/SettingsMergeOracle.java` runs the real 2.1.0 jar
+  (DefaultSettings + freerouting.json + DSN metadata + env vars + CLI args -> `SettingsMerger.merge()`) and
+  dumps the effective settings as nested RouterSettings JSON. The cross-module `SettingsMergeOracle_test`
+  replays the identical scenario — real DSN `Issue187-processor.Z80.dsn`, `tests/data/settings_sources/
+  ladder_input.json`, 4 env vars, 4 CLI args (with the CPU-count-dependent `max_threads` pinned on every
+  level) — and compares a curated int/bool/string field set against the generated
+  `tests/data/expected/settings/full_ladder.json`. Every transition of the ladder is visible in the scenario:
+  CLI > env > json on `autorouter.max_passes` (103/102/101), env > DSN > json on `scoring.via_costs`
+  (112/50/111), DSN > json on `start_ripup_costs` (100 vs 113) and `optimizer.enabled` (DSN `postroute on`
+  vs json false), json-only `strict_drc`/`fanout`, defaults-only `job_timeout`. A full `settings_to_json`
+  text comparison is impossible: Gson's `TwoDecimalFloatAdapter` rounds floats to two decimals
+  (e.g. 333.3333f -> "333.33"), so the oracle emits values, not text.
+- `SettingsSourcesMergeTest.FullLadderWithSesPlaceholder` additionally covers the SES slot in a synthetic
+  default < json < dsn < ses < env < cli ladder.
+- **Not ported**: `RulesFileSettings` (priority 40) — needs the RULES-file reader (T204a) and is tracked as
+  T306a. `ApiSettings`/`GuiSettings` are GUI/API-only and stay unmodelled in the headless subset.
 

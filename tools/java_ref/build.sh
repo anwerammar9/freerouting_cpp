@@ -20,5 +20,5 @@ if [[ ! -f "$JAR" ]]; then
 fi
 
 mkdir -p "$SCRIPT_DIR/build"
-"$JAVAC" -cp "$JAR" -d "$SCRIPT_DIR/build" "$SCRIPT_DIR/BoardCounts.java" "$SCRIPT_DIR/RouterSettingsOracle.java" "$SCRIPT_DIR/BoardSettingsOracle.java"
-echo "Compiled BoardCounts, RouterSettingsOracle and BoardSettingsOracle -> $SCRIPT_DIR/build/"
+"$JAVAC" -cp "$JAR" -d "$SCRIPT_DIR/build" "$SCRIPT_DIR/BoardCounts.java" "$SCRIPT_DIR/RouterSettingsOracle.java" "$SCRIPT_DIR/BoardSettingsOracle.java" "$SCRIPT_DIR/SettingsMergeOracle.java"
+echo "Compiled BoardCounts, RouterSettingsOracle, BoardSettingsOracle and SettingsMergeOracle -> $SCRIPT_DIR/build/"

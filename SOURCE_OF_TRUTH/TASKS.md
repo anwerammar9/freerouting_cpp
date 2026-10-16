@@ -450,7 +450,7 @@ real boards like Java as soon as possible.
     `-do` files are reported as unwritten (new T708) and the help text matches the real flag set. 68 cases in
     `GlobalSettingsCli_test.cpp`; ctest 1217/1217; run_tests PASSED. Left open: BoardFileDetails-backed
     `RoutingJob.input` and `Session.addJob` (new T709).
-- [ ] T306 | deps: T303b | Settings sources and their priority order
+- [x] T306 | deps: T303b | Settings sources and their priority order
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T306)
   - java: settings/sources/{DefaultSettings (237),CliSettings (203),DsnFileSettings (69),RulesFileSettings (109),
     JsonFileSettings (79),EnvironmentVariablesSource (140)}.java, settings/LegacyRouterSettingsBridge.java (126),
@@ -459,6 +459,27 @@ real boards like Java as soon as possible.
     `FREEROUTING__LOGGING__*` env vars; replace Java reflection with an explicit field registry that keeps the
     `@SerializedName` names. DsnFileSettings needs T117 (`DsnReader.readMetadata`), RulesFileSettings needs T204a.
   - done when: gtests merge defaults < json < env < dsn < rules < cli and match Java's effective settings.
+  - result: all sources except RulesFileSettings ported (deferred to T306a): `src/settings/sources/SettingsSources.{h,cpp}`
+    (CliSettings with the flat-key deprecation warning via `LegacyRouterSettingsBridge::canonical_cli_path`, JsonFileSettings,
+    EnvironmentVariablesSource, DsnFileSettings seeded from `DsnReader::read_metadata` + layer count, SesFileSettings as the
+    structural no-settings placeholder), `LegacyRouterSettingsBridge`, and the full ladder wired in `Freerouting.cpp`
+    (Default 0 < json 10 < DSN 20 < SES 30 < RULES 40 [skipped with a T204a warning] < env 55 < CLI 60). Java parity proved
+    by the new oracle `tools/java_ref/SettingsMergeOracle.java` (runs the real jar over DefaultSettings + freerouting.json +
+    DSN + env + CLI and dumps the effective settings as nested RouterSettings JSON) and the cross-module
+    `SettingsMergeOracle_test` (replays the identical scenario — real DSN Issue187, `tests/data/settings_sources/ladder_input.json`,
+    4 env vars, 4 CLI args, CPU-count max_threads pinned — and compares a curated int/bool/string field set against
+    `tests/data/expected/settings/full_ladder.json`; every precedence transition is visible: CLI>env on autorouter.max_passes
+    103>102>101, env>DSN>json on scoring.via_costs 112>50>111, DSN>json on start_ripup_costs/optimizer.enabled, json-only
+    strict_drc/fanout, defaults-only job_timeout). Plus `SettingsSourcesMergeTest.FullLadderWithSesPlaceholder` covering the
+    SES slot. Note: full `settings_to_json` text comparison is impossible — Gson's TwoDecimalFloatAdapter rounds floats to
+    2 decimals, so the oracle emits values, not text. ctest 1267/1267; run_tests PASSED.
+- [ ] T306a | deps: T204a | RulesFileSettings (the RULES run-time file source, priority 40)
+  - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T306); java: settings/sources/RulesFileSettings.java
+  - what: port the `(rules_file ...)` / RULES-file settings source that sits between SES (30) and env (55) in the ladder.
+    Blocked on T204a (RulesReader): the source needs the DSN rules-file reader to parse the file it points at.
+    `Freerouting.cpp` already adds the slot and logs "RULES reader is not ported yet (T204a)".
+  - done when: a gtest merges default < json < dsn < ses < rules < env < cli with a real RULES file and matches the
+    Java effective settings (extend `SettingsMergeOracle` + `SettingsMergeOracle_test`).
 - [x] T307 | deps: T302 | RouterSettings.applyBoardSpecificOptimizations + scoring versions
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T307)
   - java: settings/RouterSettings.java (lines ~300-430), RouterScoringVersion.java, OptimizerScoringVersion.java
