@@ -516,7 +516,8 @@ real boards like Java as soon as possible.
 All 874+ unit tests use synthetic fixtures; no real board has ever been routed by the C++ core. Do this before
 stacking the rest of the pipeline on top.
 
-- [~] T611 | deps: T117,T202,T009,T010b,T011b,T506a,T008,T007 | Shakedown: route Issue026, Issue107, Issue034 with the interim BatchAutorouter
+- [!] T611 | deps: T117,T202,T009,T010b,T011b,T506a,T008,T007 | Shakedown: route Issue026, Issue107, Issue034 with the interim BatchAutorouter
+  - blocked: gate failed after 3 attempts on 20261016-234321 (logs: .migration-logs/20261016-234321-T611-try*.log)
   - spec: SOURCE_OF_TRUTH/plans/M3_shakedown.md (section T611)
   - cpp: tools/first_divergence.py (+ fixes in whatever the diff points at)
   - what: run Java and C++ with `-mt 1`, same `-mp`, optimizer off (isolate the router); `first_divergence.py` compares
