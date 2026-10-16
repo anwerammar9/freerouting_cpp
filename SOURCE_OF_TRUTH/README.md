@@ -82,7 +82,7 @@ corrected against the class map" in `REVIEW.md`; T002 owns fixing the CSV). `rev
 |--------|-------|
 | Build | green (conan + cmake Release) |
 | Tests | ctest **887/887** (incl. `AllTests` = `build/tests/data/run_tests`) |
-| Class Map | 375 rows: **ported 203, header_only 32, partial 2, pending 90, out_of_scope 48** (goal `pending = 0`) |
+| Class Map | 375 rows: **ported 202, header_only 31, partial 2, pending 92, out_of_scope 48** (goal `pending = 0`) |
 | Done | geometry, rules, datastructures, logger, board model, expansion rooms, maze search, connection locator/inserter, trace shove, fanout, `RoutingBoard::autoroute` (WP-1 … WP-10 Inc V) |
 | Critical path | DSN → Route → SES |
 

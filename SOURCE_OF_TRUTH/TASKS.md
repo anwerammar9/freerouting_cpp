@@ -174,6 +174,11 @@ The script picks the **first `[ ]`/`[~]` task whose deps are all `[x]`**.
   - spec: SOURCE_OF_TRUTH/plans/M0_oracles.md (section T011b)
   - done when: grep for pointer-ordered item sets in src/ finds only documented exceptions; ctest green.
 
+- [x] T811 | deps: T002,T006 | Class map: reconcile stale rows for deleted C++ headers (class-map gate red)
+  - spec: SOURCE_OF_TRUTH/plans/M0_oracles.md (section T811)
+  - cpp: tools/class_map_check.py, JavaToCppClassMap.csv, SOURCE_OF_TRUTH/README.md
+  - result: class_map_check.py exits 0 (ported=202 header_only=31 partial=2 pending=92 out_of_scope=48); test_class_map_check.py green; dropped deleted rows (BoardHistoryEntry, BoardLoader, BoardManager) added as pending, fixed renamed-port headers (BatchOptimizer→BatchOptimizer.h, LogicalPart(s)→src/board/LogicalPart.h, HeadlessBoardManager→src/management/HeadlessBoardManager.h), README counts updated. ctest 1265/1265 green.
+
 ## Priority (2026-10-11): headless router first
 
 The loop picks the first open task with satisfied deps, so the router phases (4 pipeline, 3 settings,

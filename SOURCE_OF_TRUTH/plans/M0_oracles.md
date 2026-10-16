@@ -270,3 +270,31 @@ returns only places documented as intentional; ctest green.
 **Watch out.** Any behavioural test that changes outcome (not just order) is a real signal: the old order was not
 Java's. Note such cases in the `- result:` line. Do not change `Item::get_id()` semantics or id generation
 (`BasicBoard::generate_item_id`, ids start at 1 and increase).
+
+---
+
+## T811 — Class map: reconcile stale rows for deleted C++ headers (the class-map gate is red)  (S)
+
+**Goal.** `tools/class_map_check.py` exits 0 — no CSV row points at a C++ header that no longer exists on disk.
+
+**Java.** Nothing to port (tooling/docs reconciliation only).
+
+**C++ target.** `JavaToCppClassMap.csv`, `tools/class_map_check.py`, `SOURCE_OF_TRUTH/README.md` (Quick Status).
+
+**What is missing.** 7 structural errors: stale rows for files deleted by earlier tasks (T124a legacy BoardLoader /
+BoardManager / HeadlessBoardManager, T407 BoardHistoryEntry, T412 OptimizeRouteTask, T707 core/LogicalPart) whose
+`cpp_header` no longer exists; renamed-port rows that kept the dead file names (BoardHistory, BatchOptimizer,
+LogicalPart(s), HeadlessBoardManager).
+
+**Steps.**
+1. Read the 7 errors; map each stale row to the task that deleted its C++ file.
+2. Fix the CSV: drop rows for deleted C++ classes; re-point `cpp_class`/`cpp_header` of renamed ports at the real port
+   (BoardHistory -> src/autoroute/BoardHistory.h, BatchOptimizer -> src/autoroute/BatchOptimizer.h,
+   LogicalPart(s) -> src/board/LogicalPart.h, HeadlessBoardManager -> src/management/HeadlessBoardManager.h).
+3. Re-run `python3 tools/class_map_check.py` and `python3 tools/test_class_map_check.py`; regenerate README counts.
+
+**Tests.** `tools/class_map_check.py` exits 0; `tools/test_class_map_check.py` green.
+
+**Done when.** checker exits 0; README Quick Status counts current; no error rows for deleted headers remain.
+
+**Watch out.** Never mark a genuinely unported class `ported` to silence an error — re-key or drop the row instead.
