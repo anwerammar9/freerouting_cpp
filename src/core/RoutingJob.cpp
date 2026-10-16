@@ -259,6 +259,14 @@ std::string RoutingJob::to_string() const
 
 void RoutingJob::set_input(const std::string& p_file_path)
 {
+    // Java setInput(String) reads the file into a BoardFileDetails (input) and lets the IOException
+    // of a missing/unreadable file reach the caller, which then aborts the CLI run. BoardFileDetails
+    // is not ported yet (T709), so the path is stored and only its readability is checked here.
+    std::ifstream input(p_file_path, std::ios::binary);
+    if (!input.good())
+    {
+        throw std::ios_base::failure("Couldn't read the input file '" + p_file_path + "'");
+    }
     input_file_ = p_file_path;
     logger::FRLogger::instance().info("RoutingJob input set to: " + p_file_path);
 }

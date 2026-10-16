@@ -3,6 +3,8 @@
 #include "board/RoutingBoard.h"
 #include "board/Padstack.h"
 #include "geometry/planar/Shape.h"
+#include "geometry/planar/TileShape.h"
+#include "logger/FRLogger.h"
 #include "settings/RouterSettings.h"
 #include "rules/BoardRules.h"
 #include "rules/Net.h"
@@ -48,7 +50,18 @@ AutorouteControl::AutorouteControl(board::RoutingBoard* p_board, int p_net_no,
         vias_allowed = p_settings->get_vias_allowed();
         for (int i = 0; i < layer_count; ++i)
         {
-            layer_active[i] = p_settings->get_layer_active(i);
+            const bool active_setting = p_settings->get_layer_active(i);
+            const auto& layer = p_board->get_layer_structure().get_layer(i);
+            if (!layer->is_signal && active_setting)
+            {
+                logger::FRLogger::instance().warn("Layer '" + layer->name
+                    + "' is a dedicated power plane and cannot be routed. Forcing active state to false.");
+                layer_active[i] = false;
+            }
+            else
+            {
+                layer_active[i] = active_setting;
+            }
         }
         with_neckdown = p_settings->get_automatic_neckdown();
         for (int i = 0; i < layer_count && i < static_cast<int>(p_trace_costs.size()); ++i)
@@ -83,27 +96,45 @@ void AutorouteControl::set_layer_count(int p_count)
 
 void AutorouteControl::init_net(int p_net_no, board::RoutingBoard* p_board, int p_via_costs)
 {
+    // Port of Java AutorouteControl.initNet.
     net_no = p_net_no;
     if (!p_board) return;
 
-    // Java init_net resolves the via rule of the current net class here, so
-    // that rebuild_via_info() and the maze expansion engine can use it.
-    rules::Net* current_net = p_board->get_rules().get_nets().get(p_net_no);
-    if (current_net != nullptr && current_net->get_net_class() != nullptr)
+    const rules::BoardRules& board_rules = p_board->get_rules();
+    const rules::Net* current_net = board_rules.get_nets().get(p_net_no);
+    const rules::NetClass* current_net_class = nullptr;
+    if (current_net != nullptr)
     {
-        via_rule = current_net->get_net_class()->get_via_rule();
+        current_net_class = current_net->get_net_class();
+    }
+    if (current_net_class != nullptr)
+    {
+        trace_clearance_class_no = current_net_class->get_trace_clearance_class();
+        via_rule = current_net_class->get_via_rule();
     }
     else
     {
-        via_rule = nullptr;
+        // Java: no net -> clearance class 1 and the first via rule of the board. (A net without a
+        // net class would throw in Java; it is treated like a missing net here.)
+        trace_clearance_class_no = 1;
+        via_rule = board_rules.get_default_via_rule();
     }
-
-    // This is a simplified migration of the Java init_net logic
-    // In a full implementation, we would query the rules and via rules
     for (int i = 0; i < layer_count; ++i)
     {
-        trace_half_width[i] = 200; // Default
-        compensated_trace_half_width[i] = 200;
+        if (p_net_no > 0)
+        {
+            trace_half_width[i] = board_rules.get_trace_half_width(p_net_no, i);
+        }
+        else
+        {
+            trace_half_width[i] = board_rules.get_trace_half_width(1, i);
+        }
+        compensated_trace_half_width[i] = trace_half_width[i]
+            + board_rules.get_clearance_matrix().get_clearance_compensation_value(trace_clearance_class_no, i);
+        if (current_net_class != nullptr && !current_net_class->is_active_routing_layer(i))
+        {
+            layer_active[i] = false;
+        }
     }
 
     rebuild_via_info(p_board, p_via_costs, p_net_no);
@@ -183,9 +214,20 @@ void AutorouteControl::rebuild_via_info(board::RoutingBoard* p_board, int p_via_
             double current_radius = 0;
             if (current_shape != nullptr)
             {
-                // Java casts the padstack shape to ConvexShape, which every
-                // padstack shape of a board pad is.
-                current_radius = 0.5 * current_shape->bounding_box().max_width();
+                // Java: 0.5 * ConvexShape.maxWidth(). For an IntOctagon that includes the diagonal
+                // widths / sqrt(2), so the bounding box width is not equivalent.
+                if (const auto* tile = dynamic_cast<const geometry::planar::TileShape*>(current_shape))
+                {
+                    current_radius = 0.5 * tile->max_width();
+                }
+                else if (const auto* circle = dynamic_cast<const geometry::planar::Circle*>(current_shape))
+                {
+                    current_radius = 0.5 * circle->max_width();
+                }
+                else
+                {
+                    current_radius = 0.5 * current_shape->bounding_box().max_width();
+                }
             }
             via_radius_arr[j] = std::max(via_radius_arr[j], current_radius);
         }

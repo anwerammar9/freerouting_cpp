@@ -4,6 +4,11 @@
 #include "board/RoutingBoard.h"
 #include "autoroute/BatchAutorouter.h"
 #include "autoroute/AutorouteBatchLoop.h"
+#include "autoroute/BatchOptimizer.h"
+#include "autoroute/RoutingPipeline.h"
+#include "designforms/specctra/DsnReader.h"
+#include "settings/SettingsMerger.h"
+#include "settings/sources/SettingsSources.h"
 #include "designforms/specctra/BoardCountsDump.h"
 #include "designforms/specctra/DsnReader.h"
 #include "designforms/specctra/SessionWriter.h"
@@ -114,21 +119,22 @@ int Freerouting::main(const std::vector<std::string>& args)
 
     // User data path will be set on globalSettings instance after it's created
 
-    // Handle logging arguments early
-    bool logging_disabled = false;
-    for (const auto& arg : args) {
-        if (arg == "-dl") {
-            logger::FRLogger::instance().disable_logging();
-            logging_disabled = true;
-            break;
-        }
-    }
-    if (!logging_disabled) {
-        for (size_t i = 0; i < args.size(); ++i) {
-            if (args[i] == "-ll" && i + 1 < args.size()) {
-                logger::FRLogger::instance().set_log_level(args[i + 1]);
-                break;
+    // Handle logging arguments early (Java Freerouting.main 1167-1206 pre-parses them before the
+    // settings exist). Java parity: "-dl" switches off the FILE log only, which the C++ logger does
+    // not have, so it must not silence the console here; GlobalSettings records
+    // logging.file.enabled = false for it.
+    for (size_t i = 0; i < args.size(); ++i) {
+        const std::string& arg = args[i];
+        if (arg.starts_with("--logging.console.enabled=")) {
+            const std::string value = arg.substr(std::string("--logging.console.enabled=").length());
+            if (value != "true" && value != "TRUE" && value != "True") {
+                logger::FRLogger::instance().disable_logging();
             }
+        } else if (arg.starts_with("--logging.console.level=")) {
+            logger::FRLogger::instance().set_log_level(
+                arg.substr(std::string("--logging.console.level=").length()));
+        } else if (arg == "-ll" && i + 1 < args.size()) {
+            logger::FRLogger::instance().set_log_level(args[i + 1]);
         }
     }
     // Detailed trace logging
@@ -255,9 +261,20 @@ int Freerouting::main(const std::vector<std::string>& args)
         return 0;
     }
 
-    // Run CLI or DRC mode
+    // Java Freerouting.main: the settings merger prototype from the sources that do not change at
+    // runtime; each CLI job clones it and adds the DSN source of its input file.
+    globalSettings->settings_merger_prototype = std::make_shared<settings::SettingsMerger>(
+        std::vector<std::shared_ptr<settings::SettingsSource>>{
+            std::make_shared<settings::sources::DefaultSettings>(),
+            std::make_shared<settings::sources::JsonFileSettings>(),
+            std::make_shared<settings::sources::CliSettings>(args),
+            std::make_shared<settings::sources::EnvironmentVariablesSource>()});
+
+    // Run CLI or DRC mode. Java parity (Freerouting.main 1645-1652): the DRC path is taken when a
+    // DRC report file was given, not merely when "-drc" enabled the DRC settings — "-drc" without a
+    // file name runs the normal CLI path with the autorouter switched off.
     bool cli_result;
-    if (globalSettings->get_drc_settings().enabled) {
+    if (!globalSettings->drc_report_file.empty()) {
         cli_result = InitializeDRC(*globalSettings);
     } else {
         cli_result = InitializeCLI(*globalSettings);
@@ -271,7 +288,8 @@ int Freerouting::main(const std::vector<std::string>& args)
 
     ShutdownApplication();
     FR_TRACE_EXIT("MainApplication.main()");
-    return 0;
+    // Java: System.exit(globalSettings.cliExitCode), set by computeCliExitCode.
+    return globalSettings->cli_exit_code;
 }
 
 bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
@@ -294,9 +312,14 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
         routingJob.set_input(globalSettings.initial_input_file);
     } catch (const std::exception& e) {
         logger::FRLogger::instance().error("Couldn't load the input file '" + globalSettings.initial_input_file + "': " + e.what());
+        // Java initializeCli aborts here (routingJob.input == null) with exit code 1.
+        logger::FRLogger::instance().warn(
+            "Couldn't read the input file '" + globalSettings.initial_input_file + "', aborting.");
+        globalSettings.cli_exit_code = 1;
+        return false;
     }
 
-    // cli_session->add_job(routingJob); // TODO: implement
+    // Java: cliSession.addJob(routingJob). The C++ Session has no job list yet (T709).
 
     // Delete existing output file if it exists
     fs::path output_path(globalSettings.initial_output_file);
@@ -310,12 +333,33 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
 
     routingJob.try_to_set_output_file(globalSettings.initial_output_file);
 
-    // Copy settings to the routing job. Java: routingJob.routerSettings = settingsMerger.merge(),
-    // where the CLI values (GlobalSettings.routerSettings) are applied over DefaultSettings.
-    // Interim until SettingsMerger lands (T303): only the Default < CLI part of the merge.
-    routingJob.router_settings = settings::sources::DefaultSettings::create_settings().clone();
-    routingJob.router_settings.apply_new_values_from(globalSettings.get_router_settings());
-    routingJob.router_settings.validate();
+    // Java initializeCli: clone the merger prototype, add the DSN source of the input file (and the
+    // RULES source, T204a), and merge into the job's router settings.
+    settings::SettingsMerger settings_merger = globalSettings.settings_merger_prototype != nullptr
+        ? globalSettings.settings_merger_prototype->clone()
+        : settings::SettingsMerger(std::vector<std::shared_ptr<settings::SettingsSource>>{
+              std::make_shared<settings::sources::DefaultSettings>()});
+    {
+        std::ifstream metadata_stream(globalSettings.initial_input_file, std::ios::binary);
+        const designforms::specctra::BoardReadResult metadata_result =
+            designforms::specctra::DsnReader::read_metadata(metadata_stream);
+        std::shared_ptr<settings::RouterSettings> extracted;
+        int layer_count = 0;
+        if (const auto* success = std::get_if<designforms::specctra::board_read_result::Success>(&metadata_result);
+            success != nullptr && success->metadata.has_value())
+        {
+            extracted = success->metadata->router_settings;
+            layer_count = success->metadata->layer_count;
+        }
+        settings_merger.add_or_replace_source(std::make_shared<settings::sources::DsnFileSettings>(
+            extracted, layer_count, fs::path(globalSettings.initial_input_file).filename().string()));
+    }
+    if (!globalSettings.initial_rules_file.empty()) {
+        // Java adds RulesFileSettings here; the RULES reader is not ported yet (T204a).
+        logger::FRLogger::instance().warn("Rules file '" + globalSettings.initial_rules_file
+            + "' is not applied: the RULES reader is not ported yet (T204a).");
+    }
+    routingJob.router_settings = settings_merger.merge();
     routingJob.drc_settings = globalSettings.get_drc_settings();
     routingJob.set_state(core::RoutingJobState::READY_TO_START);
 
@@ -326,39 +370,54 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
         return false;
     }
 
-    // Java: DsnFileSettings supplies the layers array from the DSN layer count, and
-    // applyBoardSpecificOptimizations (T307) later tunes the per-layer costs.
-    routingJob.router_settings.set_layer_count(routingJob.board->get_layer_count());
+    // The layer count, the board-specific optimizations and the clearance/plane overrides were
+    // applied by HeadlessBoardManager::apply_router_settings_for_loaded_board during the load.
 
     routingJob.set_state(core::RoutingJobState::RUNNING);
 
-    // Run the autorouter over the loaded board.
-    autoroute::BatchAutorouter autorouter;
-    autorouter.set_board(routingJob.board.get());
-    autorouter.set_settings(routingJob.router_settings);
+    // Java RoutingPipeline.createForHeadless(job).run(): the routing stage (batch loop with the
+    // fanout pre-pass) and the optimization stage; both publish their final board into job.board.
+    std::unique_ptr<autoroute::RoutingPipeline> pipeline = autoroute::RoutingPipeline::create_for_headless(routingJob);
+    pipeline->run();
+    // The session is written from the job's final board (Java SesWriter on job.board).
+    board_manager.replace_routing_board(routingJob.board);
 
-    // Drive the full batch-loop (stagnation detection, history, fanout recovery).
-    // max_passes and stop-on-stagnation are handled inside AutorouteBatchLoop.
-    autoroute::AutorouteBatchLoop batch_loop(&autorouter);
-    const bool routing_completed = batch_loop.run();
-
-    const int final_incomplete = autorouter.calculate_incomplete_count();
+    const int final_incomplete = autoroute::BatchOptimizer::calculate_incomplete_count(routingJob.board.get());
     logger::FRLogger::instance().info(
-        "Routing " + std::string(routing_completed ? "completed" : "stopped")
-        + ". Incomplete connections: " + std::to_string(final_incomplete));
+        "Routing completed. Incomplete connections: " + std::to_string(final_incomplete));
 
     // Write the resulting routes into the output SES file. Java writes the session with the job
     // name, the input file name without extension.
     const std::string design_name = fs::path(globalSettings.initial_input_file).stem().string();
-    std::ofstream ses_stream(globalSettings.initial_output_file, std::ios::binary);
-    if (!ses_stream.is_open() || !board_manager.save_as_specctra_session_ses(ses_stream, design_name)) {
+    bool output_written = false;
+    {
+        std::ofstream ses_stream(globalSettings.initial_output_file, std::ios::binary);
+        output_written = ses_stream.is_open()
+            && board_manager.save_as_specctra_session_ses(ses_stream, design_name);
+    }
+    if (!output_written) {
         logger::FRLogger::instance().error("Failed to write SES output file");
+        // Java computeCliExitCode: no output written means exit code 1.
+        globalSettings.cli_exit_code = 1;
         return false;
     }
 
     routingJob.set_state(core::RoutingJobState::COMPLETED);
 
     logger::FRLogger::instance().info("Output file: " + globalSettings.initial_output_file);
+
+    // Java writeCliOutputIfAvailable also regenerates every "-do" file beyond the first through
+    // MultiOutputGenerator (.scr / .frb / .kicad_pcb / .drc.json). That generator is not ported
+    // (T708), so an extra output file is reported instead of silently skipped.
+    for (const std::string& additional : globalSettings.additional_output_files) {
+        logger::FRLogger::instance().warn(
+            "Additional output file '" + additional
+            + "' was not written: only the SES output format is ported (T708).");
+    }
+
+    // Java computeCliExitCode: COMPLETED/TIMED_OUT with an output file written is a success.
+    globalSettings.cli_exit_code =
+        (routingJob.get_state() == core::RoutingJobState::COMPLETED) ? 0 : 1;
 
     return true;
 }
@@ -487,31 +546,35 @@ int Freerouting::write_ses_without_routing(const std::vector<std::string>& args)
 
 void Freerouting::print_help()
 {
+    // Java prints the "command_line_help" resource-bundle text, which is not part of the pruned
+    // Java tree; the flag list below mirrors what applyCommandLineArguments actually accepts.
     std::cout << "Freerouting " << VERSION_NUMBER_STRING << "\n"
               << "Usage: freerouting [options]\n"
               << "\n"
               << "Options:\n"
-              << "  -de <file>     Design file(s) (.dsn, .ses, .rules)\n"
-              << "  -do <file>     Output file\n"
-              << "  -dr <file>     Rules file\n"
-              << "  -drc [file]    Run DRC check only (optional output file)\n"
-              << "  -mp <n>        Max passes (1-99998)\n"
-              << "  -mt <n>        Max threads (0-1024)\n"
-              << "  -oit <n>       Optimization improvement threshold (0-100)\n"
-              << "  -us <strat>    Board update strategy (global/hybrid/greedy)\n"
-              << "  -is <strat>    Item selection strategy (sequential/random/prioritized)\n"
-              << "  -hr <ratio>    Hybrid ratio\n"
-              << "  -inc <list>    Ignore net classes (comma-separated)\n"
-              << "  -l <locale>    Set locale\n"
-              << "  -dl            Disable logging\n"
-              << "  -ll <level>    Set log level\n"
-              << "  -da            Disable analytics\n"
-              << "  -host <host>   Set host\n"
-              << "  -help          Show this help\n"
-              << "  -h/--help      Show this help\n"
+              << "  -de <file...> Design file(s): .dsn/.json input, .ses session, .rules rules\n"
+              << "                ('a.dsn+b.rules' concatenation is accepted)\n"
+              << "  -do <file...> Output file; further files are additional output formats\n"
+              << "  -dr <file>    Rules file\n"
+              << "  -drc [file]   Disable the autorouter and run a DRC check (optional report file)\n"
+              << "  -mp <n>       Max autorouter passes (0-9999, 0 = no limit)\n"
+              << "  -mt <n>       Max optimizer threads (0-1024)\n"
+              << "  -oit <f>      Optimizer improvement threshold in percent (0 < f < 1 means f*100)\n"
+              << "  -us <strat>   Board update strategy (the value is ignored: GLOBAL_OPTIMAL)\n"
+              << "  -is <strat>   Item selection strategy ('prio...' = PRIORITIZED, else SEQUENTIAL)\n"
+              << "  -inc <list>   Ignore net classes (comma-separated)\n"
+              << "  -l <locale>   Set the locale\n"
+              << "  -dl           Disable the log file\n"
+              << "  -ll <level>   Set the console log level\n"
+              << "  -da           Disable analytics\n"
+              << "  -host <host>  Set the host name reported by the runtime environment\n"
+              << "  -di <dir>     Design directory (accepted and ignored: no GUI)\n"
+              << "  -dct <n>      Dialog confirmation timeout (accepted and ignored: no GUI)\n"
+              << "  -help, -h, --help  Show this help\n"
               << "\n"
-              << "  --user_data_path=<path>  Set user data path\n"
-              << "  --<property>=<value>     Set any setting property\n"
+              << "  --user_data_path=<path>  Set the user data path\n"
+              << "  --<section>.<property>=<value>  Set any setting, e.g.\n"
+              << "                --router.autorouter.max_passes=20, --router.optimizer.enabled=true\n"
               << std::endl;
 }
 

@@ -360,3 +360,12 @@ tree consistent incl. the out-of-range guard, first-corner reduction, last-corne
   Issue026 is unaffected (it never changed a trace polyline): incomplete 23, 11 wires + 1 via, log still clean.
 - Guarded by `src/board/PolylineTraceChange_test.cpp` (2 gtests; the first one verified to fail with the old
   `change()` in place).
+
+## Exact tile shapes (T612 — 2026-10-15)
+
+- `Item::get_tile_shape(i)` now returns `const TileShape*` = the exact shape in the default search tree (Java
+  `Item.getTileShape`); only `ObstacleArea` keeps Java's split-to-convex fallback without a board. Trace tree shapes
+  come from `ShapeSearchTree::calculate_tree_shapes(const PolylineTrace&)` / `offset_shape` (90-degree override: T506b).
+- `Pin::is_obstacle` / `Via::is_obstacle` ported; `RoutingBoard::change_plane_as_obstacle`, `get_smd_pins`, non-const
+  `get_outline` added. `opt_changed_area` takes the trace costs and follows Java's changed-area lifecycle.
+

@@ -37,6 +37,13 @@ public:
      */
     bool run();
 
+    /**
+     * Java `job.board = router.board` (AutorouteBatchLoop 598): the board the router ended on.
+     * When the loop restored a board from the history it owns that board; this hands the
+     * ownership to the caller (nullptr when the router still works on the board it was given).
+     */
+    std::unique_ptr<board::RoutingBoard> release_restored_board() { return std::move(restored_board_); }
+
 private:
     BatchAutorouter* router_;
     // Keeps ownership of a board that was restored from BoardHistory mid-loop.

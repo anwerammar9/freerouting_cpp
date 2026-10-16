@@ -15,6 +15,7 @@ target_include_directories(freerouting_scoring PRIVATE
 )
 
 target_link_libraries(freerouting_scoring PRIVATE
+    freerouting_drc
     freerouting_core
     freerouting_board
     freerouting_rules

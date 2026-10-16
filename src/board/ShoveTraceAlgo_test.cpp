@@ -211,11 +211,12 @@ TEST(ShoveTraceAlgoSpringOverTest, TiePinContactsAreReturnedAsIgnoreItems)
                                         {1}, 50);
     ASSERT_NE(trace, nullptr);
     ShoveTraceAlgo algo(board.get());
-    const geometry::planar::IntOctagon trace_shape = trace->get_tile_shape(0);
-    ASSERT_FALSE(trace_shape.is_empty());
+    const geometry::planar::TileShape* trace_shape = trace->get_tile_shape(0);
+    ASSERT_NE(trace_shape, nullptr);
+    ASSERT_FALSE(trace_shape->is_empty());
 
     const std::vector<Item*> ignore_items =
-        algo.get_ignore_items_at_tie_pins(trace_shape, 0, {1});
+        algo.get_ignore_items_at_tie_pins(*trace_shape, 0, {1});
 
     ASSERT_EQ(ignore_items.size(), 1u);
     EXPECT_EQ(ignore_items[0], static_cast<Item*>(trace));
@@ -230,11 +231,12 @@ TEST(ShoveTraceAlgoSpringOverTest, OtherNetPinsAreNoTiePins)
                                         {1}, 50);
     ASSERT_NE(trace, nullptr);
     ShoveTraceAlgo algo(board.get());
-    const geometry::planar::IntOctagon trace_shape = trace->get_tile_shape(0);
-    ASSERT_FALSE(trace_shape.is_empty());
+    const geometry::planar::TileShape* trace_shape = trace->get_tile_shape(0);
+    ASSERT_NE(trace_shape, nullptr);
+    ASSERT_FALSE(trace_shape->is_empty());
 
     const std::vector<Item*> ignore_items =
-        algo.get_ignore_items_at_tie_pins(trace_shape, 0, {1});
+        algo.get_ignore_items_at_tie_pins(*trace_shape, 0, {1});
 
     EXPECT_TRUE(ignore_items.empty());
     (void)pin;
@@ -509,6 +511,9 @@ TEST(ShoveTraceAlgoInsertTest, InsertJoinsACrossingForeignTraceAroundTheShape)
     ASSERT_NE(obstacle, nullptr);
     const geometry::planar::IntBox trace_shape(3000, 4000, 7000, 6000);
     CalcFromSide from_side(0, geometry::planar::FloatPoint(3000.0, 4000.0));
+    // Java TraceShover.insert dereferences board.changedArea unconditionally, i.e. it always runs
+    // inside a marking session (the changed area no longer exists outside one, like Java).
+    board->start_marking_changed_area();
     ShoveTraceAlgo algo(board.get());
 
     EXPECT_TRUE(algo.insert(trace_shape, &from_side, 0, {1}, 1, {}, 10, 0, 0));

@@ -67,27 +67,28 @@ std::string class_simple_name(const board::Item* p_item)
  * minimal enlargement (split between the two compensation values) at which the
  * enlarged shapes still intersect.
  */
-double calculate_clearance_between_two_shapes(const planar::IntOctagon& p_shape1,
-                                              const planar::IntOctagon& p_shape2,
+double calculate_clearance_between_two_shapes(const planar::TileShape& p_shape1,
+                                              const planar::TileShape& p_shape2,
                                               double p_minimum_clearance,
                                               int p_cl_comp1,
                                               int p_cl_comp2)
 {
-    if (p_shape1.to_Simplex().intersection(p_shape2.to_Simplex()).dimension() == 2)
+    // Port of Java Item.calculateClearanceBetweenTwoShapes (bisection on the enlargement).
+    if (planar::TileShape::intersection_of(p_shape1, p_shape2)->dimension() == 2)
     {
         return 0.0;
     }
     double low = 0.0;
     double high = p_minimum_clearance;
-    double sum_comp = p_cl_comp1 + p_cl_comp2;
-    double factor1 = (sum_comp > 0) ? (static_cast<double>(p_cl_comp1) / sum_comp) : 0.5;
-    double factor2 = (sum_comp > 0) ? (static_cast<double>(p_cl_comp2) / sum_comp) : 0.5;
+    const double sum_comp = p_cl_comp1 + p_cl_comp2;
+    const double factor1 = (sum_comp > 0) ? (static_cast<double>(p_cl_comp1) / sum_comp) : 0.5;
+    const double factor2 = (sum_comp > 0) ? (static_cast<double>(p_cl_comp2) / sum_comp) : 0.5;
     for (int iter = 0; iter < 16; ++iter)
     {
-        double mid = (low + high) * 0.5;
-        planar::Simplex s1 = p_shape1.offset(mid * factor1).to_Simplex();
-        planar::Simplex s2 = p_shape2.offset(mid * factor2).to_Simplex();
-        if (s1.intersection(s2).dimension() == 2)
+        const double mid = (low + high) * 0.5;
+        const std::unique_ptr<planar::TileShape> s1 = p_shape1.enlarge(mid * factor1);
+        const std::unique_ptr<planar::TileShape> s2 = p_shape2.enlarge(mid * factor2);
+        if (planar::TileShape::intersection_of(*s1, *s2)->dimension() == 2)
         {
             high = mid;
         }
@@ -158,12 +159,17 @@ std::vector<std::shared_ptr<ClearanceViolation>>
 
     for (int i = 0; i < p_item->tile_shape_count(); ++i)
     {
-        planar::IntOctagon current_tile_shape = p_item->get_tile_shape(i);
+        // Java Item.clearanceViolations works on the exact tile shapes of the default tree.
+        const planar::TileShape* current_tile_shape = p_item->get_tile_shape(i);
+        if (current_tile_shape == nullptr)
+        {
+            continue;
+        }
         int curr_layer = p_item->shape_layer(i);
 
         std::vector<board::ShapeSearchTree::TreeEntry> overlapping_items =
             default_tree->overlapping_tree_entries_with_clearance(
-                current_tile_shape, curr_layer, {}, p_item->get_clearance_class());
+                *current_tile_shape, curr_layer, {}, p_item->get_clearance_class());
 
         for (const auto& current_entry : overlapping_items)
         {
@@ -205,7 +211,8 @@ std::vector<std::shared_ptr<ClearanceViolation>>
                 }
             }
 
-            // Pins whose pad protrudes outside the board outline must stay obstacles.
+            // Java: a pin pad completely inside the board outline is not reported against it
+            // (outlineContainsTileShape); a pad protruding outside stays an obstacle.
             bool this_is_outline =
                 dynamic_cast<board::BoardOutline*>(p_item) != nullptr && current_item->is_pin();
             bool other_is_outline =
@@ -215,20 +222,21 @@ std::vector<std::shared_ptr<ClearanceViolation>>
                 board::BoardOutline* outline = this_is_outline
                     ? static_cast<board::BoardOutline*>(p_item)
                     : static_cast<board::BoardOutline*>(current_item);
-                planar::IntOctagon pin_tile_shape = this_is_outline
+                const planar::TileShape* pin_tile_shape = this_is_outline
                     ? current_item->get_tile_shape(current_entry.shape_index_in_object)
                     : current_tile_shape;
-                // C++ only (no counterpart in Java DesignRulesChecker): a pin pad
-                // completely inside the outline is not reported against it.
-                bool inside_outline = true;
-                const int corner_count = pin_tile_shape.border_line_count();
-                for (int ci = 0; inside_outline && ci < corner_count; ++ci)
+                if (pin_tile_shape != nullptr)
                 {
-                    inside_outline = outline->contains(pin_tile_shape.corner(ci));
-                }
-                if (inside_outline)
-                {
-                    is_obstacle = false;
+                    bool inside_outline = true;
+                    const int corner_count = pin_tile_shape->border_line_count();
+                    for (int ci = 0; inside_outline && ci < corner_count; ++ci)
+                    {
+                        inside_outline = outline->contains(pin_tile_shape->corner(ci));
+                    }
+                    if (inside_outline)
+                    {
+                        is_obstacle = false;
+                    }
                 }
             }
 
@@ -238,10 +246,11 @@ std::vector<std::shared_ptr<ClearanceViolation>>
             }
 
             // Get the two shapes the clearance is calculated between.
-            planar::IntOctagon shape1 = current_tile_shape;
-            planar::IntOctagon shape2 = current_item->get_tile_shape(current_entry.shape_index_in_object);
-            if (shape1.is_empty() || shape2.is_empty())
+            const planar::TileShape* shape1 = current_tile_shape;
+            const planar::TileShape* shape2 = current_item->get_tile_shape(current_entry.shape_index_in_object);
+            if (shape1 == nullptr || shape2 == nullptr)
             {
+                logger::FRLogger::instance().warn("Item.clearanceViolations: unexpected null shape");
                 continue;
             }
 
@@ -266,19 +275,21 @@ std::vector<std::shared_ptr<ClearanceViolation>>
                 cl_comp2 = static_cast<int>(std::round(minimum_clearance - cl_comp1));
             }
 
-            planar::IntOctagon enlarged_shape1 = (cl_comp1 > 0) ? shape1.offset(cl_comp1) : shape1;
-            planar::IntOctagon enlarged_shape2 = (cl_comp2 > 0) ? shape2.offset(cl_comp2) : shape2;
-            planar::Simplex s_intersection =
-                enlarged_shape1.to_Simplex().intersection(enlarged_shape2.to_Simplex());
-            if (s_intersection.dimension() == 2)
+            const std::unique_ptr<planar::TileShape> enlarged_shape1 =
+                (cl_comp1 > 0) ? shape1->enlarge(cl_comp1) : shape1->clone();
+            const std::unique_ptr<planar::TileShape> enlarged_shape2 =
+                (cl_comp2 > 0) ? shape2->enlarge(cl_comp2) : shape2->clone();
+            std::unique_ptr<planar::TileShape> intersection =
+                planar::TileShape::intersection_of(*enlarged_shape1, *enlarged_shape2);
+            if (intersection->dimension() == 2)
             {
                 double actual_clearance = calculate_clearance_between_two_shapes(
-                    shape1, shape2, minimum_clearance, cl_comp1, cl_comp2);
+                    *shape1, *shape2, minimum_clearance, cl_comp1, cl_comp2);
 
                 result.push_back(std::make_shared<ClearanceViolation>(
                     p_item,
                     current_item,
-                    std::make_shared<planar::Simplex>(s_intersection),
+                    std::shared_ptr<planar::TileShape>(std::move(intersection)),
                     curr_layer,
                     minimum_clearance,
                     actual_clearance));

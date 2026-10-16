@@ -171,7 +171,12 @@ bool MoveDrillItemAlgo::insert(DrillItem* p_drill_item,
     geometry::planar::FloatPoint fp2 = p_vector.to_float();
     geometry::planar::IntPoint new_center(old_center.x + static_cast<int64_t>(std::round(fp2.x)),
                                           old_center.y + static_cast<int64_t>(std::round(fp2.y)));
+    // Java drillItem.moveBy(vector): remove from the search trees, translate (DrillItem.translateBy
+    // clears the derived shapes) and insert again, so the tree shapes follow the new center.
+    p_board->search_tree_manager().remove(p_drill_item);
     p_drill_item->set_center(new_center);
+    p_drill_item->clear_derived_data();
+    p_board->search_tree_manager().insert(p_drill_item);
     return true;
 }
 

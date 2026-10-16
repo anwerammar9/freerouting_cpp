@@ -17,6 +17,7 @@
 namespace freerouting::geometry::planar {
 class IntBox;
 class IntOctagon;
+class Polyline;
 class ShapeBoundingDirections;
 class TileShape;
 } // namespace freerouting::geometry::planar
@@ -128,6 +129,20 @@ public:
      */
     virtual std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> calculate_tree_shapes(
         const ObstacleArea& p_obstacle_area) const;
+
+    /**
+     * The tree shapes of a trace: line segment i + 1 of the polyline offset by the half width plus
+     * the clearance compensation. Port of Java ShapeSearchTree.calculateTreeShapes(PolylineTrace).
+     */
+    std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> calculate_tree_shapes(
+        const PolylineTrace& p_trace) const;
+
+    /**
+     * Java ShapeSearchTree.offsetShape: the shape of line segment p_no + 1 of p_polyline, offset by
+     * p_half_width (overridden by the 90-degree tree in Java, T506b).
+     */
+    virtual std::unique_ptr<::freerouting::geometry::planar::TileShape> offset_shape(
+        const ::freerouting::geometry::planar::Polyline& p_polyline, int p_half_width, int p_no) const;
 
     int get_compensated_clearance_class_no() const { return compensated_clearance_class_no_; }
 

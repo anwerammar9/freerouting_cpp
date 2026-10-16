@@ -1,4 +1,6 @@
 #include "board/Item.h"
+#include "board/SearchTreeManager.h"
+#include "board/ShapeSearchTree.h"
 #include "board/ConductionArea.h"
 #include "board/ItemSearchTreesInfo.h"
 #include "board/ItemSelectionFilter.h"
@@ -90,8 +92,13 @@ ItemSet Item::get_all_contacts() const
     }
     for (int i = 0; i < tile_shape_count(); i++)
     {
+        const geometry::planar::TileShape* tile_shape = get_tile_shape(i);
+        if (tile_shape == nullptr)
+        {
+            continue;
+        }
         std::set<SearchTreeObject*, TreeStorableLess> overlapping_objects =
-            board_->overlapping_objects(get_tile_shape(i), shape_layer(i));
+            board_->overlapping_objects(*tile_shape, shape_layer(i));
         for (SearchTreeObject* curr_object : overlapping_objects)
         {
             auto* curr_item = dynamic_cast<Item*>(curr_object);
@@ -122,8 +129,13 @@ ItemSet Item::get_all_contacts(int p_layer) const
         {
             continue;
         }
+        const geometry::planar::TileShape* tile_shape = get_tile_shape(i);
+        if (tile_shape == nullptr)
+        {
+            continue;
+        }
         std::set<SearchTreeObject*, TreeStorableLess> overlapping_objects =
-            board_->overlapping_objects(get_tile_shape(i), p_layer);
+            board_->overlapping_objects(*tile_shape, p_layer);
         for (SearchTreeObject* curr_object : overlapping_objects)
         {
             auto* curr_item = dynamic_cast<Item*>(curr_object);
@@ -242,6 +254,24 @@ bool Item::shares_net_no(const std::vector<int>& p_net_no_arr) const
     return false;
 }
 
+bool Item::remove_from_net(int p_net_no)
+{
+    int found_index = -1;
+    for (int i = 0; i < static_cast<int>(net_nos_.size()); ++i)
+    {
+        if (net_nos_[static_cast<std::size_t>(i)] == p_net_no)
+        {
+            found_index = i;
+        }
+    }
+    if (found_index < 0)
+    {
+        return false;
+    }
+    net_nos_.erase(net_nos_.begin() + found_index);
+    return true;
+}
+
 bool Item::shares_layer(const Item* p_other) const
 {
     if (!p_other) return false;
@@ -250,11 +280,20 @@ bool Item::shares_layer(const Item* p_other) const
     return max_first_layer <= min_last_layer;
 }
 
-::freerouting::geometry::planar::IntOctagon Item::get_tile_shape(int p_index) const
+const ::freerouting::geometry::planar::TileShape* Item::get_tile_shape(int p_index) const
 {
-    (void)p_index;
-    // Return bounding octagon as default
-    return bounding_box_.bounding_octagon();
+    // Port of Java Item.getTileShape.
+    if (board_ == nullptr || board_->get_search_tree_manager() == nullptr)
+    {
+        logger::FRLogger::instance().warn("Item.get_tile_shape: app.freerouting.board is null");
+        return nullptr;
+    }
+    const ShapeSearchTree* default_tree = board_->get_search_tree_manager()->get_default_tree();
+    if (default_tree == nullptr)
+    {
+        return nullptr;
+    }
+    return get_tree_shape(*default_tree, p_index);
 }
 
 ::freerouting::geometry::planar::IntBox Item::surrounding_octagon() const
@@ -384,8 +423,8 @@ bool Item::validate()
     bool result = true;
     for (int i = 0; i < tile_shape_count(); ++i)
     {
-        auto shape = get_tile_shape(i);
-        if (shape.is_empty())
+        const geometry::planar::TileShape* shape = get_tile_shape(i);
+        if (shape == nullptr || shape->is_empty())
         {
             result = false;
         }
@@ -515,15 +554,10 @@ void Item::set_precalculated_tree_shapes(
 
 std::vector<std::shared_ptr<geometry::planar::TileShape>> Item::calculate_tree_shapes(const ShapeSearchTree& p_search_tree) const
 {
+    // Java Item.calculateTreeShapes is abstract; every concrete item type overrides it
+    // (ComponentOutline returns no shapes, like this default).
     (void)p_search_tree;
-    std::vector<std::shared_ptr<geometry::planar::TileShape>> result;
-    int shape_count = tile_shape_count();
-    result.reserve(static_cast<size_t>(shape_count));
-    for (int i = 0; i < shape_count; ++i)
-    {
-        result.push_back(std::make_shared<geometry::planar::IntOctagon>(get_tile_shape(i)));
-    }
-    return result;
+    return {};
 }
 
 const std::vector<std::shared_ptr<geometry::planar::TileShape>>& Item::ensure_tree_shapes(const datastructures::ShapeTree& p_tree) const

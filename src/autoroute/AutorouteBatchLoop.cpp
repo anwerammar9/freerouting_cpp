@@ -1,5 +1,10 @@
 #include "autoroute/AutorouteBatchLoop.h"
 
+#include <cstdio>
+
+#include "autoroute/BatchFanout.h"
+#include "board/Pin.h"
+
 #include <limits>
 
 #include "autoroute/AutoroutePassRunner.h"
@@ -80,15 +85,83 @@ bool AutorouteBatchLoop::run()
                 const_cast<board::RoutingBoard*>(&b)).get_router_score(*settings);
         });
 
-    // --- SMD fanout pre-pass (Java lines 110–257) ---
-    // T411: BatchFanout::fanout_board() — implement in T411.
-    // The pin counting, EscapeStatistics, and phase metrics sections that wrap the
-    // fanout call are also elided until T411; only the enabled/disabled guard is kept.
+    // --- SMD fanout pre-pass (Java lines 95–257) ---
+    logger::FRLogger::instance().debug(
+        std::string("Checking fanout pre-pass. settings.fanout.enabled=")
+        + (settings->is_fanout_enabled() ? "true" : "false")
+        + ", smdPins=" + std::to_string(board->get_smd_pins().size()));
     if (settings->is_fanout_enabled())
     {
-        // T411: call BatchFanout::fanout_board(board, settings, thread, progress_cb)
+        const std::vector<board::Pin*> smd_pins = board->get_smd_pins();
+        if (smd_pins.empty())
+        {
+            logger::FRLogger::instance().info(
+                "Fanout stage is enabled but skipped because the board has no SMD pins.");
+        }
+        else
+        {
+            // Count the pins that actually need fanout: BatchFanout only processes SMD pins that
+            // belong to a net; among those, the already connected ones need nothing.
+            int net_connected_smd_pins = 0;
+            int already_connected_at_start = 0;
+            for (board::Pin* pin : smd_pins)
+            {
+                if (pin->net_count() > 0)
+                {
+                    ++net_connected_smd_pins;
+                    if (pin->get_unconnected_set(pin->get_net_no(0)).empty())
+                    {
+                        ++already_connected_at_start;
+                    }
+                }
+            }
+            const int pins_to_fanout = net_connected_smd_pins - already_connected_at_start;
+            logger::FRLogger::instance().info(
+                "Fanout stage started on board '" + std::to_string(board->state_hash()) + "' with "
+                + std::to_string(pins_to_fanout) + " of " + std::to_string(smd_pins.size())
+                + " SMD pins needing fanout (" + std::to_string(already_connected_at_start)
+                + " already connected, " + std::to_string(smd_pins.size() - net_connected_smd_pins)
+                + " netless).");
+            const BatchFanout::FanoutRunSummary fanout_summary = BatchFanout::fanout_board(
+                board, settings, router_->get_thread(),
+                [board](const BatchFanout::FanoutPassStatus& p_status) {
+                    if (!p_status.pass_completed)
+                    {
+                        return;
+                    }
+                    char message[512];
+                    std::snprintf(
+                        message, sizeof(message),
+                        "Fanout pass #%d on board '%llu' completed in %.2f seconds with %d SMD pin%s fanouted, "
+                        "%d not routed, %d insert error%s, +%d extra via%s (%d SMD pin%s still to check in pass, "
+                        "ripup costs=%d).",
+                        p_status.pass_no, static_cast<unsigned long long>(board->state_hash()),
+                        p_status.pass_duration_millis / 1000.0, p_status.routed_count,
+                        p_status.routed_count == 1 ? "" : "s", p_status.not_routed_count,
+                        p_status.insert_error_count, p_status.insert_error_count == 1 ? "" : "s",
+                        p_status.extra_vias_this_pass, p_status.extra_vias_this_pass == 1 ? "" : "s",
+                        p_status.pins_to_go, p_status.pins_to_go == 1 ? "" : "s", p_status.ripup_costs);
+                    logger::FRLogger::instance().info(message);
+                });
+            router_->set_fanout_timed_out(fanout_summary.is_timed_out);
+
+            const BatchFanout::EscapeStatistics& final_escape = fanout_summary.escape_statistics;
+            const std::string completion_status = fanout_summary.is_timed_out
+                ? "completed with timeout:"
+                : (is_stop_requested() ? "interrupted:" : "completed:");
+            // Java also reports CPU seconds, allocated GB and peak heap (AutorouteRuntimeMetrics);
+            // those JVM figures have no C++ counterpart and are left out.
+            char summary_message[512];
+            std::snprintf(summary_message, sizeof(summary_message),
+                          "Fanout stage %s started with %d total SMD pins, completed in %.2f seconds, "
+                          "escaped pins: %d/%d (%.1f%%).",
+                          completion_status.c_str(), final_escape.total_smd_pins,
+                          fanout_summary.total_duration_millis / 1000.0, final_escape.escaped_count,
+                          final_escape.total_smd_pins, final_escape.escaped_percentage);
+            logger::FRLogger::instance().info(summary_message);
+        }
     }
-    // T411: fanout phase-metrics recording (job.resultPhaseMetrics.fanout) skipped.
+    // Java records job.resultPhaseMetrics.fanout here (RoutingResultManifest, T704).
 
     // --- Unrouted count and router-enabled check (Java lines 259–285) ---
     const bool is_router_enabled =

@@ -1,0 +1,13 @@
+{
+  "file": "Issue034-Green14SegLED.dsn",
+  "hole_clearance": 0,
+  "ignore_conduction": true,
+  "classes": ["null", "default", "smd", "board_edge"],
+  "matrix": [
+    [[0, 0, 0, 0], [0, 2002, 2002, 0], [0, 2002, 500, 0], [0, 0, 0, 0]],
+    [[0, 0, 0, 0], [0, 2002, 2002, 0], [0, 2002, 500, 0], [0, 0, 0, 0]]],
+  "outline_class": 3,
+  "keepout_classes": [],
+  "conduction_is_obstacle": [],
+  "plane_nets": []
+}

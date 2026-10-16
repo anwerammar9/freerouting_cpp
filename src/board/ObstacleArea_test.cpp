@@ -211,11 +211,12 @@ TEST(ObstacleAreaTest, TileShapeCountAndGetTileShape)
     auto board = make_board(4);
     ObstacleArea area = make_keepout(board, 1, planar::IntVector(0, 0), 0.0, false);
     EXPECT_EQ(area.tile_shape_count(), 1);
-    planar::IntOctagon tile = area.get_tile_shape(0);
-    EXPECT_FALSE(tile.is_empty());
+    const planar::TileShape* tile = area.get_tile_shape(0);
+    ASSERT_NE(tile, nullptr);
+    EXPECT_FALSE(tile->is_empty());
 
-    planar::IntOctagon out_of_range = area.get_tile_shape(5);
-    EXPECT_TRUE(out_of_range.is_empty());
+    // Java returns null for an index out of range.
+    EXPECT_EQ(area.get_tile_shape(5), nullptr);
 }
 
 TEST(ObstacleAreaTest, CopyPreservesProperties)

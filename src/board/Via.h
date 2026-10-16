@@ -63,7 +63,6 @@ public:
     virtual const geometry::planar::Shape* get_shape(int p_index) const;
 
     /** Java Item.getTileShape: the bounding octagon of the default-tree shape. */
-    geometry::planar::IntOctagon get_tile_shape(int p_index) const override;
 
     /**
      * Java DrillItem.getTraceConnectionShape: the degenerate shape at the centre,
@@ -160,6 +159,9 @@ public:
         BasicBoard* p_board);
 
     bool is_via() const override { return true; }
+
+    /** Port of Java Via.isObstacle(Item). */
+    bool is_obstacle(const Item* p_other) const override;
 
     /** Port of Java Via.isRoutable(): !isUserFixed() && netCount() > 0. */
     bool is_routable() const override;

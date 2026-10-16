@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <limits>
+#include <stdexcept>
 #include <optional>
 #include <sstream>
 
@@ -58,6 +60,142 @@ void replace_all(std::string& p_text, const std::string& p_from, const std::stri
     }
 }
 
+std::string uppercase(std::string p_text)
+{
+    std::transform(p_text.begin(), p_text.end(), p_text.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return p_text;
+}
+
+/** Java String.trim(): drops leading/trailing characters <= ' '. */
+std::string trim(const std::string& p_text)
+{
+    std::size_t begin = 0;
+    std::size_t end = p_text.size();
+    while (begin < end && static_cast<unsigned char>(p_text[begin]) <= ' ')
+    {
+        ++begin;
+    }
+    while (end > begin && static_cast<unsigned char>(p_text[end - 1]) <= ' ')
+    {
+        --end;
+    }
+    return p_text.substr(begin, end - begin);
+}
+
+/**
+ * Java String.split(regex) semantics for a single-character separator: trailing empty strings are
+ * removed (limit 0), inner empty strings are kept. With p_keep_trailing_empty the Java limit -1
+ * behaviour is used instead.
+ */
+std::vector<std::string> java_split(const std::string& p_text, char p_separator,
+                                    bool p_keep_trailing_empty = false)
+{
+    std::vector<std::string> parts;
+    std::size_t begin = 0;
+    while (true)
+    {
+        const std::size_t pos = p_text.find(p_separator, begin);
+        if (pos == std::string::npos)
+        {
+            parts.push_back(p_text.substr(begin));
+            break;
+        }
+        parts.push_back(p_text.substr(begin, pos - begin));
+        begin = pos + 1;
+    }
+    if (!p_keep_trailing_empty)
+    {
+        while (!parts.empty() && parts.back().empty())
+        {
+            parts.pop_back();
+        }
+    }
+    return parts;
+}
+
+/** Java Boolean.parseBoolean: true only for a case-insensitive "true". */
+bool parse_boolean(const std::string& p_text)
+{
+    return lowercase(p_text) == "true";
+}
+
+/**
+ * Java Integer.decode: optional sign, then 0x/0X/# for hexadecimal, a leading 0 for octal, decimal
+ * otherwise. Throws std::invalid_argument/std::out_of_range like NumberFormatException does, so the
+ * caller leaves the setting untouched and the argument index unchanged (Java parity).
+ */
+int integer_decode(const std::string& p_text)
+{
+    std::string text = p_text;
+    bool negative = false;
+    if (!text.empty() && (text[0] == '-' || text[0] == '+'))
+    {
+        negative = text[0] == '-';
+        text = text.substr(1);
+    }
+    int base = 10;
+    if (text.starts_with("0x") || text.starts_with("0X"))
+    {
+        base = 16;
+        text = text.substr(2);
+    }
+    else if (text.starts_with("#"))
+    {
+        base = 16;
+        text = text.substr(1);
+    }
+    else if (text.size() > 1 && text[0] == '0')
+    {
+        base = 8;
+        text = text.substr(1);
+    }
+    if (text.empty())
+    {
+        throw std::invalid_argument("integer_decode: \"" + p_text + "\"");
+    }
+    std::size_t consumed = 0;
+    const long long value = std::stoll(text, &consumed, base);
+    if (consumed != text.size())
+    {
+        throw std::invalid_argument("integer_decode: \"" + p_text + "\"");
+    }
+    const long long signed_value = negative ? -value : value;
+    if (signed_value < std::numeric_limits<int>::min() || signed_value > std::numeric_limits<int>::max())
+    {
+        throw std::out_of_range("integer_decode: \"" + p_text + "\"");
+    }
+    return static_cast<int>(signed_value);
+}
+
+/**
+ * Java `-l <locale>` mapping (GlobalSettings 796-876), reduced to the resolved `Locale.toString()`
+ * text. An unrecognised prefix leaves the locale unchanged, exactly like the Java if/else chain.
+ */
+std::optional<std::string> locale_for(const std::string& p_locale_string)
+{
+    // Order matters: Java tests "zh_tw" before "zh" and "pt_br" before "pt".
+    static const std::vector<std::pair<std::string, std::string>> mapping = {
+        {"en", "en"},       {"de", "de"},       {"zh_tw", "zh_TW"}, {"zh", "zh_CN"},
+        {"hi", "hi_IN"},    {"es", "es_ES"},    {"it", "it_IT"},    {"fr", "fr"},
+        {"ar", "ar_EG"},    {"bn", "bn_BD"},    {"ru", "ru_RU"},    {"pt_br", "pt_BR"},
+        {"pt", "pt_PT"},    {"ja", "ja"},       {"ko", "ko"},       {"pl", "pl_PL"},
+        {"nl", "nl_NL"},    {"tr", "tr_TR"},    {"vi", "vi_VN"},    {"id", "id_ID"},
+        {"uk", "uk_UA"},    {"cs", "cs_CZ"},    {"hu", "hu_HU"},    {"th", "th_TH"},
+        {"sv", "sv_SE"},    {"ro", "ro_RO"},    {"ca", "ca_ES"},    {"da", "da_DK"},
+        {"el", "el_GR"},    {"fi", "fi_FI"},    {"he", "he_IL"},    {"hr", "hr_HR"},
+        {"lt", "lt_LT"},    {"nb", "nb_NO"},    {"sk", "sk_SK"},    {"sl", "sl_SI"},
+    };
+    for (const auto& [prefix, locale] : mapping)
+    {
+        if (p_locale_string.starts_with(prefix))
+        {
+            return locale;
+        }
+    }
+    return std::nullopt;
+}
+
 /** Parses one dot-separated version part like Integer.parseInt; std::nullopt on failure. */
 std::optional<int> parse_version_part(const std::string& p_part)
 {
@@ -105,6 +243,69 @@ const std::vector<std::string>& GlobalSettings::supported_languages()
         "hr", "lt", "nb", "sk", "sl",
     };
     return languages;
+}
+
+const std::vector<std::string>& GlobalSettings::de_valid_extensions()
+{
+    static const std::vector<std::string> extensions = {".dsn", ".json", ".ses", ".rules"};
+    return extensions;
+}
+
+const std::vector<std::string>& GlobalSettings::do_valid_extensions()
+{
+    static const std::vector<std::string> extensions = {".ses",  ".dsn", ".scr",  ".rules",
+                                                        ".json", ".drc", ".frb",  ".kicad_pcb"};
+    return extensions;
+}
+
+bool GlobalSettings::is_multi_file_concatenation(const std::string& p_raw_arg,
+                                                 const std::vector<std::string>& p_valid_extensions)
+{
+    if (p_raw_arg.find('+') == std::string::npos)
+    {
+        return false;
+    }
+    // Java splits with limit -1, so trailing empty parts are kept and make the check fail.
+    const std::vector<std::string> parts = java_split(p_raw_arg, '+', true);
+    if (parts.size() < 2)
+    {
+        return false;
+    }
+    for (const std::string& part : parts)
+    {
+        const std::string trimmed = trim(part);
+        if (trimmed.empty())
+        {
+            return false;
+        }
+        // Each file in a '+' concatenation must have a file extension.
+        const std::size_t last_slash_fwd = trimmed.find_last_of('/');
+        const std::size_t last_slash_back = trimmed.find_last_of('\\');
+        const long long last_slash = std::max(
+            last_slash_fwd == std::string::npos ? -1LL : static_cast<long long>(last_slash_fwd),
+            last_slash_back == std::string::npos ? -1LL : static_cast<long long>(last_slash_back));
+        const std::size_t last_dot_pos = trimmed.find_last_of('.');
+        const long long last_dot =
+            last_dot_pos == std::string::npos ? -1LL : static_cast<long long>(last_dot_pos);
+        if (last_dot <= last_slash || last_dot == static_cast<long long>(trimmed.size()) - 1)
+        {
+            return false;
+        }
+        const std::string extension = lowercase(trimmed.substr(static_cast<std::size_t>(last_dot)));
+        if (!p_valid_extensions.empty()
+            && std::find(p_valid_extensions.begin(), p_valid_extensions.end(), extension)
+                   == p_valid_extensions.end())
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool GlobalSettings::is_multi_file_concatenation(const std::string& p_raw_arg)
+{
+    static const std::vector<std::string> any;
+    return is_multi_file_concatenation(p_raw_arg, any);
 }
 
 std::string GlobalSettings::get_user_data_path()
@@ -439,160 +640,449 @@ void GlobalSettings::apply_non_router_environment_variables()
 
 void GlobalSettings::apply_command_line_arguments(const std::vector<std::string>& args)
 {
-    for (size_t i = 0; i < args.size(); ++i)
+    // Faithful port of Java GlobalSettings.applyCommandLineArguments (541-919). The branch order is
+    // part of the contract: "-de" before "-di"/"-do", "-drc" before "-dr", "-dl"/"-da" after "-dr".
+    for (std::size_t i = 0; i < args.size(); ++i)
     {
         try
         {
             const std::string& arg = args[i];
+            const std::string lower_arg = lowercase(arg);
 
-            if (arg == "--help" || arg == "-help" || arg == "-h" || arg == "--h" || arg.find("help") != std::string::npos) {
+            if (lower_arg == "-help" || lower_arg == "--help" || lower_arg == "-h")
+            {
                 show_help_option = true;
-            } else if (arg.starts_with("--")) {
-                // --property=value format
-                auto eq_pos = arg.find('=');
-                if (eq_pos != std::string::npos && arg.substr(2, eq_pos - 2) != "user_data_path") {
-                    std::string property_name = arg.substr(2, eq_pos - 2);
-                    std::string value = arg.substr(eq_pos + 1);
-                    // TODO(T304): route through set_value() like Java's applyCommandLineArguments.
-                    logger::FRLogger::instance().debug("CLI setting: " + property_name + "=" + value);
+                continue;
+            }
+            if (lower_arg == "--calculate-benchmark-scores")
+            {
+                calculate_benchmark_scores = true;
+                continue;
+            }
+            if (arg.starts_with("--calculate-benchmark-scores.input="))
+            {
+                benchmark_scores_input =
+                    trim(arg.substr(std::string("--calculate-benchmark-scores.input=").length()));
+                calculate_benchmark_scores = true;
+                continue;
+            }
+            if (arg.starts_with("--calculate-benchmark-scores.output="))
+            {
+                benchmark_scores_output =
+                    trim(arg.substr(std::string("--calculate-benchmark-scores.output=").length()));
+                calculate_benchmark_scores = true;
+                continue;
+            }
+            if (arg.starts_with("--input="))
+            {
+                benchmark_scores_input = trim(arg.substr(std::string("--input=").length()));
+                continue;
+            }
+            if (arg.starts_with("--output="))
+            {
+                benchmark_scores_output = trim(arg.substr(std::string("--output=").length()));
+                continue;
+            }
+            if (arg.starts_with("--compare-boards="))
+            {
+                const std::vector<std::string> files =
+                    java_split(arg.substr(std::string("--compare-boards=").length()), ',');
+                if (files.size() == 2)
+                {
+                    compare_file1 = trim(files[0]);
+                    compare_file2 = trim(files[1]);
                 }
-            } else if (arg.starts_with("-de")) {
-                // Design file(s) - can be DSN, SES, and/or RULES files
-                bool has_dsn = false;
-                bool has_ses = false;
-                bool has_rules = false;
-
-                size_t j = i + 1;
-                while (j < args.size() && !args[j].starts_with("-")) {
-                    std::string file = args[j];
-                    std::string lower_file = file;
-                    std::transform(lower_file.begin(), lower_file.end(), lower_file.begin(),
-                                   [](unsigned char c) { return std::tolower(c); });
-
-                    if (lower_file.ends_with(".dsn")) {
-                        if (has_dsn) {
-                            logger::FRLogger::instance().warn("Multiple DSN files provided in -de argument. Only the last one will be used.");
+                continue;
+            }
+            if (arg.starts_with("--"))
+            {
+                // A general settings value setter. Java splits with limit 2, so a value may contain
+                // further '=' characters (URLs with a query string).
+                const std::string body = arg.substr(2);
+                const std::size_t separator = body.find('=');
+                const std::string property_name =
+                    separator == std::string::npos ? body : body.substr(0, separator);
+                if (separator != std::string::npos && property_name != "user_data_path")
+                {
+                    const std::string value = body.substr(separator + 1);
+                    if (property_name.starts_with("debug."))
+                    {
+                        // Java handles the debug settings directly, not through setValue.
+                        if (property_name == "debug.enable_detailed_logging")
+                        {
+                            debug_settings.enable_detailed_logging = parse_boolean(value);
                         }
-                        initial_input_file = file;
-                        has_dsn = true;
-                    } else if (lower_file.ends_with(".ses")) {
-                        if (has_ses) {
-                            logger::FRLogger::instance().warn("Multiple SES files provided in -de argument. Only the last one will be used.");
+                        else if (property_name == "debug.single_step_execution")
+                        {
+                            debug_settings.single_step_execution = parse_boolean(value);
                         }
-                        design_session_filename = file;
-                        has_ses = true;
-                    } else if (lower_file.ends_with(".rules")) {
-                        if (has_rules) {
-                            logger::FRLogger::instance().warn("Multiple RULES files provided in -de argument. Only the last one will be used.");
+                        else if (property_name == "debug.trace_insertion_delay")
+                        {
+                            debug_settings.trace_insertion_delay = std::stoi(value);
                         }
-                        initial_rules_file = file;
-                        has_rules = true;
-                    } else {
-                        logger::FRLogger::instance().warn("Unknown file type in -de argument: " + file + ". Expected .dsn, .ses, or .rules");
+                        else if (property_name == "debug.filter_by_net")
+                        {
+                            // Java adds to the existing Set<String> instead of replacing it.
+                            for (const std::string& net : java_split(value, ','))
+                            {
+                                const std::string normalized = lowercase(trim(net));
+                                if (std::find(debug_settings.filter_by_net.begin(),
+                                              debug_settings.filter_by_net.end(), normalized)
+                                    == debug_settings.filter_by_net.end())
+                                {
+                                    debug_settings.filter_by_net.push_back(normalized);
+                                }
+                            }
+                        }
                     }
-                    j++;
+                    else
+                    {
+                        set_value(property_name, value);
+                    }
                 }
-                i = j - 1;
-
-            } else if (arg.starts_with("-di")) {
-                // Design directory - ignored in headless mode
-                if (i + 1 < args.size() && !args[i + 1].starts_with("-")) {
-                    i++;
-                }
-            } else if (arg.starts_with("-do")) {
-                if (i + 1 < args.size() && !args[i + 1].starts_with("-")) {
-                    initial_output_file = args[i + 1];
-                    i++;
-                }
-            } else if (arg.starts_with("-drc")) {
-                // DRC-only mode
-                router_settings.set_enabled(false);
-                drc_settings.enabled = true;
-                if (i + 1 < args.size() && !args[i + 1].starts_with("-")) {
-                    drc_report_file = args[i + 1];
-                    i++;
-                }
-            } else if (arg.starts_with("-dr")) {
-                if (i + 1 < args.size() && !args[i + 1].starts_with("-")) {
-                    initial_rules_file = args[i + 1];
-                    i++;
-                }
-            } else if (arg.starts_with("-mp")) {
-                if (i + 1 < args.size() && !args[i + 1].starts_with("-")) {
-                    int max_passes = std::stoi(args[i + 1]);
-                    if (max_passes < 1) max_passes = 1;
-                    if (max_passes > 99998) max_passes = 99998;
-                    router_settings.set_max_passes(max_passes);
-                    i++;
-                }
-            } else if (arg.starts_with("-mt")) {
-                if (i + 1 < args.size() && !args[i + 1].starts_with("-")) {
-                    int max_threads = std::stoi(args[i + 1]);
-                    if (max_threads <= 0) max_threads = 0;
-                    if (max_threads > 1024) max_threads = 1024;
-                    router_settings.set_max_threads(max_threads);
-                    i++;
-                }
-            } else if (arg.starts_with("-oit")) {
-                if (i + 1 < args.size() && !args[i + 1].starts_with("-")) {
-                    float threshold = std::stof(args[i + 1]) / 100.0f;
-                    if (threshold <= 0.0f) threshold = 0.0f;
-                    // TODO: set optimizer improvement threshold
-                    i++;
-                }
-            } else if (arg.starts_with("-us")) {
-                if (i + 1 < args.size() && !args[i + 1].starts_with("-")) {
-                    // TODO: set board update strategy (global/hybrid/greedy)
-                    i++;
-                }
-            } else if (arg.starts_with("-is")) {
-                if (i + 1 < args.size() && !args[i + 1].starts_with("-")) {
-                    // TODO: set item selection strategy (sequential/random/prioritized)
-                    i++;
-                }
-            } else if (arg.starts_with("-hr")) {
-                if (i + 1 < args.size() && !args[i + 1].starts_with("-")) {
-                    // TODO: set hybrid ratio
-                    i++;
-                }
-            } else if (arg == "-l") {
-                if (i + 1 < args.size() && !args[i + 1].starts_with("-")) {
-                    // TODO: set locale
-                    i++;
-                }
-            } else if (arg.starts_with("-dl")) {
-                // Java: -dl disables file logging (logging.file.enabled = false).
-                logging.file.enabled = false;
-            } else if (arg.starts_with("-da")) {
-                usage_and_diagnostic_data.disable_analytics = true;
-            } else if (arg.starts_with("-host")) {
-                if (i + 1 < args.size() && !args[i + 1].starts_with("-")) {
-                    runtime_environment.host = args[i + 1];
-                    i++;
-                }
-            } else if (arg.starts_with("-inc")) {
-                if (i + 1 < args.size() && !args[i + 1].starts_with("-")) {
-                    // TODO: set ignore net classes
-                    i++;
-                }
-            } else if (arg.starts_with("-dct")) {
-                // Dialog confirmation timeout - ignored in headless mode
-                if (i + 1 < args.size() && !args[i + 1].starts_with("-")) {
-                    i++;
-                }
-            } else if (arg == "-ll") {
-                if (i + 1 < args.size()) {
-                    logging.console.level = args[i + 1];
-                    logger::FRLogger::instance().set_log_level(args[i + 1]);
-                    i++;
-                }
-            } else {
-                if (arg != "-h" && arg != "--help") {
+                else if (property_name != "user_data_path")
+                {
                     logger::FRLogger::instance().warn("Unknown command line argument: " + arg);
                 }
             }
-        } catch (const std::exception& e) {
-            logger::FRLogger::instance().error("There was a problem parsing the '" + args[i] + "' parameter: " + std::string(e.what()));
+            else if (arg.starts_with("-de"))
+            {
+                // The design file(s) are provided - can be DSN, JSON, SES and/or RULES files.
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    std::vector<std::string> files;
+                    std::size_t j = i + 1;
+                    while (j < args.size() && !args[j].starts_with("-"))
+                    {
+                        const std::string raw_arg = trim(args[j]);
+                        if (fs::exists(fs::path(raw_arg)))
+                        {
+                            // A path that exists is taken as-is, even when it contains a '+'.
+                            files.push_back(raw_arg);
+                        }
+                        else if (is_multi_file_concatenation(raw_arg, de_valid_extensions()))
+                        {
+                            // Legacy concatenation, e.g. file1.dsn+file2.rules.
+                            for (const std::string& part : java_split(raw_arg, '+'))
+                            {
+                                if (!trim(part).empty())
+                                {
+                                    files.push_back(trim(part));
+                                }
+                            }
+                        }
+                        else
+                        {
+                            files.push_back(raw_arg);
+                        }
+                        ++j;
+                    }
+
+                    // Only one file of each type is used; a duplicate warns and the last one wins.
+                    bool has_dsn = false;
+                    bool has_ses = false;
+                    bool has_rules = false;
+
+                    for (const std::string& raw_file : files)
+                    {
+                        const std::string file = trim(raw_file);
+                        if (file.empty())
+                        {
+                            continue;
+                        }
+                        const std::string lower_file = lowercase(file);
+                        if (lower_file.ends_with(".dsn"))
+                        {
+                            if (has_dsn)
+                            {
+                                logger::FRLogger::instance().warn(
+                                    "Multiple DSN files provided in -de argument. Only the last one "
+                                    "will be used.");
+                            }
+                            initial_input_file = file;
+                            has_dsn = true;
+                        }
+                        else if (lower_file.ends_with(".json"))
+                        {
+                            if (!has_dsn)
+                            {
+                                initial_input_file = file;
+                                has_dsn = true;
+                            }
+                            else
+                            {
+                                if (has_ses)
+                                {
+                                    logger::FRLogger::instance().warn(
+                                        "Multiple session files (SES/JSON) provided in -de argument. "
+                                        "Only the last one will be used.");
+                                }
+                                design_session_filename = file;
+                                has_ses = true;
+                            }
+                        }
+                        else if (lower_file.ends_with(".ses"))
+                        {
+                            if (has_ses)
+                            {
+                                logger::FRLogger::instance().warn(
+                                    "Multiple SES files provided in -de argument. Only the last one "
+                                    "will be used.");
+                            }
+                            design_session_filename = file;
+                            has_ses = true;
+                        }
+                        else if (lower_file.ends_with(".rules"))
+                        {
+                            if (has_rules)
+                            {
+                                logger::FRLogger::instance().warn(
+                                    "Multiple RULES files provided in -de argument. Only the last "
+                                    "one will be used.");
+                            }
+                            initial_rules_file = file;
+                            has_rules = true;
+                        }
+                        else
+                        {
+                            logger::FRLogger::instance().warn(
+                                "Unknown file type in -de argument: " + file
+                                + ". Expected .dsn, .json, .ses, or .rules");
+                        }
+                    }
+
+                    i = j - 1;
+                }
+            }
+            else if (arg.starts_with("-di"))
+            {
+                // Java stores guiSettings.inputDirectory; the headless port has no GUI settings.
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    ++i;
+                }
+            }
+            else if (arg.starts_with("-do"))
+            {
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    std::vector<std::string> out_files;
+                    std::size_t j = i + 1;
+                    while (j < args.size() && !args[j].starts_with("-"))
+                    {
+                        const std::string raw_arg = trim(args[j]);
+                        if (is_multi_file_concatenation(raw_arg, do_valid_extensions()))
+                        {
+                            for (const std::string& part : java_split(raw_arg, '+'))
+                            {
+                                if (!trim(part).empty())
+                                {
+                                    out_files.push_back(trim(part));
+                                }
+                            }
+                        }
+                        else if (!raw_arg.empty())
+                        {
+                            out_files.push_back(raw_arg);
+                        }
+                        ++j;
+                    }
+                    if (!out_files.empty())
+                    {
+                        if (initial_output_file.empty())
+                        {
+                            initial_output_file = out_files[0];
+                            for (std::size_t k = 1; k < out_files.size(); ++k)
+                            {
+                                additional_output_files.push_back(out_files[k]);
+                            }
+                        }
+                        else
+                        {
+                            additional_output_files.insert(additional_output_files.end(),
+                                                           out_files.begin(), out_files.end());
+                        }
+                    }
+                    i = j - 1;
+                }
+            }
+            else if (arg.starts_with("-drc"))
+            {
+                // DRC-only mode (must be checked before -dr).
+                router_settings.autorouter.enabled = false;
+                drc_settings.enabled = true;
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    drc_report_file = args[i + 1];
+                    ++i;
+                }
+            }
+            else if (arg.starts_with("-dr"))
+            {
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    initial_rules_file = args[i + 1];
+                    ++i;
+                }
+            }
+            else if (arg.starts_with("-mp"))
+            {
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    // Java warns that -mp / --router.max_passes is deprecated in favour of
+                    // --router.autorouter.max_passes.
+                    logger::FRLogger::instance().warn(
+                        "The '-mp / --router.max_passes' setting is deprecated, use "
+                        "'--router.autorouter.max_passes' instead.");
+                    // Integer.decode throws on a malformed value; the outer catch then logs and the
+                    // value is re-read as the next argument (Java parity: i is not advanced).
+                    int max_passes = integer_decode(args[i + 1]);
+                    if (max_passes < 0)
+                    {
+                        max_passes = 0;
+                    }
+                    if (max_passes > 9999)
+                    {
+                        max_passes = 9999;
+                    }
+                    // Java parity: 0 is allowed and means no limit.
+                    router_settings.autorouter.max_passes = max_passes;
+                    ++i;
+                }
+            }
+            else if (arg.starts_with("-mt"))
+            {
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    // Java parity: this sets optimizer.maxThreads only, not the autorouter threads.
+                    int max_threads = integer_decode(args[i + 1]);
+                    if (max_threads < 0)
+                    {
+                        max_threads = 0;
+                    }
+                    if (max_threads > 1024)
+                    {
+                        max_threads = 1024;
+                    }
+                    router_settings.optimizer.max_threads = max_threads;
+                    ++i;
+                }
+            }
+            else if (arg.starts_with("-oit"))
+            {
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    try
+                    {
+                        const float value = std::stof(args[i + 1]);
+                        router_settings.optimizer.optimization_improvement_threshold =
+                            (value > 0.0f && value < 1.0f) ? value * 100.0f : value;
+                    }
+                    catch (const std::exception&)
+                    {
+                        // Java catches NumberFormatException here and keeps the existing setting.
+                    }
+                    ++i;
+                }
+            }
+            else if (arg.starts_with("-us"))
+            {
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    // Java parity: the value is ignored, GLOBAL_OPTIMAL is always set.
+                    router_settings.optimizer.board_update_strategy =
+                        autoroute::BoardUpdateStrategy::GLOBAL_OPTIMAL;
+                    ++i;
+                }
+            }
+            else if (arg.starts_with("-is"))
+            {
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    const std::string op = trim(lowercase(args[i + 1]));
+                    router_settings.optimizer.item_selection_strategy =
+                        op.starts_with("prio") ? autoroute::ItemSelectionStrategy::PRIORITIZED
+                                               : autoroute::ItemSelectionStrategy::SEQUENTIAL;
+                    ++i;
+                }
+            }
+            else if (arg == "-l")
+            {
+                std::string locale_string;
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    locale_string = lowercase(args[i + 1]);
+                    replace_all(locale_string, "-", "_");
+                    ++i;
+                }
+                // Java leaves currentLocale untouched when nothing matches.
+                if (const auto locale = locale_for(locale_string))
+                {
+                    current_locale = *locale;
+                }
+            }
+            else if (arg.starts_with("-dl"))
+            {
+                // Java parity: this disables the file log only, the console log is untouched.
+                logging.file.enabled = false;
+            }
+            else if (arg.starts_with("-da"))
+            {
+                usage_and_diagnostic_data.disable_analytics = true;
+            }
+            else if (arg.starts_with("-host"))
+            {
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    runtime_environment.host = trim(args[i + 1]);
+                    ++i;
+                }
+            }
+            else if (arg.starts_with("-help"))
+            {
+                show_help_option = true;
+            }
+            else if (arg.starts_with("-inc"))
+            {
+                // Ignore net class(es).
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    logger::FRLogger::instance().warn(
+                        "The '-inc / --router.ignore_net_classes' setting is deprecated, use "
+                        "'--router.autorouter.ignore_net_classes' instead.");
+                    router_settings.autorouter.ignore_net_classes = java_split(args[i + 1], ',');
+                    ++i;
+                }
+            }
+            else if (arg.starts_with("-dct"))
+            {
+                // Java stores guiSettings.dialogConfirmationTimeout; no GUI in the headless port.
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    (void)std::stoi(args[i + 1]);
+                    ++i;
+                }
+            }
+            else if (arg.starts_with("-ll"))
+            {
+                // The console log level from the command line.
+                if (i + 1 < args.size() && !args[i + 1].starts_with("-"))
+                {
+                    const std::string level = uppercase(args[i + 1]);
+                    logging.console.level = level;
+                    logger::FRLogger::instance().set_log_level(level);
+                    ++i;
+                }
+            }
+            else
+            {
+                logger::FRLogger::instance().warn("Unknown command line argument: " + arg);
+            }
+        }
+        catch (const std::exception& e)
+        {
+            logger::FRLogger::instance().error("There was a problem parsing the '" + args[i]
+                                               + "' parameter: " + std::string(e.what()));
         }
     }
 }

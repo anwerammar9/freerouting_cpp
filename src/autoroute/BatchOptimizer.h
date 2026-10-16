@@ -94,6 +94,12 @@ public:
     void run_batch_loop();
 
     /**
+     * Java `this.job.board = this.board` (BatchOptimizer 561/796): the incumbent board when the
+     * optimizer switched to a board copy it owns; nullptr when it still works on the input board.
+     */
+    std::unique_ptr<board::RoutingBoard> release_owned_board() { return std::move(owned_board_); }
+
+    /**
      * Returns non-empty rejection reason when the candidate board should be discarded,
      * or empty string when it is accepted (score improved, no DRC/connectivity regression).
      * Java optimizerCandidateRejectionReason().

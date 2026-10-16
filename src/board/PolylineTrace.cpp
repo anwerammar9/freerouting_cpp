@@ -133,19 +133,11 @@ int PolylineTrace::tile_shape_count() const
     return static_cast<int>(std::max<int64_t>(polyline_->arr.size() - 2, 0));
 }
 
-geometry::planar::IntOctagon PolylineTrace::get_tile_shape(int p_index) const
+std::vector<std::shared_ptr<geometry::planar::TileShape>> PolylineTrace::calculate_tree_shapes(
+    const ShapeSearchTree& p_search_tree) const
 {
-    const int shape_count = tile_shape_count();
-    if (polyline_ == nullptr || p_index < 0 || p_index >= shape_count)
-    {
-        logger::FRLogger::instance().warn("PolylineTrace.get_tile_shape: p_index out of range");
-        return geometry::planar::IntOctagon();
-    }
-    // Java PolylineTrace.get_trace_connection_shape builds the line segment
-    // p_index + 1 and simplifies it. The C++ port approximates that with the
-    // segment bounding octagon enlarged by the half width.
-    const geometry::planar::LineSegment segment(*polyline_, p_index + 1);
-    return segment.bounding_octagon().enlarge(get_half_width());
+    // Java PolylineTraceSearchTreeAdapter.calculateTreeShapes: the exact offset segment shapes.
+    return p_search_tree.calculate_tree_shapes(*this);
 }
 
 void PolylineTrace::clear_derived_data()

@@ -648,7 +648,10 @@ PolylineTrace* ShapeTraceEntries::next_substitute_trace_piece()
     {
         // Java would use a negative array index here; the C++ port bails out
         // instead of reading out of bounds.
-        logger::FRLogger::instance().warn("ShapeTraceEntries.next_substitute_trace_piece: inconsistent edge numbers");
+        logger::FRLogger::instance().warn("ShapeTraceEntries.next_substitute_trace_piece: inconsistent edge numbers [edge_count="
+            + std::to_string(edge_count) + ", edge_diff=" + std::to_string(edge_diff)
+            + ", first_edge=" + std::to_string(first->edge_no)
+            + ", last_edge=" + std::to_string(last->edge_no) + "]");
         return nullptr;
     }
 

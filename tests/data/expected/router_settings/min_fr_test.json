@@ -1,0 +1,8 @@
+{
+  "file": "min_fr_test.dsn",
+  "width": 302000,
+  "height": 222000,
+  "signal": [true, false, false, true],
+  "first": {"applied": true, "routable": [true, false, false, true], "horizontal": [true, true, true, false], "bend": [0.0, 0.0, 0.0, 0.0], "preferred": [1.0, 1.0, 1.0, 1.0], "undesired": [2.4000000000000004, 2.4000000000000004, 2.4000000000000004, 1.7000000000000002]},
+  "second_after_bump": {"applied": true, "routable": [true, false, false, true], "horizontal": [true, true, true, false], "bend": [0.0, 0.0, 0.0, 0.0], "preferred": [1.5, 1.0, 1.0, 1.0], "undesired": [2.4000000000000004, 2.4000000000000004, 2.4000000000000004, 1.7000000000000002]}
+}

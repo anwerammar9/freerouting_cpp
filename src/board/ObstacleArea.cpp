@@ -165,15 +165,20 @@ int ObstacleArea::tile_shape_count() const
     return static_cast<int>(get_split_to_convex().size());
 }
 
-geometry::planar::IntOctagon ObstacleArea::get_tile_shape(int p_index) const
+const geometry::planar::TileShape* ObstacleArea::get_tile_shape(int p_index) const
 {
+    if (board_ != nullptr)
+    {
+        return Item::get_tile_shape(p_index);
+    }
     const std::vector<std::unique_ptr<geometry::planar::TileShape>>& tile_shapes = get_split_to_convex();
     if (p_index < 0 || static_cast<size_t>(p_index) >= tile_shapes.size())
     {
-        logger::FRLogger::instance().warn("ObstacleArea.get_tile_shape: p_index out of range");
-        return geometry::planar::IntOctagon();
+        logger::FRLogger::instance().warn("ConvexObstacle.get_tile_shape: requested index "
+            + std::to_string(p_index) + " out of range");
+        return nullptr;
     }
-    return tile_shapes[static_cast<size_t>(p_index)]->bounding_box().bounding_octagon();
+    return tile_shapes[static_cast<size_t>(p_index)].get();
 }
 
 int ObstacleArea::shape_layer(int p_index) const

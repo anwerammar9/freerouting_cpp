@@ -917,3 +917,27 @@ inverting its expectation (+1 element) → **ctest 755/755** + run_tests PASSED.
   the corner loop of `calculate_next_trace` kept calling `calculate_next_trace_corners` without ever advancing
   `current_to_door_index_` — Issue107 span forever (16.7M warnings, OOM-killed) once pins stopped being routable.
   Why the intersection is empty at all is open as **T611c**.
+
+## BatchAutorouter job settings (found during T307, 2026-10-14)
+
+- The CLI `BatchAutorouter` was built with the default constructor plus `set_board`/`set_settings` and never received
+  the Java constructor's derived values: its trace costs stayed empty (every layer (1, 1) in AutorouteControl, so the
+  preferred directions and per-layer costs had no effect), `startRipupCosts` stayed 1 (Java: `getStartRipupCosts()`,
+  100 from DefaultSettings) and `removeUnconnectedVias` stayed true (Java: `!isFanoutEnabled()`, false by default).
+- `BatchAutorouter::apply_job_settings()` mirrors Java `BatchAutorouter(RoutingJob)`;
+  `init_trace_costs(with_preferred_directions)` mirrors the trace-cost branch of the full constructor
+  (without preferred directions every layer gets `(preferred, preferred)`). `BatchOptimizer` now passes its
+  `with_preferred_directions` (odd passes on, even passes off) and `removeUnconnectedVias = true` like Java
+  `autoroutePassesForOptimizingItem`.
+
+## BatchFanout + router-core fixes (T305, T410, T411, T612 — 2026-10-15)
+
+- `BatchFanout` is ported (see TASKS.md T411) and runs as the SMD fanout pre-pass of `AutorouteBatchLoop`.
+- Router-core bugs it exposed (all fixed, details in TASKS.md T612): `Simplex::min_width/max_width` from the centre of
+  gravity (rooms were all "thin"), faithful `AutorouteControl::init_net`, `opt_changed_area` with a null clip shape
+  and trace costs, exact `Item::get_tile_shape` / trace tree shapes, Pin/Via `is_obstacle`, drill items re-inserted
+  into the trees when moved, and expansion rooms kept alive for the engine lifetime (Java GC) so cached drills never
+  see a recycled address.
+- Gotchas: (a) a cached `ExpansionDrill` may hold rooms from an earlier search of the same engine — compare them, never
+  dereference them; (b) Java `TraceShover.insert` requires an active changed area (`start_marking_changed_area`).
+

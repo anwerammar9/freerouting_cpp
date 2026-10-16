@@ -1618,5 +1618,30 @@ std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree45Degree::calculate_t
     return result;
 }
 
+std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree::calculate_tree_shapes(const PolylineTrace& p_trace) const
+{
+    // Port of Java ShapeSearchTree.calculateTreeShapes(PolylineTrace).
+    if (board_ == nullptr)
+    {
+        return {};
+    }
+    const int offset_width =
+        p_trace.get_half_width() + clearance_compensation_value(p_trace.get_clearance_class(), p_trace.get_layer());
+    std::vector<std::shared_ptr<fp::TileShape>> result;
+    const int shape_count = p_trace.tile_shape_count();
+    result.reserve(static_cast<std::size_t>(shape_count));
+    for (int i = 0; i < shape_count; ++i)
+    {
+        result.push_back(std::shared_ptr<fp::TileShape>(offset_shape(p_trace.polyline(), offset_width, i)));
+    }
+    return result;
+}
+
+std::unique_ptr<fp::TileShape> ShapeSearchTree::offset_shape(const fp::Polyline& p_polyline, int p_half_width,
+                                                             int p_no) const
+{
+    return p_polyline.offset_shape(p_half_width, p_no);
+}
+
 } // namespace freerouting::board
 

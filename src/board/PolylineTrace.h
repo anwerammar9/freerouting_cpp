@@ -47,7 +47,9 @@ public:
     double get_length() const override;
 
     int tile_shape_count() const override;
-    geometry::planar::IntOctagon get_tile_shape(int p_index) const override;
+    /** Java PolylineTrace.calculateTreeShapes -> ShapeSearchTree.calculateTreeShapes(PolylineTrace). */
+    std::vector<std::shared_ptr<geometry::planar::TileShape>> calculate_tree_shapes(
+        const ShapeSearchTree& p_search_tree) const override;
 
     const geometry::planar::Polyline& polyline() const { return *polyline_; }
 

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 #include "autoroute/AutorouteAttemptResult.h"
 #include "autoroute/AutorouteAttemptState.h"
@@ -16,6 +17,8 @@
 #include "board/Pin.h"
 #include "board/RoutingBoard.h"
 #include "datastructures/TimeLimit.h"
+#include "rules/BoardRules.h"
+#include "rules/ViaRule.h"
 #include "settings/RouterSettings.h"
 
 namespace freerouting::board {
@@ -86,10 +89,33 @@ autoroute::AutorouteAttemptResult RoutingBoard::fanout(Pin* p_pin,
 
     autoroute::AutorouteControl ctrl_settings(this, pin_net_no, p_router_settings);
     ctrl_settings.is_fanout = true;
-    // Divergence: Java combines the via rule of the control with the first
-    // global via rule of the board, if RouterSettings.fanout.fallbackToBoardVias
-    // is set. The C++ RouterSettings has no fanout settings and the C++
-    // BoardRules has no global via rule list yet, so this branch is missing.
+    // Java: with fanout.fallbackToBoardVias the net class via rule is extended by the vias of the
+    // first board via rule. The control does not own its via rule, so the combined rule lives here,
+    // as long as the control.
+    std::unique_ptr<rules::ViaRule> combined_via_rule;
+    if (p_router_settings != nullptr && p_router_settings->fanout.fallback_to_board_vias.value_or(false)
+        && ctrl_settings.via_rule != nullptr)
+    {
+        combined_via_rule = std::make_unique<rules::ViaRule>(ctrl_settings.via_rule->get_name() + "_fallback");
+        for (int i = 0; i < ctrl_settings.via_rule->via_count(); ++i)
+        {
+            combined_via_rule->append_via(ctrl_settings.via_rule->get_via(i));
+        }
+        const rules::ViaRule* default_via_rule = get_rules().get_default_via_rule();
+        if (default_via_rule != nullptr)
+        {
+            for (int i = 0; i < default_via_rule->via_count(); ++i)
+            {
+                const std::shared_ptr<rules::ViaInfo> default_via = default_via_rule->get_via(i);
+                if (!combined_via_rule->contains(default_via))
+                {
+                    combined_via_rule->append_via(default_via);
+                }
+            }
+        }
+        ctrl_settings.via_rule = combined_via_rule.get();
+        ctrl_settings.rebuild_via_info(this, p_router_settings->get_via_costs(), pin_net_no);
+    }
 
     Component* pin_component =
         components() != nullptr ? components()->get(p_pin->get_component_no()) : nullptr;
@@ -161,7 +187,7 @@ autoroute::AutorouteAttemptResult RoutingBoard::fanout(Pin* p_pin,
         constexpr int time_limit_to_prevent_endless_loop = 1000;
         opt_changed_area({ pin_net_no }, nullptr,
             p_router_settings != nullptr ? p_router_settings->get_trace_pull_tight_accuracy() : 0,
-            p_stoppable, nullptr, time_limit_to_prevent_endless_loop);
+            &ctrl_settings.trace_costs, p_stoppable, nullptr, time_limit_to_prevent_endless_loop);
     }
     return result;
 }

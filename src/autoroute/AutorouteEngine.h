@@ -244,7 +244,17 @@ private:
     // room valid while callers (e.g. complete_neighbour_rooms) still iterate it.
     std::vector<std::unique_ptr<IncompleteFreeSpaceExpansionRoom>> retired_incomplete_rooms_;
     std::vector<std::unique_ptr<CompleteFreeSpaceExpansionRoom>> retired_complete_rooms_;
+    /**
+     * Rooms dropped by clear() / reset(). Java's garbage collector keeps such rooms alive while the
+     * cached drills of the drill pages still reference them (Java clear() keeps the drill pages), so
+     * they are only freed with the engine. Freeing them earlier let a new room reuse the address and
+     * a stale drill compare equal to it.
+     */
+    std::vector<std::unique_ptr<ExpansionRoom>> room_graveyard_;
     int expansion_room_instance_count_ = 0;
+
+    /** Moves all room vectors into room_graveyard_ (Java: the rooms become unreferenced garbage). */
+    void bury_all_rooms();
 };
 
 } // namespace freerouting::autoroute

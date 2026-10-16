@@ -1159,7 +1159,8 @@ bool MazeSearchAlgo::room_shape_is_thick(ObstacleExpansionRoom* p_obstacle_room)
         }
         else
         {
-            obstacle_half_width = 0.5 * via->get_tile_shape(0).max_width();
+            const geometry::planar::TileShape* via_tile_shape = via->get_tile_shape(0);
+            obstacle_half_width = via_tile_shape != nullptr ? 0.5 * via_tile_shape->max_width() : 0.0;
         }
     }
     else

@@ -17,6 +17,10 @@
 #include "geometry/planar/Polyline.h"
 #include "geometry/planar/TileShape.h"
 
+namespace freerouting::autoroute {
+struct ExpansionCostFactor;
+} // namespace freerouting::autoroute
+
 namespace freerouting::datastructures {
 class TimeLimit;
 class Stoppable;
@@ -68,10 +72,18 @@ public:
                                      int p_tidy_width,
                                      int p_pull_tight_accuracy);
 
+    /** Java startMarkingChangedArea: creates the changed area if it does not exist yet. */
     void start_marking_changed_area();
+    /**
+     * Java RoutingBoard.optChangedArea(onlyNetNoArr, clipShape, accuracy, traceCosts, thread,
+     * timeLimit): pulls the traces in the changed area tight (clip shape nullptr = no restriction,
+     * IntOctagon::EMPTY = skip) and, when p_trace_costs is given, optimizes the via locations too.
+     * Afterwards the changed area is dropped (Java sets it to null).
+     */
     void opt_changed_area(const std::vector<int>& p_nets_to_optimize,
                           const geometry::planar::IntOctagon* p_tidy_region,
                           int p_pull_tight_accuracy,
+                          const std::vector<autoroute::ExpansionCostFactor>* p_trace_costs,
                           void* p_stoppable,
                           std::function<bool()> p_cancel_callback,
                           int64_t p_time_limit_ms);
@@ -146,6 +158,9 @@ public:
 
     /** Returns all Pin items on the board. Mirrors Java BasicBoard.get_pins(). */
     std::vector<Pin*> get_pins() const;
+
+    /** Returns the pins on exactly one layer (SMD pins). Mirrors Java BasicBoard.getSmdPins(). */
+    std::vector<Pin*> get_smd_pins() const;
 
     /** Returns all Trace items on the board. Mirrors Java BasicBoard.get_traces(). */
     std::vector<Trace*> get_traces() const;
@@ -270,6 +285,25 @@ public:
 
     // Board outline
     const BoardOutline* get_outline() const;
+    /** Non-const Java getOutline(), for callers that reclassify the outline (HeadlessBoardManager). */
+    BoardOutline* get_outline();
+
+    /**
+     * Java RoutingBoard.changePlaneAsObstacle: sets isObstacle of every conduction area on a signal
+     * layer to p_value and rules.ignoreConduction to !p_value; the search trees are rebuilt when
+     * something changed.
+     */
+    void change_plane_as_obstacle(bool p_value);
+
+    /**
+     * Java RoutingBoard.reduceNetsOfRouteItems: reduces the nets of multi-net traces and vias to the
+     * nets of their contacts (tie pins). Java parity: always returns false (the Java result flag is
+     * never set).
+     */
+    bool reduce_nets_of_route_items();
+
+    /** Java BasicBoard.preExistingClearanceViolationsCount (set by the post-load DRC). */
+    int pre_existing_clearance_violations_count = 0;
 
     // Trace tail handling
     bool contains_trace_tails(const std::vector<Item*>& p_obstacles, const std::vector<int>& p_net_no_arr) const;
@@ -449,7 +483,8 @@ private:
 
     geometry::planar::IntBox bounding_box_;
     Communication* board_communication_ = nullptr;
-    std::unique_ptr<Communication> owned_communication_;
+    /** Shared with deep copies (BoardHistory snapshots), which may outlive the original board. */
+    std::shared_ptr<Communication> owned_communication_;
     /** Kept sorted by ascending item id; iterate it in reverse for Java's (descending id) order. */
     std::vector<Item*> items_;
     void add_to_item_list(Item* p_item);

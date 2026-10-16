@@ -6,6 +6,8 @@
 #include <set>
 
 #include "board/ConductionArea.h"
+#include "board/Pin.h"
+#include "board/ComponentObstacleArea.h"
 #include "board/Padstack.h"
 #include "board/Trace.h"
 #include "geometry/planar/IntBox.h"
@@ -52,23 +54,6 @@ const geometry::planar::Shape* DrillItem::get_shape(int p_index) const
 std::vector<std::unique_ptr<geometry::planar::Shape>> DrillItem::calculate_shapes() const
 {
     return {};
-}
-
-geometry::planar::IntOctagon DrillItem::get_tile_shape(int p_index) const
-{
-    // Java Item.getTileShape returns the tree shape in the default search tree.
-    if (padstack_ != nullptr && board_ != nullptr && board_->get_search_tree_manager() != nullptr)
-    {
-        const ShapeSearchTree* default_tree = board_->get_search_tree_manager()->get_default_tree();
-        if (default_tree != nullptr)
-        {
-            if (const geometry::planar::TileShape* tree_shape = get_tree_shape(*default_tree, p_index))
-            {
-                return tree_shape->bounding_octagon();
-            }
-        }
-    }
-    return Item::get_tile_shape(p_index);
 }
 
 std::shared_ptr<geometry::planar::TileShape> DrillItem::get_trace_connection_shape(
@@ -382,6 +367,29 @@ bool Via::is_tail() const
         }
     }
     return true;
+}
+
+bool Via::is_obstacle(const Item* p_other) const
+{
+    // Port of Java Via.isObstacle(Item).
+    if (p_other == this || dynamic_cast<const ComponentObstacleArea*>(p_other) != nullptr)
+    {
+        return false;
+    }
+    if (const auto* area = dynamic_cast<const ConductionArea*>(p_other); area != nullptr && !area->get_is_obstacle())
+    {
+        return false;
+    }
+    if (!p_other->shares_net(this))
+    {
+        return true;
+    }
+    if (dynamic_cast<const Trace*>(p_other) != nullptr)
+    {
+        return false;
+    }
+    const auto* pin = dynamic_cast<const Pin*>(p_other);
+    return !attach_allowed_ || pin == nullptr || !pin->drill_allowed();
 }
 
 } // namespace freerouting::board

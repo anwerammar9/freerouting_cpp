@@ -54,6 +54,9 @@ public:
      */
     bool drill_allowed() const { return first_layer() == last_layer(); }
 
+    /** Port of Java Pin.isObstacle(Item). */
+    bool is_obstacle(const Item* p_other) const override;
+
     /** Java Pin.isPlacedOnFront: the side of the component, true without a component. */
     bool is_placed_on_front() const override;
 

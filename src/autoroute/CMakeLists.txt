@@ -14,6 +14,8 @@ add_library(freerouting_autoroute STATIC
     AutorouteControl.cpp
     AutorouteEngine.cpp
     BatchAutorouter.cpp
+    BatchFanout.cpp
+    RoutingPipeline.cpp
     BoardUpdateStrategy.cpp
     Connection.cpp
     DestinationDistance.cpp
@@ -55,4 +57,4 @@ add_library(freerouting_autoroute STATIC
 #   TargetItemExpansionDoor.cpp      -> shared_ptr-based draft conflicting with ExpansionRoom.h
 
 target_link_libraries(freerouting_autoroute PUBLIC freerouting_core freerouting_board)
-target_link_libraries(freerouting_autoroute PRIVATE freerouting_scoring)
+target_link_libraries(freerouting_autoroute PRIVATE freerouting_scoring freerouting_drc)

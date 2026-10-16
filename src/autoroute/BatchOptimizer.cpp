@@ -1,4 +1,5 @@
 #include "autoroute/BatchOptimizer.h"
+#include "datastructures/Timespan.h"
 
 #include "autoroute/AutoroutePassRunner.h"
 #include "autoroute/BatchAutorouter.h"
@@ -691,6 +692,10 @@ ItemRouteResult BatchOptimizer::opt_route_item_on_board(
     router.set_thread(thread);
     router.set_start_ripup_costs(ripup_costs);
     router.set_trace_pull_tight_accuracy(settings.get_trace_pull_tight_accuracy());
+    // Java autoroutePassesForOptimizingItem: removeUnconnectedVias = true and the trace costs
+    // follow withPreferredDirections (odd optimizer passes use them, even ones do not).
+    router.set_remove_unconnected_vias(true);
+    router.init_trace_costs(with_preferred_directions);
 
     AutoroutePassRunner pass_runner(&router);
 
@@ -768,30 +773,7 @@ void BatchOptimizer::restore_incumbent_board()
     board_ = owned_board_.get();
 }
 
-// ─── T414: parse_timespan_seconds (local helper) ──────────────────────────
-// Java parity: TextManager.parseTimespanString.  Parses "Ns", "Nm", "Nh" or plain integer seconds.
-
-namespace {
-
-std::optional<int64_t> parse_timespan_seconds(const std::string& s)
-{
-    if (s.empty()) return std::nullopt;
-    try {
-        size_t idx = 0;
-        double val = std::stod(s, &idx);
-        if (idx < s.size()) {
-            char unit = s[idx];
-            if (unit == 's' || unit == 'S') return static_cast<int64_t>(val);
-            if (unit == 'm' || unit == 'M') return static_cast<int64_t>(val * 60);
-            if (unit == 'h' || unit == 'H') return static_cast<int64_t>(val * 3600);
-        }
-        return static_cast<int64_t>(val); // bare number → seconds
-    } catch (...) {
-        return std::nullopt;
-    }
-}
-
-} // unnamed namespace (timeout helper)
+// Java TextManager.parseTimespanString lives in datastructures/Timespan (HH:mm:ss, mm:ss or ss).
 
 // ─── T414: run_batch_loop ─────────────────────────────────────────────────
 
@@ -836,7 +818,7 @@ void BatchOptimizer::run_batch_loop()
     // Timeout setup
     int64_t session_start_ms = current_epoch_ms();
     if (settings_.optimizer.timeout_string.has_value()) {
-        auto secs = parse_timespan_seconds(settings_.optimizer.timeout_string.value());
+        auto secs = datastructures::parse_timespan_string(settings_.optimizer.timeout_string.value());
         if (secs.has_value()) {
             deadline_ms_ = session_start_ms + secs.value() * 1000;
         }

@@ -1,7 +1,10 @@
 #include "settings/RouterSettings.h"
 
 #include <algorithm>
+#include <charconv>
 #include <climits>
+#include <cmath>
+#include <limits>
 #include <thread>
 
 #include "logger/FRLogger.h"
@@ -99,6 +102,239 @@ void RouterSettings::set_layer_count(int p_count)
         layer.routable = true;
         layer.preferred_direction_horizontal.reset();
         layer.bend_cost.reset();
+    }
+}
+
+namespace {
+
+/** Java Math.round(double): floor(x + 0.5) as a long; NaN -> 0, saturating at the long range. */
+double java_math_round(double p_value)
+{
+    if (std::isnan(p_value))
+    {
+        return 0.0;
+    }
+    const double rounded = std::floor(p_value + 0.5);
+    constexpr double long_max = static_cast<double>(std::numeric_limits<long long>::max());
+    constexpr double long_min = static_cast<double>(std::numeric_limits<long long>::min());
+    if (rounded >= long_max)
+    {
+        return long_max;
+    }
+    if (rounded <= long_min)
+    {
+        return long_min;
+    }
+    return rounded;
+}
+
+/** Java String.valueOf for a nullable Boolean ("null"/"true"/"false"), debug log only. */
+std::string java_text(const std::optional<bool>& p_value)
+{
+    return p_value ? (*p_value ? "true" : "false") : "null";
+}
+
+/** Java Double.toString approximation (shortest round trip, ".0" for integers), debug log only. */
+std::string java_text(double p_value)
+{
+    char buffer[64];
+    const auto result = std::to_chars(buffer, buffer + sizeof(buffer), p_value);
+    std::string text(buffer, result.ptr);
+    if (text.find_first_of(".eEn") == std::string::npos)
+    {
+        text += ".0";
+    }
+    return text;
+}
+
+std::string java_text(const std::optional<double>& p_value)
+{
+    return p_value ? java_text(*p_value) : "null";
+}
+
+} // namespace
+
+void RouterSettings::apply_board_specific_optimizations_if_needed(double p_horizontal_width,
+                                                                  double p_vertical_width,
+                                                                  const std::vector<bool>& p_is_signal_layer)
+{
+    const int board_layer_count = static_cast<int>(p_is_signal_layer.size());
+    if (get_layer_count() != board_layer_count || !board_specific_trace_costs_applied_.value_or(false))
+    {
+        apply_board_specific_optimizations(p_horizontal_width, p_vertical_width, p_is_signal_layer);
+    }
+}
+
+void RouterSettings::apply_board_specific_optimizations(double p_horizontal_width, double p_vertical_width,
+                                                        const std::vector<bool>& p_is_signal_layer)
+{
+    const double horizontal_width = p_horizontal_width;
+    const double vertical_width = p_vertical_width;
+    const int layer_count = static_cast<int>(p_is_signal_layer.size());
+    const std::size_t count = p_is_signal_layer.size();
+
+    // Track original values to log changes later.
+    std::vector<std::optional<bool>> original_routable(count);
+    std::vector<std::optional<double>> original_bend_cost(count);
+    std::vector<std::optional<bool>> original_pref_horiz(count);
+    if (layers)
+    {
+        for (std::size_t i = 0; i < std::min(layers->size(), count); ++i)
+        {
+            original_routable[i] = (*layers)[i].routable;
+            original_bend_cost[i] = (*layers)[i].bend_cost;
+            original_pref_horiz[i] = (*layers)[i].preferred_direction_horizontal;
+        }
+    }
+    const std::optional<std::vector<double>> original_pref_cost = scoring.preferred_direction_trace_cost;
+    const std::optional<std::vector<double>> original_undesired_cost = scoring.undesired_direction_trace_cost;
+
+    // Additional costs against the preferred direction with 1 digit behind the decimal point.
+    const double horizontal_add_costs_against_preferred_dir =
+        0.1 * java_math_round(10 * horizontal_width / vertical_width);
+    const double vertical_add_costs_against_preferred_dir =
+        0.1 * java_math_round(10 * vertical_width / horizontal_width);
+
+    // Initialize the layer specific settings. Java keeps the existing LayerSettings objects of the
+    // old array; the C++ vector holds them by value and never contains a null element.
+    if (!layers || layers->size() != count)
+    {
+        board_specific_trace_costs_applied_ = false;
+        std::vector<LayerSettings> new_layers(count);
+        if (layers)
+        {
+            for (std::size_t i = 0; i < std::min(layers->size(), count); ++i)
+            {
+                new_layers[i] = (*layers)[i];
+            }
+        }
+        layers = std::move(new_layers);
+    }
+    if (!scoring.preferred_direction_trace_cost || scoring.preferred_direction_trace_cost->size() != count)
+    {
+        scoring.preferred_direction_trace_cost = std::vector<double>(count, 0.0);
+        board_specific_trace_costs_applied_ = false;
+    }
+    if (!scoring.undesired_direction_trace_cost || scoring.undesired_direction_trace_cost->size() != count)
+    {
+        scoring.undesired_direction_trace_cost = std::vector<double>(count, 0.0);
+        board_specific_trace_costs_applied_ = false;
+    }
+
+    // Guard against null defaults (settings deserialized without DefaultSettings).
+    if (!scoring.default_preferred_direction_trace_cost)
+    {
+        scoring.default_preferred_direction_trace_cost = 1.0;
+    }
+    if (!scoring.default_undesired_direction_trace_cost)
+    {
+        scoring.default_undesired_direction_trace_cost = 1.0;
+    }
+
+    auto& layer_settings = *layers;
+    auto& preferred_cost = *scoring.preferred_direction_trace_cost;
+    auto& undesired_cost = *scoring.undesired_direction_trace_cost;
+
+    bool current_preferred_direction_is_horizontal = horizontal_width < vertical_width;
+    const bool initialize_trace_costs = !board_specific_trace_costs_applied_.value_or(false);
+
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        if (p_is_signal_layer[i])
+        {
+            current_preferred_direction_is_horizontal = !current_preferred_direction_is_horizontal;
+        }
+        if (!p_is_signal_layer[i])
+        {
+            layer_settings[i].routable = false;
+        }
+        else if (!layer_settings[i].routable)
+        {
+            layer_settings[i].routable = true;
+        }
+        if (!layer_settings[i].bend_cost)
+        {
+            layer_settings[i].bend_cost = scoring.default_bend_cost.value_or(0.0);
+        }
+        if (!layer_settings[i].preferred_direction_horizontal)
+        {
+            layer_settings[i].preferred_direction_horizontal = current_preferred_direction_is_horizontal;
+        }
+
+        if (initialize_trace_costs)
+        {
+            preferred_cost[i] = *scoring.default_preferred_direction_trace_cost;
+            undesired_cost[i] = *scoring.default_undesired_direction_trace_cost;
+            if (current_preferred_direction_is_horizontal)
+            {
+                undesired_cost[i] += horizontal_add_costs_against_preferred_dir;
+            }
+            else
+            {
+                undesired_cost[i] += vertical_add_costs_against_preferred_dir;
+            }
+        }
+    }
+    if (initialize_trace_costs)
+    {
+        const int signal_layer_count =
+            static_cast<int>(std::count(p_is_signal_layer.begin(), p_is_signal_layer.end(), true));
+        if (signal_layer_count > 2)
+        {
+            const double outer_add_costs = 0.2 * signal_layer_count;
+            // Increase the costs on the outer layers.
+            preferred_cost[0] += outer_add_costs;
+            preferred_cost[static_cast<std::size_t>(layer_count - 1)] += outer_add_costs;
+            undesired_cost[0] += outer_add_costs;
+            undesired_cost[static_cast<std::size_t>(layer_count - 1)] += outer_add_costs;
+        }
+        board_specific_trace_costs_applied_ = true;
+    }
+
+    // Log the changed parameters.
+    std::string summary = "applyBoardSpecificOptimizations changed parameters:";
+    bool changed = false;
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        std::string layer_changes;
+        if (original_routable[i] != layer_settings[i].routable)
+        {
+            layer_changes += " routable: " + java_text(original_routable[i]) + " -> "
+                + java_text(layer_settings[i].routable) + ";";
+        }
+        if (original_bend_cost[i] != layer_settings[i].bend_cost)
+        {
+            layer_changes += " bendCost: " + java_text(original_bend_cost[i]) + " -> "
+                + java_text(layer_settings[i].bend_cost) + ";";
+        }
+        if (original_pref_horiz[i] != layer_settings[i].preferred_direction_horizontal)
+        {
+            layer_changes += " preferredDirectionHorizontal: " + java_text(original_pref_horiz[i]) + " -> "
+                + java_text(layer_settings[i].preferred_direction_horizontal) + ";";
+        }
+        const double old_pref_cost =
+            original_pref_cost && i < original_pref_cost->size() ? (*original_pref_cost)[i] : 0.0;
+        if (old_pref_cost != preferred_cost[i])
+        {
+            layer_changes += " preferredDirectionTraceCost: " + java_text(old_pref_cost) + " -> "
+                + java_text(preferred_cost[i]) + ";";
+        }
+        const double old_undesired_cost =
+            original_undesired_cost && i < original_undesired_cost->size() ? (*original_undesired_cost)[i] : 0.0;
+        if (old_undesired_cost != undesired_cost[i])
+        {
+            layer_changes += " undesiredDirectionTraceCost: " + java_text(old_undesired_cost) + " -> "
+                + java_text(undesired_cost[i]) + ";";
+        }
+        if (!layer_changes.empty())
+        {
+            summary += "\n  Layer " + std::to_string(i) + ":" + layer_changes;
+            changed = true;
+        }
+    }
+    if (changed)
+    {
+        logger::FRLogger::instance().debug(summary);
     }
 }
 

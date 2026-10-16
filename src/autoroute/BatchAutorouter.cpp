@@ -1,4 +1,6 @@
 #include "autoroute/BatchAutorouter.h"
+#include "drc/DesignRulesChecker.h"
+#include "settings/ProfileSettings.h"
 #include "autoroute/AutorouteConnectionRouter.h"
 #include "autoroute/AutorouteUnroutedReport.h"
 #include "autoroute/AutorouteEngine.h"
@@ -42,6 +44,41 @@ void BatchAutorouter::set_board(board::RoutingBoard* p_board)
 void BatchAutorouter::set_settings(const settings::RouterSettings& p_settings)
 {
     settings_ = std::make_unique<settings::RouterSettings>(p_settings);
+}
+
+void BatchAutorouter::init_trace_costs(bool p_with_preferred_directions)
+{
+    if (!settings_)
+    {
+        trace_costs_.clear();
+        return;
+    }
+    if (p_with_preferred_directions)
+    {
+        trace_costs_ = settings_->get_trace_costs();
+        return;
+    }
+    // Remove the preferred direction.
+    const int layer_count = board_ != nullptr ? board_->get_layer_count() : 0;
+    trace_costs_.clear();
+    trace_costs_.reserve(static_cast<std::size_t>(layer_count));
+    for (int i = 0; i < layer_count; ++i)
+    {
+        const double current_min_cost = settings_->get_preferred_direction_trace_costs(i);
+        trace_costs_.emplace_back(current_min_cost, current_min_cost);
+    }
+}
+
+void BatchAutorouter::apply_job_settings()
+{
+    if (!settings_)
+    {
+        return;
+    }
+    remove_unconnected_vias_ = !settings_->is_fanout_enabled();
+    init_trace_costs(true);
+    start_ripup_costs_ = settings_->get_start_ripup_costs();
+    trace_pull_tight_accuracy_ = settings_->trace_pull_tight_accuracy.value_or(500);
 }
 
 std::vector<board::Item*> BatchAutorouter::get_autoroute_items() const
@@ -101,6 +138,17 @@ std::vector<board::Item*> BatchAutorouter::get_autoroute_items() const
     }
 
     return autoroute_items;
+}
+
+int BatchAutorouter::calculate_incomplete_count() const
+{
+    if (!board_)
+    {
+        return 0;
+    }
+    drc::DesignRulesChecker temp_drc(board_, settings::DesignRulesCheckerSettings{});
+    temp_drc.calculate_all_incompletes();
+    return temp_drc.get_incomplete_count();
 }
 
 int BatchAutorouter::count_incomplete_connections() const
@@ -200,6 +248,7 @@ void BatchAutorouter::remove_tails(board::Item::StopConnectionOption p_option)
         {},
         nullptr,
         trace_pull_tight_accuracy_,
+        &trace_costs_,
         thread_,
         nullptr,
         TIME_LIMIT_TO_PREVENT_ENDLESS_LOOP);
@@ -293,35 +342,8 @@ namespace {
  */
 bool item_has_clearance_violation(board::Item* p_item, board::RoutingBoard& p_board)
 {
-    board::ShapeSearchTree* default_tree =
-        p_board.search_tree_manager().get_default_tree();
-    if (default_tree == nullptr)
-    {
-        return false;
-    }
-
-    for (int i = 0; i < p_item->tile_shape_count(); ++i)
-    {
-        geometry::planar::IntOctagon tile_shape = p_item->get_tile_shape(i);
-        int layer = p_item->shape_layer(i);
-
-        auto overlapping = default_tree->overlapping_tree_entries_with_clearance(
-            tile_shape, layer, {}, p_item->get_clearance_class());
-
-        for (const auto& entry : overlapping)
-        {
-            auto* other = dynamic_cast<board::Item*>(entry.object);
-            if (other == nullptr || other == p_item)
-            {
-                continue;
-            }
-            if (other->is_obstacle(p_item))
-            {
-                return true;
-            }
-        }
-    }
-    return false;
+    // Java: !currentItem.clearanceViolations().isEmpty() (exact shapes, tie-pin and outline rules).
+    return !drc::DesignRulesChecker::calculate_clearance_violations_for_item(p_item, p_board).empty();
 }
 
 } // anonymous namespace

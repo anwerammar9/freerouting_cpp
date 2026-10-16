@@ -1,0 +1,11 @@
+{
+  "file": "Issue026-J2_reference.dsn",
+  "smd_pins": 53,
+  "vias_before": 0,
+  "traces_before": 0,
+  "completed_passes": 3,
+  "total_smd_pins": 51,
+  "escaped": 39,
+  "vias_after": 21,
+  "traces_after": 86
+}

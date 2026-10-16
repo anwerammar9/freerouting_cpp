@@ -119,6 +119,7 @@ AutorouteAttemptResult AutorouteConnectionRouter::route(
                 {},
                 nullptr,
                 router_->get_trace_pull_tight_accuracy(),
+                &autoroute_ctrl.trace_costs,
                 router_->get_thread(),
                 nullptr,
                 TIME_LIMIT_TO_PREVENT_ENDLESS_LOOP);
@@ -253,6 +254,7 @@ std::optional<AutorouteAttemptResult> AutorouteConnectionRouter::retry_connectio
         {},
         nullptr,
         router_->get_trace_pull_tight_accuracy(),
+        &neck_ctrl.trace_costs,
         router_->get_thread(),
         nullptr,
         TIME_LIMIT_TO_PREVENT_ENDLESS_LOOP);

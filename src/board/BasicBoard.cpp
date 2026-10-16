@@ -241,11 +241,14 @@ bool BasicBoard::check_polyline_trace(const geometry::planar::Polyline& p_polyli
     PolylineTrace tmp_trace(std::make_shared<geometry::planar::Polyline>(p_polyline), p_layer,
                             p_pen_half_width, p_net_no_arr, p_clearance_class, 0, 0,
                             FixedState::NOT_FIXED);
+    // Java passes the board to the temporary trace, so getTileShape() yields its exact tree shapes.
+    tmp_trace.set_board(const_cast<BasicBoard*>(this));
     std::set<Pin*> contact_pins = tmp_trace.touching_pins_at_end_corners();
     for (int i = 0; i < tmp_trace.tile_shape_count(); i++)
     {
-        if (!check_trace_shape(tmp_trace.get_tile_shape(i), p_layer, p_net_no_arr,
-                               p_clearance_class, &contact_pins))
+        const geometry::planar::TileShape* tile_shape = tmp_trace.get_tile_shape(i);
+        if (tile_shape == nullptr
+            || !check_trace_shape(*tile_shape, p_layer, p_net_no_arr, p_clearance_class, &contact_pins))
         {
             return false;
         }

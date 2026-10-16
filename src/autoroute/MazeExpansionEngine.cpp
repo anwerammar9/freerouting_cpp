@@ -247,6 +247,7 @@ void MazeExpansionEngine::expand_to_drills_of_page(const MazeListElement& p_from
         if (section_index < 0
             || section_index >= static_cast<int>(current_drill->room_arr.size()))
         {
+            if (fanout_diagnostics.enabled())
             fanout_diagnostics.trace("drill_rejected_section_out_of_range",
                 "drill=" + MazeSearchAlgo::describe_expandable(current_drill) + ", section="
                     + std::to_string(section_index) + ", room_arr_len="
@@ -255,6 +256,9 @@ void MazeExpansionEngine::expand_to_drills_of_page(const MazeListElement& p_from
         }
         if (current_drill->room_arr[static_cast<size_t>(section_index)] != p_from_element.next_room)
         {
+            // The message is only built when the diagnostics are on: the drill's room may be a room
+            // that was already removed from the engine (Java keeps such rooms alive through GC).
+            if (fanout_diagnostics.enabled())
             fanout_diagnostics.trace("drill_rejected_room_mismatch",
                 "drill=" + MazeSearchAlgo::describe_expandable(current_drill) + ", expected_room="
                     + MazeSearchAlgo::describe_room(p_from_element.next_room) + ", drill_room="
@@ -279,6 +283,7 @@ void MazeExpansionEngine::expand_to_drills_of_page(const MazeListElement& p_from
         MazeSearchElement* drill_element = current_drill->get_maze_search_element(section_index);
         if (drill_element != nullptr && drill_element->is_occupied)
         {
+            if (fanout_diagnostics.enabled())
             fanout_diagnostics.trace("drill_rejected_section_occupied",
                 "drill=" + MazeSearchAlgo::describe_expandable(current_drill) + ", section="
                     + std::to_string(section_index));

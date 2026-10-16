@@ -70,7 +70,8 @@ public:
     bool is_obstacle(const Item* p_other) const override;
 
     int tile_shape_count() const override;
-    geometry::planar::IntOctagon get_tile_shape(int p_index) const override;
+    /** Java ObstacleArea.getTileShape: the tree shape, or the convex piece when there is no board. */
+    const geometry::planar::TileShape* get_tile_shape(int p_index) const override;
     int shape_layer(int p_index) const override;
 
     void translate_by(const geometry::planar::Vector& p_vector);

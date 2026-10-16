@@ -16,6 +16,8 @@ add_library(freerouting_settings STATIC
     RoutingCostSettings.cpp
     SettingsMerger.cpp
     sources/DefaultSettings.cpp
+    sources/SettingsSources.cpp
+    LegacyRouterSettingsBridge.cpp
     RuntimeEnvironment.cpp
     GlobalSettings.cpp
 )

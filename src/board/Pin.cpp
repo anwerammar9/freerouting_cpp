@@ -10,6 +10,8 @@
 #include "board/BoardLibrary.h"
 #include "board/Component.h"
 #include "board/Padstack.h"
+#include "board/Trace.h"
+#include "board/ObstacleArea.h"
 #include "board/Padstacks.h"
 #include "board/RoutingBoard.h"
 #include "board/Package.h"
@@ -591,6 +593,25 @@ std::unique_ptr<Item> Pin::copy(int p_id_no) const
 std::string Pin::to_string() const
 {
     return "Pin[id=" + std::to_string(id_no_) + ", no=" + std::to_string(pin_no_) + "]";
+}
+
+bool Pin::is_obstacle(const Item* p_other) const
+{
+    // Port of Java Pin.isObstacle(Item).
+    if (p_other == this || dynamic_cast<const ObstacleArea*>(p_other) != nullptr)
+    {
+        return false;
+    }
+    if (!p_other->shares_net(this))
+    {
+        return true;
+    }
+    if (dynamic_cast<const Trace*>(p_other) != nullptr)
+    {
+        return false;
+    }
+    // Same-net vias must be allowed to contact SMD pins during fanout.
+    return !drill_allowed() || dynamic_cast<const Via*>(p_other) == nullptr;
 }
 
 } // namespace freerouting::board

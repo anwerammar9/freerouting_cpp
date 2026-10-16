@@ -16,6 +16,7 @@
 #include "settings/ProfileSettings.h"
 #include "settings/RouterSettings.h"
 #include "settings/RuntimeEnvironment.h"
+#include "settings/SettingsMerger.h"
 
 namespace freerouting::settings {
 
@@ -59,6 +60,30 @@ public:
      * file name until the DRC report writer (T701) lands.
      */
     std::string drc_report_file;
+    /**
+     * Java transient `SettingsMerger settingsMergerProtype`: the sources that do not change at
+     * runtime (DefaultSettings, freerouting.json, CLI, environment); each job clones it and adds
+     * its DSN (and RULES) source.
+     */
+    std::shared_ptr<SettingsMerger> settings_merger_prototype;
+    /** Java transient `int cliExitCode`. */
+    int cli_exit_code = 0;
+    /** Java transient `boolean calculateBenchmarkScores` (--calculate-benchmark-scores). */
+    bool calculate_benchmark_scores = false;
+    /** Java transient `String benchmarkScoresInput`. */
+    std::string benchmark_scores_input;
+    /** Java transient `String benchmarkScoresOutput`. */
+    std::string benchmark_scores_output;
+    /** Java transient `String compareFile1` (--compare-boards=a,b). */
+    std::string compare_file1;
+    /** Java transient `String compareFile2`. */
+    std::string compare_file2;
+    /**
+     * Java transient `Locale currentLocale`, held as the Java `Locale.toString()` text ("en",
+     * "de", "zh_TW", ...). Java defaults to the JVM default locale; the headless port starts empty
+     * and only "-l <locale>" with a recognised prefix changes it.
+     */
+    std::string current_locale;
 
     // ---- accessors kept for the existing call sites ----
     RuntimeEnvironment& get_runtime_environment() { return runtime_environment; }
@@ -78,6 +103,26 @@ public:
 
     /** Java GlobalSettings.supportedLanguages (private final transient). */
     static const std::vector<std::string>& supported_languages();
+
+    // ---- "-de" / "-do" multi-file concatenation (Java isMultiFileConcatenation 961-996) ----
+
+    /** Java GlobalSettings.DE_VALID_EXTENSIONS. */
+    static const std::vector<std::string>& de_valid_extensions();
+
+    /** Java GlobalSettings.DO_VALID_EXTENSIONS. */
+    static const std::vector<std::string>& do_valid_extensions();
+
+    /**
+     * Java isMultiFileConcatenation(rawArg, validExtensions): true when the argument is a
+     * '+'-separated list of file names that all carry one of p_valid_extensions, rather than a
+     * single path that merely contains a '+'. An empty p_valid_extensions accepts any extension
+     * (Java passes null).
+     */
+    static bool is_multi_file_concatenation(const std::string& p_raw_arg,
+                                            const std::vector<std::string>& p_valid_extensions);
+
+    /** Java isMultiFileConcatenation(rawArg): any valid extension. */
+    static bool is_multi_file_concatenation(const std::string& p_raw_arg);
 
     // ---- static user-data path (Java declares these static) ----
     /** Java getUserDataPath(): the directory freerouting.json lives in. */

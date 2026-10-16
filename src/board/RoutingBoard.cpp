@@ -46,7 +46,7 @@ RoutingBoard::RoutingBoard(const geometry::planar::IntBox& p_bounding_box,
                            std::unique_ptr<::freerouting::rules::BoardRules> p_rules,
                            Communication* p_board_communication)
     : BasicBoard(p_layer_structure, std::move(p_rules))
-    , changed_area_(std::make_unique<ChangedArea>(p_layer_structure.layer_count()))
+    , changed_area_(nullptr) // Java: transient ChangedArea changedArea starts null
     , bounding_box_(p_bounding_box)
     , board_communication_(p_board_communication)
     , components_(std::make_unique<Components>())
@@ -81,43 +81,44 @@ bool RoutingBoard::remove_items_and_pull_tight(const std::vector<Item*>& p_item_
 
 void RoutingBoard::start_marking_changed_area()
 {
-    if (changed_area_)
+    // Java RoutingBoardOperations.startMarkingChangedArea.
+    if (!changed_area_)
     {
-        changed_area_->clear();
+        changed_area_ = std::make_unique<ChangedArea>(get_layer_count());
     }
 }
 
 void RoutingBoard::opt_changed_area(const std::vector<int>& p_nets_to_optimize,
                                     const geometry::planar::IntOctagon* p_tidy_region,
                                     int p_pull_tight_accuracy,
+                                    const std::vector<autoroute::ExpansionCostFactor>* p_trace_costs,
                                     void* p_stoppable,
                                     std::function<bool()> p_cancel_callback,
                                     int64_t p_time_limit_ms)
 {
+    // Mirrors Java RoutingBoardOperations.optChangedArea.
     (void)p_cancel_callback;
-    if (!changed_area_ || p_tidy_region == nullptr || p_tidy_region->is_empty())
+    if (!changed_area_)
     {
         return;
     }
-
-    // Convert void* p_stoppable to datastructures::Stoppable*
-    auto* stoppable = static_cast<datastructures::Stoppable*>(p_stoppable);
-
-    // Create PullTightAlgo instance and run optimization
-    // Mirrors Java RoutingBoardOperations.optChangedArea
-    auto pull_tight_algo = PullTightAlgo::get_instance(
-        this, p_nets_to_optimize, p_tidy_region, p_pull_tight_accuracy, stoppable,
-        static_cast<int>(p_time_limit_ms), nullptr, -1);
-    if (pull_tight_algo)
+    // Java: `clipShape != IntOctagon.EMPTY`; a null clip shape means no restriction.
+    if (p_tidy_region == nullptr || !p_tidy_region->is_empty())
     {
-        pull_tight_algo->opt_changed_area(nullptr);
+        auto* stoppable = static_cast<datastructures::Stoppable*>(p_stoppable);
+        auto pull_tight_algo = PullTightAlgo::get_instance(
+            this, p_nets_to_optimize, p_tidy_region, p_pull_tight_accuracy, stoppable,
+            static_cast<int>(p_time_limit_ms), nullptr, -1);
+        if (pull_tight_algo)
+        {
+            // traceCosts may be null; then the vias are not optimized.
+            pull_tight_algo->opt_changed_area(p_trace_costs);
+        }
     }
 
-    // Notify graphics update (if any)
     join_graphics_update_box(changed_area_->surrounding_box());
-
-    // Clear the changed area
-    changed_area_->clear();
+    // Java: board.changedArea = null.
+    changed_area_.reset();
 }
 
 void RoutingBoard::combine_traces(int p_net_no)
@@ -263,6 +264,21 @@ std::vector<Pin*> RoutingBoard::get_pins() const
     return result;
 }
 
+std::vector<Pin*> RoutingBoard::get_smd_pins() const
+{
+    // Java BoardItemRepository.getSmdPins: the pins on exactly one layer, in getItems() order.
+    std::vector<Pin*> result;
+    for (auto* item : get_items())
+    {
+        auto* pin = dynamic_cast<Pin*>(item);
+        if (pin != nullptr && pin->first_layer() == pin->last_layer())
+        {
+            result.push_back(pin);
+        }
+    }
+    return result;
+}
+
 std::vector<Trace*> RoutingBoard::get_traces() const
 {
     std::vector<Trace*> result;
@@ -392,6 +408,134 @@ bool RoutingBoard::add_route_connection(Item* p_from_item, int p_from_layer, int
     logger::FRLogger::instance().debug("add_route_connection: connection attempt made");
     
     return true;
+}
+
+BoardOutline* RoutingBoard::get_outline()
+{
+    return const_cast<BoardOutline*>(static_cast<const RoutingBoard*>(this)->get_outline());
+}
+
+bool RoutingBoard::reduce_nets_of_route_items()
+{
+    // Port of Java RoutingBoard.reduceNetsOfRouteItems (iterates the item list in insertion order).
+    const bool result = false;
+    bool something_changed = true;
+    while (something_changed)
+    {
+        something_changed = false;
+        for (Item* current_item : items_)
+        {
+            if (current_item->get_net_nos().size() <= 1 || current_item->get_fixed_state() == FixedState::SYSTEM_FIXED)
+            {
+                continue;
+            }
+            if (dynamic_cast<Via*>(current_item) != nullptr)
+            {
+                const std::vector<Item*> contacts = current_item->get_normal_contacts();
+                const std::vector<int> net_numbers = current_item->get_net_nos();
+                for (int current_net_number : net_numbers)
+                {
+                    for (Item* current_contact : contacts)
+                    {
+                        if (!current_contact->contains_net(current_net_number))
+                        {
+                            current_item->remove_from_net(current_net_number);
+                            something_changed = true;
+                            break;
+                        }
+                    }
+                    if (something_changed)
+                    {
+                        break;
+                    }
+                }
+            }
+            else if (auto* current_trace = dynamic_cast<Trace*>(current_item))
+            {
+                ItemSet contacts = current_trace->get_start_contacts();
+                for (int i = 0; i < 2; ++i)
+                {
+                    // Java iterates the array it read before any removal.
+                    const std::vector<int> net_numbers = current_item->get_net_nos();
+                    for (int current_net_number : net_numbers)
+                    {
+                        bool pin_found = false;
+                        for (Item* current_contact : contacts)
+                        {
+                            if (dynamic_cast<Pin*>(current_contact) != nullptr)
+                            {
+                                pin_found = true;
+                                if (!current_contact->contains_net(current_net_number))
+                                {
+                                    current_item->remove_from_net(current_net_number);
+                                    something_changed = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!pin_found)
+                        {
+                            // At tie pins traces may have different nets.
+                            for (Item* current_contact : contacts)
+                            {
+                                if (dynamic_cast<Pin*>(current_contact) == nullptr
+                                    && !current_contact->contains_net(current_net_number))
+                                {
+                                    current_item->remove_from_net(current_net_number);
+                                    something_changed = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (something_changed)
+                    {
+                        break;
+                    }
+                    contacts = current_trace->get_end_contacts();
+                }
+                if (something_changed)
+                {
+                    break;
+                }
+            }
+            if (something_changed)
+            {
+                break;
+            }
+        }
+    }
+    return result;
+}
+
+void RoutingBoard::change_plane_as_obstacle(bool p_value)
+{
+    const bool target_ignore = !p_value;
+    bool something_changed = false;
+    // Change the isObstacle property of all conduction areas of the board.
+    for (Item* curr_item : items_)
+    {
+        auto* curr_conduction_area = dynamic_cast<ConductionArea*>(curr_item);
+        if (curr_conduction_area == nullptr)
+        {
+            continue;
+        }
+        const auto& curr_layer = get_layer_structure().get_layer(curr_conduction_area->get_layer());
+        if (curr_layer->is_signal && curr_conduction_area->get_is_obstacle() != p_value)
+        {
+            curr_conduction_area->set_is_obstacle(p_value);
+            something_changed = true;
+        }
+    }
+    if (get_rules().is_ignore_conduction() != target_ignore)
+    {
+        mutable_rules().set_ignore_conduction(target_ignore);
+        something_changed = true;
+    }
+    if (something_changed)
+    {
+        search_tree_manager().reinsert_tree_items();
+    }
 }
 
 const BoardOutline* RoutingBoard::get_outline() const
@@ -1579,6 +1723,7 @@ RoutingBoard::RoutingBoard(const RoutingBoard& source, DeepCopyTag)
                      const_cast<RoutingBoard&>(source).rules_shared()))
     , bounding_box_(source.bounding_box_)
     , board_communication_(source.board_communication_)
+    , owned_communication_(source.owned_communication_)
     , components_(source.components_)
     , library_(source.library_)
 {

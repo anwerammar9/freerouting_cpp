@@ -1,0 +1,8 @@
+{
+  "file": "Issue508-DAC2020_bm11.dsn",
+  "width": 582000,
+  "height": 597004,
+  "signal": [true, true, true, true],
+  "first": {"applied": true, "routable": [true, true, true, true], "horizontal": [false, true, false, true], "bend": [0.0, 0.0, 0.0, 0.0], "preferred": [1.8, 1.0, 1.0, 1.8], "undesired": [2.8, 2.0, 2.0, 2.8]},
+  "second_after_bump": {"applied": true, "routable": [true, true, true, true], "horizontal": [false, true, false, true], "bend": [0.0, 0.0, 0.0, 0.0], "preferred": [2.3, 1.0, 1.0, 1.8], "undesired": [2.8, 2.0, 2.0, 2.8]}
+}

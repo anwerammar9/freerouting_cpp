@@ -237,11 +237,44 @@ real boards like Java as soon as possible.
   - java: autoroute/pipeline/BatchAutorouter.java (603)
   - cpp: src/autoroute/BatchAutorouter.{h,cpp}
   - result: Deleted `route_all()` and `RouteResult` struct from BatchAutorouter.{h,cpp}. Freerouting.cpp now creates AutorouteBatchLoop(&autorouter).run() instead; removed max_passes translation (AutorouteBatchLoop reads settings->autorouter.max_passes directly). CMakeLists.txt: freerouting binary switched from flat target_link_libraries to RESCAN group (needed because freerouting_scoring depends on freerouting_interactive). E2E verification: Issue026 exits in 7.9s (was timeout), Issue107 exits in 64.5s (was timeout) — stagnation detection stops infinite loops. Both still route 0/12 wires (root cause: pin geometry, T611). No BatchAutorouter_test.cpp exists to update. ctest 1107/1107.
-- [ ] T410 | deps: T409,T305 | BatchFanout part 1
+- [x] T410 | deps: T409,T305 | BatchFanout part 1
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T410)
   - java: autoroute/pipeline/BatchFanout.java (800, first half)
-- [ ] T411 | deps: T410 | BatchFanout part 2
+  - result: see T411 (ported together).
+- [x] T411 | deps: T410 | BatchFanout part 2
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T411)
+  - result (2026-10-15): `src/autoroute/BatchFanout.{h,cpp}`: full port (component/pin TreeSet orders incl. all four
+    pin_sorting_orders and TreeSet duplicate semantics, fanoutBoard pass loop with timeout via the new
+    `datastructures/Timespan` (Java `TextManager.parseTimespanString`, HH:mm:ss — the old optimizer helper read "01:30:00"
+    as 1 s and was replaced), max_items, oscillation detector, board-hash stop (C++ `state_hash`), fanoutPass with
+    per-pin `TimeLimit` (Java int saturation), strict-DRC revert, progress records/listener + 1 s throttler,
+    EscapeStatistics/FanoutPassStatus/FanoutRunSummary). `RoutingBoard::get_smd_pins`, `BatchAutorouter::
+    fanout_timed_out`; the pre-pass is wired into `AutorouteBatchLoop::run` (Java 95-257; the JVM CPU/heap metrics and
+    the manifest phase metrics are left out, T704). New oracle `tools/java_ref/FanoutOracle.java` ->
+    `tests/data/expected/fanout/*.json` (5 boards); `BatchFanout_test` checks Java-identical inputs and a sane outcome;
+    exact outcome parity is `DISABLED_MatchesTheJavaOutcomeExactly` until the router core matches (T612). Getting the
+    fanout to route at all exposed router-core bugs, fixed under T612.
+- [x] T612 | deps: T411 | Router-core bugs found by the fanout (2026-10-15)
+  - result: (1) `Simplex::min_width/max_width` measured from a corner instead of the centre of gravity, so every
+    expansion room had width 0, was "thin" and the maze could not expand through it — no C++ route ever placed a via.
+    (2) `AutorouteControl::init_net` was a stub (trace half width 200, clearance class 1): ported Java initNet
+    (net-class clearance class + via rule, rules trace half widths, clearance-compensated widths, net-class routing
+    layers, board via rule for a missing net), power-plane layers forced inactive, via radius from
+    `ConvexShape.maxWidth` (octagon diagonals), tidy width Integer.MAX_VALUE. (3) `RoutingBoard::opt_changed_area`
+    returned early for a null clip shape — every route-path caller passes null, so pull-tight never ran; trace costs
+    are now passed (via-location optimization) and the changed area follows Java's lifecycle (created by
+    start_marking, dropped after opt). (4) `Item::get_tile_shape` returned inflated bounding octagons; it now returns
+    the exact default-tree shape like Java, and trace tree shapes are `ShapeSearchTree::calculate_tree_shapes(
+    PolylineTrace)` (offset segment + clearance compensation) instead of octagons. (5) DRC clearance violations run on
+    the exact shapes; the strict-DRC check of the autorouter/fanout and BoardStatistics now use the DRC (scoring counted
+    only the outline before — Java counts every item and the violation depth in um). (6) `Pin::is_obstacle` and
+    `Via::is_obstacle` were missing (pins/vias blocked their own net). (7) `MoveDrillItemAlgo` set the new center without
+    re-inserting the item into the search trees. (8) `AutorouteEngine::clear()` freed rooms that cached drills still
+    referenced; a new room at the same address made a stale drill match -> crash. Rooms now stay alive for the engine's
+    lifetime and clear() keeps the drill pages, as in Java (GC). CLI -mp 5: Issue143 0 unrouted (was not routable),
+    Issue034 65 (was 136-140; Java 7), Issue558 23, Issue026 22 (Java 0).
+  - open: exact Java parity of the maze search (fanout escapes e.g. Issue026 22 vs 39) — enable the disabled fanout
+    parity test when reached.
 - [x] T412 | deps: T409 | BatchOptimizer part 1 (item ordering, pass structure)
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T412)
   - java: autoroute/pipeline/BatchOptimizer.java (1250, ~400 lines per part)
@@ -264,10 +297,23 @@ real boards like Java as soon as possible.
     settings.optimizer.timeout_string, per-pass acceptance/rejection with CONNECTIVITY_REGRESSION /
     DRC_COUNT_REGRESSION / OPTIMIZER_SCORE_NOT_IMPROVED reasons, final best-board restore on regression.
     4 new gtests (rejection reasons + RunBatchLoopEmptyBoard). 18/18 BatchOptimizer tests pass. ctest all pass.
-- [ ] T415 | deps: T409,T411,T414 | RoutingPipeline + NamedAlgorithm + TaskState; wire into the CLI route path
+- [x] T415 | deps: T409,T411,T414 | RoutingPipeline + NamedAlgorithm + TaskState; wire into the CLI route path
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T415)
   - java: autoroute/pipeline/{RoutingPipeline,NamedAlgorithm,NamedAlgorithmType,TaskState}.java
   - cpp: also src/Freerouting.cpp (route path)
+  - result (2026-10-15): `src/autoroute/RoutingPipeline.{h,cpp}`: createForHeadless, normalizeRouterAlgorithm, routing
+    stage (batch loop; fanout-only run with max_passes temporarily 0 on the autorouter's settings copy — C++ copies
+    the settings, Java shares them), `finish_autoroute`, optimization stage when `get_run_optimizer()` (DefaultSettings
+    enables it — the CLI never ran the optimizer before), job.stage handling. NamedAlgorithm/TaskState already existed.
+    The CLI now routes through the pipeline and writes the SES from `job.board`. Also T611b: the batch loop and the
+    optimizer hand their owned final boards to `job.board` (`release_restored_board` / `release_owned_board`), and
+    `RoutingBoard` shares its owned `Communication` with deep copies (a restored copy crashed the SES writer once the
+    original board was dropped). 3 `RoutingPipeline_test` cases.
+  - correction (2026-10-15): `BatchAutorouter::calculate_incomplete_count` was an invented approximation (it reported
+    0 for Issue143 where the ratsnest has 5); it is now Java's DRC-ratsnest count, which also drives the batch loop's
+    stagnation/restore decisions. Every earlier "incomplete connections" figure in this file (T307, T124b, T612, the
+    T611 progress notes) used the old counter and is too optimistic. Honest CLI -mp 5 figures: Issue143 5,
+    Issue026 29 (Java 0), Issue034 124 (Java 7), Issue558 58.
 - [x] T416 | deps: T415 | BatchAutorouterThread — dropped (dead code in the Java headless path)
   - result: dropped. Verified 2026-10-10: `BatchAutorouter.autoroutePass` always calls
     `AutoroutePassRunner.runSingleThread` (called from `AutorouteBatchLoop`); `autoroutePassMultiThread` /
@@ -370,12 +416,13 @@ real boards like Java as soon as possible.
     max_threads 4, strict_drc, job_timeout 01:30:00) yields the same effective router settings; `load()` via
     `<user_data_path>/freerouting.json`; `load()` returns null when the file is missing; transient/unmodelled fields
     are omitted from the written file. ctest 1149/1149; run_tests PASSED.
-- [ ] T304 | deps: T303b | CLI parity with Freerouting.java argument parsing
+- [x] T304 | deps: T303b | CLI parity with Freerouting.java argument parsing
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T304)
   - known gaps (03_MISSING.md §4): `-dl` sets the wrong field, `set_input()` does not read the file,
     generic `--property=value`, `session.add_job()` commented out
-  - flag table to reach Java parity (2026-10-10 review): `-de` (dsn/json/ses/rules, `+`-separated lists; `-de`+`-do`
-    forces the router on), `-do` multi-output, `-dr` rules, `-mp` (0..9999, 0 = unlimited; C++ clamps 1..99998, default
+  - flag table to reach Java parity (2026-10-10 review, corrected 2026-10-14): `-de` (dsn/json/ses/rules,
+    `+`-separated lists — **Java parity: neither `-de` nor `-do` switches the router on**; the 2026-10-10 note was
+    wrong, `autorouter.enabled` stays null and `getRunRouter()` reads null as true), `-do` multi-output, `-dr` rules, `-mp` (0..9999, 0 = unlimited; C++ clamps 1..99998, default
     9999), `-mt` (sets **`optimizer.max_threads` only**, clamped 0..1024 — verified GlobalSettings.java 759-770; C++ stores it but ignores it),
     `-oit` (values 0..1 are multiplied by 100, default 2.5; C++ divides by 100 and drops it), `-us/-is/-inc`
     (optimizer strategy, item selection, ignored net classes: TODO no-ops in C++), `-dl` (disables the FILE log only;
@@ -385,6 +432,24 @@ real boards like Java as soon as possible.
     `router.job_timeout`, `router.scoring.*`, `router.result_json`, `router.strict_drc`. Also fix the C++
     bug that any argument containing "help" prints the help text.
   - done when: a table-driven gtest feeds each Java flag spelling to the C++ parser and checks the resulting settings.
+  - result: `apply_command_line_arguments` rewritten as a faithful port of Java 541-919 (branch order included):
+    `Integer.decode` for `-mp`/`-mt` (hex/`#`/octal/sign, clamps 0..9999 and 0..1024; a malformed value leaves the
+    setting *and* the argument index alone, so it is re-read as an unknown argument), `-oit` *100 for 0<F<1, `-us` →
+    GLOBAL_OPTIMAL, `-is` prio→PRIORITIZED, `-inc` with Java `split(",")` semantics, `-dl` →
+    `logging.file.enabled=false` only, `-ll` upper-cased, `-l` locale prefix table → new `current_locale`,
+    `-di`/`-dct` consumed (GUI-only), invented `-hr` removed, help only for `-help`/`--help`/`-h` (case-insensitive)
+    plus Java's `startsWith("-help")`. `-de`/`-do` use the ported `is_multi_file_concatenation` (+
+    `de_valid_extensions`/`do_valid_extensions`), so a `+` inside an existing or extension-less path no longer splits
+    it, and `-de` no longer forces the router on. New transient fields: `calculate_benchmark_scores`,
+    `benchmark_scores_input/output`, `compare_file1/2`, `current_locale`, `cli_exit_code`; `--debug.*` follows
+    `Boolean.parseBoolean` and accumulates `filter_by_net`; the generic setter splits at the first `=` only.
+    `Freerouting.cpp`: DRC mode is chosen by a non-empty `drc_report_file` (Java main 1645-1652), `main` returns
+    `cli_exit_code` (Java `computeCliExitCode`: 0 only when completed *and* an output file was written), the logging
+    pre-parse no longer silences the console for `-dl` and honours `--logging.console.enabled/level=`,
+    `RoutingJob::set_input` fails on an unreadable file so the CLI aborts with Java's message and exit code 1, extra
+    `-do` files are reported as unwritten (new T708) and the help text matches the real flag set. 68 cases in
+    `GlobalSettingsCli_test.cpp`; ctest 1217/1217; run_tests PASSED. Left open: BoardFileDetails-backed
+    `RoutingJob.input` and `Session.addJob` (new T709).
 - [ ] T306 | deps: T303b | Settings sources and their priority order
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T306)
   - java: settings/sources/{DefaultSettings (237),CliSettings (203),DsnFileSettings (69),RulesFileSettings (109),
@@ -394,14 +459,36 @@ real boards like Java as soon as possible.
     `FREEROUTING__LOGGING__*` env vars; replace Java reflection with an explicit field registry that keeps the
     `@SerializedName` names. DsnFileSettings needs T117 (`DsnReader.readMetadata`), RulesFileSettings needs T204a.
   - done when: gtests merge defaults < json < env < dsn < rules < cli and match Java's effective settings.
-- [ ] T307 | deps: T302 | RouterSettings.applyBoardSpecificOptimizations + scoring versions
+- [x] T307 | deps: T302 | RouterSettings.applyBoardSpecificOptimizations + scoring versions
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T307)
   - java: settings/RouterSettings.java (lines ~300-430), RouterScoringVersion.java, OptimizerScoringVersion.java
   - what: this method changes the effective router settings per board (layer count, net count, ...) and therefore the
     routing result; port verbatim.
   - done when: gtests on synthetic boards (2/4/6 layers, few/many nets) equal values taken from the Java harness.
-- [ ] T305 | deps: T302 | `fallbackToBoardVias` fanout via-rule combination (needs FanoutSettings + BoardRules via rules)
+  - result: `RouterSettings::apply_board_specific_optimizations(_if_needed)` ported verbatim from Java 279-475 (Java
+    `Math.round` incl. NaN -> 0 and saturation, the layer/cost array (re)initialisation and the
+    `boardSpecificTraceCostsApplied` gate, non-signal layers forced unroutable, direction alternation over signal
+    layers only, outer-layer surcharge for > 2 signal layers, the debug change summary). The settings library does not
+    link the board library, so the core takes (width, height, is_signal per layer) and header templates take a
+    `RoutingBoard`. The Java method reads no net count — the "few/many nets" note in this task was wrong. New Java
+    oracle `tools/java_ref/RouterSettingsOracle.java` (DefaultSettings -> setLayerCount -> apply, then a second call
+    after bumping a cost) -> `tests/data/expected/router_settings/*.json` for 8 boards (2 layers, 4 layers with 2 power
+    planes x2, 4/6/16 signal layers); `RouterSettingsBoardOptimizations_test` loads the same DSNs and matches every
+    value bit-exactly; 4 synthetic `RouterSettings_test` cases (fresh object, explicit layer values kept, if-needed
+    gating incl. the Java quirk that a same-count `setLayerCount` resets the costs but keeps the flag, degenerate
+    boxes). Wired into the CLI after the load in Java's order (conditional `set_layer_count`, then apply; T124b moves
+    it into HeadlessBoardManager). Found while checking it reaches the router: the CLI `BatchAutorouter` never got its
+    trace costs (always 1,1), and kept `startRipupCosts = 1` and `removeUnconnectedVias = true` instead of Java's
+    settings values — added `BatchAutorouter::apply_job_settings` (Java `BatchAutorouter(RoutingJob)`) and
+    `init_trace_costs(with_preferred_directions)`, used by the CLI and by `BatchOptimizer` (which ignored
+    `withPreferredDirections`); 3 `BatchAutorouter_test` cases. Scoring-version enums already matched Java (T301).
+    Smoke (-mp 5): Issue026 22 -> 23 incomplete, Issue034 140 -> 136 (Java: 0 and 7). ctest 1232/1232; run_tests PASSED.
+- [x] T305 | deps: T302 | `fallbackToBoardVias` fanout via-rule combination (needs FanoutSettings + BoardRules via rules)
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T305)
+  - result: both Java consumers ported: `RoutingBoard::fanout` (src/autoroute/RoutingBoardFanout.cpp) extends the net
+    class via rule with the vias of the first board via rule (identity `contains`, `_fallback` name, rebuild_via_info;
+    the combined rule lives as long as the control) and BatchFanout skips a pin only when its net class has no vias and
+    the fallback is off/unavailable. Covered by the BatchFanout oracle boards (2026-10-15).
 
 ## Phase 2b — Core shakedown (first contact of the ported router with real boards; highest-risk step)
 
@@ -536,7 +623,7 @@ stacking the rest of the pipeline on top.
     AnyAngleLocatorProducesTraceThroughRooms, AdjustStartCornerStaysInsideTheRoom} fail. Fix the degenerate-shape
     geometry first, then add the override.
   - done when: the three FoundConnectionLocator tests pass with the Java-faithful Trace override in place; ctest green.
-- [ ] T611b | deps: - | Publish the final board back into the RoutingJob (Java `job.board = ...`)
+- [x] T611b | deps: - | Publish the final board back into the RoutingJob (Java `job.board = ...`) — done with T415 (2026-10-15)
   - java: autoroute/pipeline/AutorouteBatchLoop.java:598 (`job.board = router.board`),
     BatchOptimizer.java:561 and :796 (`this.job.board = this.board`)
   - cpp: src/autoroute/AutorouteBatchLoop.{h,cpp}, src/autoroute/BatchOptimizer.cpp, src/Freerouting.cpp
@@ -795,10 +882,36 @@ net classes, keepouts) equal Java's. T110 adds the count dump used as acceptance
     `Wiring_test.cpp`, `board/BoardLoader.*`, `board/BoardBuilder.*`, `RoutingBoard::create_pins_from_parsed`, `parsed_result_`
   - done when: grep for the removed names finds nothing; build + ctest green; e2e_all.sh unchanged or better.
   - result: New management::HeadlessBoardManager (load_from_specctra_dsn via DsnReader, apply_parsed_board_result, save_as_specctra_session_ses via SessionWriter, replace/get board, current job) + HeadlessBoardManager_test (4); RoutingJob::board is a shared_ptr now; the CLI route and DRC paths load through the manager and write the SES with the Java job name (input file stem). Deleted the legacy reader (specctra/{Scanner,Structure,Library,Network,Placement,Wiring,Keyword,Circle,Polygon}.*, Path.h, DsnFile.h, Wiring_test.cpp), board/BoardLoader.* (+test), board/BoardBuilder.*, RoutingBoard parsed_result_/create_pins_from_parsed/get_pin/get_pin_count, the uncompiled interactive/HeadlessBoardManager + BoardManager stubs; AllTests' DSN checks use DsnReader. While routing real boards for the first time: TileShape::is_intersected_interior_by(LineSegment) now uses the exact segment end points (Java). e2e_all.sh (before T506a): empty_board ok, Issue070 writes its 613 wires, BBD_Mars/Issue034/Issue103 time out at 300 s, Issue026/Issue107 crashed in AutorouteEngine::complete_neighbour_rooms; after T506a Issue026 routes to 50% without crashing (T611). grep for the removed names is empty; ctest 1074/1074 at the time.
-- [ ] T124b | deps: T124a,T302,T307 | HeadlessBoardManager settings overrides after load (hole clearance, copper-to-edge, plane nets, plane as obstacle)
+- [x] T124b | deps: T124a,T302,T307 | HeadlessBoardManager settings overrides after load (hole clearance, copper-to-edge, plane nets, plane as obstacle)
   - spec: SOURCE_OF_TRUTH/plans/M1_dsn_reader.md (section T124b)
   - java: HeadlessBoardManager.java applyRouterSettingsForLoadedBoard (784-796), apply*Override (352-614)
-- [ ] T124c | deps: T124b | HeadlessBoardManager post-load processing (reduceNetsOfRouteItems, validatePowerPlanes, validateBoardDesignErrors, pre-existing violations)
+  - note (T307): the layer-count + `apply_board_specific_optimizations` part of applyRouterSettingsForLoadedBoard is
+    interim in `Freerouting::InitializeCLI`; move it into HeadlessBoardManager together with the overrides.
+  - result: `HeadlessBoardManager::apply_router_settings_for_loaded_board` runs after every successful load (Java
+    order: conditional `set_layer_count`, `apply_board_specific_optimizations`, copper-to-edge, hole clearance,
+    plane nets, plane as obstacle); the interim block left `Freerouting::InitializeCLI`. Ported
+    `applyCopperToEdgeClearanceOverride` (`board_edge` class, outline re-inserted; the 250 um default leaves an explicit
+    DSN outline class alone), `applyHoleClearanceOverride` + `assignHoleKeepoutClearanceClass` (`hole_edge` class as a
+    floor over the AREA clearance, circular package keepouts reclassified, search trees reinserted),
+    `applyPlaneNetsOverride` (trimmed names, all subnets) and `applyPlaneAsObstacleOverride` with the new
+    `RoutingBoard::change_plane_as_obstacle` (+ non-const `get_outline`). Java's `HeadlessBoardManager.createBoard`
+    also calls the four overrides, but the DSN reader builds the board through its own MinimalBoardManager, so that
+    path is never taken on a load and is not ported. Gotcha: a Java `Circle` area is a C++ `CircleArea` (the C++
+    `Circle` is a `Shape`, not an `Area`). New oracle `tools/java_ref/BoardSettingsOracle.java` (the jar's
+    HeadlessBoardManager load with DefaultSettings + overrides) -> `tests/data/expected/board_settings/*.json`, 9 cases
+    (defaults, hole 200 um, hole + edge 500 um, plane as obstacle, plane nets, explicit outline class, edge 0);
+    `HeadlessBoardManagerSettings_test` matches hole clearance, ignore-conduction, class names, the full clearance
+    matrix on every layer, outline/keepout classes, conduction-area obstacle flags and plane nets, plus 3 synthetic
+    cases. Smoke (-mp 5) unchanged: Issue026 23, Issue034 136 incomplete. ctest 1244/1244; run_tests PASSED.
+- [x] T124c | deps: T124b | HeadlessBoardManager post-load processing (reduceNetsOfRouteItems, validatePowerPlanes, validateBoardDesignErrors, pre-existing violations)
+  - result (2026-10-15): `HeadlessBoardManager::apply_post_load_processing` runs after the router-settings overrides:
+    `RoutingBoard::reduce_nets_of_route_items` (+ `Item::remove_from_net`; Java quirk kept: always returns false),
+    `validate_power_planes` (traces on plane layers, missing/overlapping conduction areas, Java's best-practice text),
+    `validate_board_design_errors` (missing outline, pins outside it), and the deferred part synchronously: the
+    full-board DRC count into `RoutingBoard::pre_existing_clearance_violations_count` plus Java's warning;
+    BoardStatistics now reports `preExistingCount` / `routerIntroducedCount`. Analytics, counterpart comparison and
+    the CRC (T204b) are not ported. Warning text checked against the Java jar on Issue269 boards; 3 tests in
+    `HeadlessBoardManagerSettings_test`.
   - spec: SOURCE_OF_TRUTH/plans/M1_dsn_reader.md (section T124c)
   - java: HeadlessBoardManager.java 798-844, 962-1198; board/facade/RoutingBoard.java reduceNetsOfRouteItems (~1310)
 
@@ -931,6 +1044,26 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     uses_deterministic_ordering. Replaced test files with minimal coverage of the surviving constants.
     Deleted src/settings/RouterScoringSettings.h (deprecated alias, no users) and src/core/LogicalPart.h
     (stale stub, superseded by board/LogicalPart.h). ctest 1109/1109.
+- [ ] T708 | deps: T202 | Additional `-do` output files (Java MultiOutputGenerator)
+  - java: io/MultiOutputGenerator.java, io/FileFormat.java, Freerouting.java writeCliOutputIfAvailable 297-338
+  - what: Java regenerates every `-do` file beyond the first through `MultiOutputGenerator` (`.ses`, `.dsn`, `.scr`,
+    `.rules`, `.json`, `.drc`/`.drc.json`, `.frb`, `.kicad_pcb` — the formats missing a writer are skipped) and counts
+    a written additional file as a successful output for the exit code. Found in T304: the C++ CLI parses
+    `additional_output_files` but only warns that they were not written. Needs the DSN/RULES writers (T204b/T204c) for
+    those formats; `.ses` can be written today.
+  - done when: `-do a.ses b.ses` writes both files, an unsupported format warns like Java, and `computeCliExitCode`
+    counts an additional file as output written.
+- [ ] T709 | deps: T304 | `RoutingJob.input/output` BoardFileDetails + `Session.addJob`
+  - java: core/BoardFileDetails.java, core/RoutingJob.java setInput/setInputFromFile 319-500, core/Session.java,
+    Freerouting.java initializeCli 103-120
+  - what: Java loads the input file into a `BoardFileDetails` (`format`, `filename`, data, size, CRC) on the job and
+    aborts the CLI when `routingJob.input` stays null; the job is then registered with `cliSession.addJob(...)` and the
+    output is written from `routingJob.output.getData()`. The C++ `RoutingJob` keeps only file *paths* (T304 made
+    `set_input` throw when the file is unreadable so the abort message matches) and `core::Session` has no job list, so
+    `add_job` is still commented out in `Freerouting.cpp`. Port BoardFileDetails for input/output, give Session its job
+    list and route the SES bytes through `job.output`.
+  - done when: a gtest shows `job.input` holding the DSN bytes/filename/format of a loaded design, a missing input file
+    aborting the CLI, and the session listing the job; the CLI still writes the same SES.
 - [ ] T705 | deps: T601,T602,T603,T604,T605,T606,T607,T608,T609,T610,T006 | Final docs sync: regenerate 02_PROGRESS/03_MISSING/INDEX from the CSV + E2E_STATUS; archive WP-10 increment logs to docs/migration/history/
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T705)
 

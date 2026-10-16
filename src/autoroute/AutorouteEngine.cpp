@@ -104,10 +104,7 @@ void AutorouteEngine::set_time_limit(int64_t p_time_ms)
 void AutorouteEngine::reset()
 {
     expansion_room_instance_count_ = 0;
-    incomplete_expansion_rooms_.clear();
-    complete_expansion_rooms_.clear();
-    retired_incomplete_rooms_.clear();
-    retired_complete_rooms_.clear();
+    bury_all_rooms();
     if (drill_page_array_)
     {
         drill_page_array_->reset();
@@ -331,21 +328,39 @@ void AutorouteEngine::clear()
             room->remove_from_tree(*autoroute_search_tree_);
         }
     }
-    incomplete_expansion_rooms_.clear();
-    complete_expansion_rooms_.clear();
-    retired_incomplete_rooms_.clear();
-    retired_complete_rooms_.clear();
+    bury_all_rooms();
     expansion_room_instance_count_ = 0;
-    // C++: the cached drills of the drill pages point to the rooms freed above (Java keeps them
-    // alive through the garbage collector), so the pages are recomputed.
-    if (drill_page_array_)
-    {
-        drill_page_array_->reset();
-    }
+    // Java parity: clear() leaves the drill pages alone. Their cached drills keep referencing the
+    // buried rooms, so they never match a room of the next search (same as the stale room objects
+    // Java keeps alive).
     if (board_)
     {
         board_->clear_all_item_temporary_autoroute_data();
     }
+}
+
+void AutorouteEngine::bury_all_rooms()
+{
+    for (auto& room : incomplete_expansion_rooms_)
+    {
+        room_graveyard_.push_back(std::move(room));
+    }
+    for (auto& room : complete_expansion_rooms_)
+    {
+        room_graveyard_.push_back(std::move(room));
+    }
+    for (auto& room : retired_incomplete_rooms_)
+    {
+        room_graveyard_.push_back(std::move(room));
+    }
+    for (auto& room : retired_complete_rooms_)
+    {
+        room_graveyard_.push_back(std::move(room));
+    }
+    incomplete_expansion_rooms_.clear();
+    complete_expansion_rooms_.clear();
+    retired_incomplete_rooms_.clear();
+    retired_complete_rooms_.clear();
 }
 
 void AutorouteEngine::remove_net_dependent_rooms()

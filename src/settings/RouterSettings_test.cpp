@@ -1,6 +1,8 @@
 #include "settings/RouterSettings.h"
 
 #include <climits>
+#include <limits>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -294,6 +296,100 @@ TEST(RouterSettingsTest, InRangeGettersReturnOneWhenArrayIsNull)
     EXPECT_DOUBLE_EQ(settings.get_preferred_direction_trace_costs(2), 1.0);
     EXPECT_DOUBLE_EQ(settings.get_against_preferred_direction_trace_costs(0), 1.0);
     EXPECT_DOUBLE_EQ(settings.get_against_preferred_direction_trace_costs(2), 1.0);
+}
+
+// ---- T307: applyBoardSpecificOptimizations (real-board values: RouterSettingsBoardOptimizations_test) ----
+
+TEST(RouterSettingsTest, BoardSpecificOptimizationsOnAFreshSettingsObject)
+{
+    // Java: a 300 x 200 board, two signal layers, RouterSettings with every field null.
+    RouterSettings settings;
+    settings.apply_board_specific_optimizations(300.0, 200.0, {true, true});
+    ASSERT_EQ(settings.get_layer_count(), 2);
+    EXPECT_TRUE(settings.are_board_specific_trace_costs_applied());
+    // Wider than high: the first signal layer flips "horizontal < vertical" (false) to horizontal.
+    EXPECT_TRUE(settings.layers->at(0).preferred_direction_horizontal.value());
+    EXPECT_FALSE(settings.layers->at(1).preferred_direction_horizontal.value());
+    EXPECT_TRUE(settings.layers->at(0).routable.value());
+    // Null default_bend_cost -> 0.0; null default trace costs are guarded to 1.0.
+    EXPECT_EQ(settings.layers->at(0).bend_cost.value(), 0.0);
+    EXPECT_EQ(settings.scoring.default_preferred_direction_trace_cost.value(), 1.0);
+    // 0.1 * Math.round(10 * 300 / 200) = 1.5 and 0.1 * Math.round(10 * 200 / 300) = 0.7.
+    EXPECT_EQ(settings.scoring.preferred_direction_trace_cost->at(0), 1.0);
+    EXPECT_EQ(settings.scoring.undesired_direction_trace_cost->at(0), 1.0 + 0.1 * 15.0);
+    EXPECT_EQ(settings.scoring.undesired_direction_trace_cost->at(1), 1.0 + 0.1 * 7.0);
+}
+
+TEST(RouterSettingsTest, BoardSpecificOptimizationsKeepExplicitLayerValues)
+{
+    RouterSettings settings;
+    settings.layers = std::vector<LayerSettings>{
+        LayerSettings(false, false, 2.0), LayerSettings(true, true, std::nullopt), LayerSettings()};
+    settings.scoring.default_bend_cost = 0.5;
+    settings.apply_board_specific_optimizations(100.0, 100.0, {true, false, true});
+
+    // Explicit values survive, except that a non-signal layer is never routable.
+    EXPECT_FALSE(settings.layers->at(0).routable.value());
+    EXPECT_FALSE(settings.layers->at(0).preferred_direction_horizontal.value());
+    EXPECT_EQ(settings.layers->at(0).bend_cost.value(), 2.0);
+    EXPECT_FALSE(settings.layers->at(1).routable.value());
+    EXPECT_TRUE(settings.layers->at(1).preferred_direction_horizontal.value());
+    EXPECT_EQ(settings.layers->at(1).bend_cost.value(), 0.5);
+    // The non-signal layer does not flip the direction: layer 2 is the second signal layer.
+    EXPECT_TRUE(settings.layers->at(2).routable.value());
+    EXPECT_FALSE(settings.layers->at(2).preferred_direction_horizontal.value());
+    // Only two signal layers: no outer-layer surcharge.
+    EXPECT_EQ(settings.scoring.preferred_direction_trace_cost->at(0), 1.0);
+    EXPECT_EQ(settings.scoring.preferred_direction_trace_cost->at(2), 1.0);
+}
+
+TEST(RouterSettingsTest, BoardSpecificOptimizationsIfNeededOnlyReappliesOnLayerChange)
+{
+    RouterSettings settings;
+    settings.apply_board_specific_optimizations_if_needed(300.0, 200.0, {true, true});
+    ASSERT_TRUE(settings.are_board_specific_trace_costs_applied());
+    (*settings.scoring.undesired_direction_trace_cost)[0] = 9.0;
+
+    // Same layer count and costs applied: nothing happens.
+    settings.apply_board_specific_optimizations_if_needed(300.0, 200.0, {true, true});
+    EXPECT_EQ(settings.scoring.undesired_direction_trace_cost->at(0), 9.0);
+
+    // A different layer count resizes the arrays and re-initialises the costs.
+    settings.apply_board_specific_optimizations_if_needed(300.0, 200.0, {true, true, true});
+    ASSERT_EQ(settings.get_layer_count(), 3);
+    EXPECT_EQ(settings.scoring.undesired_direction_trace_cost->at(0), 1.0 + 0.1 * 15.0 + 0.2 * 3);
+
+    // Java parity quirk: setLayerCount with an unchanged count resets the costs to 1.0 but keeps the
+    // flag, so an if-needed call does NOT re-initialise them.
+    settings.set_layer_count(3);
+    EXPECT_TRUE(settings.are_board_specific_trace_costs_applied());
+    settings.apply_board_specific_optimizations_if_needed(300.0, 200.0, {true, true, true});
+    EXPECT_EQ(settings.scoring.undesired_direction_trace_cost->at(0), 1.0);
+
+    // A changed count clears the flag, and the next if-needed call applies again.
+    settings.set_layer_count(2);
+    EXPECT_FALSE(settings.are_board_specific_trace_costs_applied());
+    settings.apply_board_specific_optimizations_if_needed(300.0, 200.0, {true, true});
+    EXPECT_TRUE(settings.are_board_specific_trace_costs_applied());
+    EXPECT_EQ(settings.scoring.undesired_direction_trace_cost->at(0), 1.0 + 0.1 * 15.0);
+}
+
+TEST(RouterSettingsTest, BoardSpecificOptimizationsOnADegenerateBoardBox)
+{
+    // 0 / 0 is NaN and Java Math.round(NaN) is 0: no direction surcharge at all.
+    RouterSettings empty_box;
+    empty_box.apply_board_specific_optimizations(0.0, 0.0, {true, true});
+    EXPECT_EQ(empty_box.scoring.undesired_direction_trace_cost->at(0), 1.0);
+    EXPECT_EQ(empty_box.scoring.undesired_direction_trace_cost->at(1), 1.0);
+
+    // 100 / 0 is +Infinity and Math.round saturates at Long.MAX_VALUE.
+    RouterSettings flat_box;
+    flat_box.apply_board_specific_optimizations(0.0, 100.0, {true, true});
+    // horizontal < vertical: the first signal layer becomes vertical and gets the saturated surcharge.
+    EXPECT_FALSE(flat_box.layers->at(0).preferred_direction_horizontal.value());
+    EXPECT_EQ(flat_box.scoring.undesired_direction_trace_cost->at(0),
+              1.0 + 0.1 * static_cast<double>(std::numeric_limits<long long>::max()));
+    EXPECT_EQ(flat_box.scoring.undesired_direction_trace_cost->at(1), 1.0);
 }
 
 } // namespace freerouting::settings

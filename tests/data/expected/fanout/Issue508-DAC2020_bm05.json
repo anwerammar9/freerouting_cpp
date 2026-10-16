@@ -1,0 +1,11 @@
+{
+  "file": "Issue508-DAC2020_bm05.dsn",
+  "smd_pins": 138,
+  "vias_before": 0,
+  "traces_before": 0,
+  "completed_passes": 7,
+  "total_smd_pins": 138,
+  "escaped": 120,
+  "vias_after": 44,
+  "traces_after": 221
+}

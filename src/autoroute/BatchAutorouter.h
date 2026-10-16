@@ -48,7 +48,11 @@ public:
     int count_incomplete_connections() const;
     int count_nets_to_route() const;
     /** Alias used by AutoroutePassRunner to match Java calculateIncompleteCount. */
-    int calculate_incomplete_count() const { return count_incomplete_connections(); }
+    /**
+     * Java BatchAutorouter.calculateIncompleteCount(board): the incomplete connections of the DRC
+     * ratsnest (DesignRulesChecker.calculateAllIncompletes) of the router's current board.
+     */
+    int calculate_incomplete_count() const;
 
     /**
      * Delegates to connection_router_.route(). Java parity: BatchAutorouter.autorouteItem.
@@ -88,6 +92,20 @@ public:
     const std::vector<ExpansionCostFactor>& get_trace_costs() const { return trace_costs_; }
     void set_trace_costs(std::vector<ExpansionCostFactor> p_costs) { trace_costs_ = std::move(p_costs); }
 
+    /**
+     * The trace-cost part of the Java BatchAutorouter constructor: with preferred directions the
+     * per-layer factors come from RouterSettings.getTraceCosts(); without them every layer gets
+     * (preferred, preferred). Needs set_board/set_board_ptr and set_settings first.
+     */
+    void init_trace_costs(bool p_with_preferred_directions);
+
+    /**
+     * Java BatchAutorouter(RoutingJob): removeUnconnectedVias = !isFanoutEnabled(), preferred
+     * directions on, startRipupCosts from the settings, pull-tight accuracy (500 when unset).
+     * Needs set_board and set_settings first.
+     */
+    void apply_job_settings();
+
     int get_start_ripup_costs() const { return start_ripup_costs_; }
     void set_start_ripup_costs(int p_value) { start_ripup_costs_ = p_value; }
 
@@ -95,6 +113,10 @@ public:
     void set_trace_pull_tight_accuracy(int p_value) { trace_pull_tight_accuracy_ = p_value; }
 
     bool is_remove_unconnected_vias() const { return remove_unconnected_vias_; }
+
+    /** Java isFanoutTimedOut(): set by the fanout pre-pass of AutorouteBatchLoop. */
+    bool is_fanout_timed_out() const { return fanout_timed_out_; }
+    void set_fanout_timed_out(bool p_value) { fanout_timed_out_ = p_value; }
     void set_remove_unconnected_vias(bool p_value) { remove_unconnected_vias_ = p_value; }
 
     bool is_retain_autoroute_database() const { return retain_autoroute_database_; }
@@ -133,6 +155,7 @@ private:
     int start_ripup_costs_ = 1;
     int trace_pull_tight_accuracy_ = 500;
     bool remove_unconnected_vias_ = true;
+    bool fanout_timed_out_ = false;
     bool retain_autoroute_database_ = false;
     std::optional<geometry::planar::FloatLine> air_line_;
     std::unique_ptr<AutorouteConnectionRouter> connection_router_;

@@ -110,6 +110,13 @@ struct BoardStatisticsClearanceViolations {
     int totalCount = 0;
     /** Sum of clearance-violation depths in micrometres. Java totalViolationUm. */
     double totalViolationUm = 0.0;
+    /** Java minViolationUm / maxViolationUm / avgViolationUm. */
+    double minViolationUm = 0.0;
+    double maxViolationUm = 0.0;
+    double avgViolationUm = 0.0;
+    /** Java preExistingCount / routerIntroducedCount (the board's post-load DRC count). */
+    int preExistingCount = 0;
+    int routerIntroducedCount = 0;
 };
 
 // Sub-struct mirrors Java BoardStatisticsDifficulty
@@ -189,8 +196,19 @@ public:
     int ninety_degree_bend_count() const { return bends_.ninetyDegreeCount; }
     int forty_five_degree_bend_count() const { return bends_.fortyFiveDegreeCount; }
     int via_total_count() const { return vias_.totalCount; }
+    /**
+     * Java writes stats.vias.totalCount / stats.traces.totalCount directly (BatchFanout refreshes the
+     * counts of its progress statistics between full recalculations).
+     */
+    void set_via_and_trace_total_counts(int p_via_count, int p_trace_count)
+    {
+        vias_.totalCount = p_via_count;
+        traces_.totalCount = p_trace_count;
+    }
     int via_through_hole_count() const { return vias_.throughHoleCount; }
     int clearance_violation_count() const { return clearanceViolations_.totalCount; }
+    int clearance_violation_pre_existing_count() const { return clearanceViolations_.preExistingCount; }
+    int clearance_violation_router_introduced_count() const { return clearanceViolations_.routerIntroducedCount; }
 
 private:
     void init_from_board(board::RoutingBoard* board, const std::string& unit);

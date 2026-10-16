@@ -1,5 +1,12 @@
 #include "core/scoring/BoardStatistics.h"
 
+#include <limits>
+
+#include "board/Communication.h"
+#include "board/Unit.h"
+#include "drc/DesignRulesChecker.h"
+#include "settings/ProfileSettings.h"
+
 #include <algorithm>
 #include <cmath>
 #include <sstream>
@@ -417,12 +424,44 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
         }
     }
 
-    // Clearance violations
-    const board::BoardOutline* outline = board->get_outline();
-    if (outline != nullptr) {
-        clearanceViolations_.totalCount = outline->clearance_violation_count();
-    } else {
-        clearanceViolations_.totalCount = 0;
+    // Clearance violations (Java: DesignRulesChecker.getAllClearanceViolations over every item,
+    // with the shortfall depths converted to micrometres). Java skips this block when the
+    // statistics are created with includeClearanceViolations = false.
+    {
+        const board::Communication* communication = board->communication();
+        const int resolution = communication != nullptr && communication->get_resolution() > 0
+            ? communication->get_resolution()
+            : 1;
+        const board::Unit board_unit = communication != nullptr ? communication->get_unit() : board::Unit::MIL;
+        const double board_unit_to_um_factor =
+            board::UnitHelper::scale(1.0, board_unit, board::Unit::UM) / resolution;
+        drc::DesignRulesChecker clearance_drc(board, settings::DesignRulesCheckerSettings{});
+        const auto violations_list = clearance_drc.get_all_clearance_violations();
+        clearanceViolations_.totalCount = static_cast<int>(violations_list.size());
+        if (!violations_list.empty()) {
+            double min_violation = std::numeric_limits<double>::max();
+            double max_violation = 0.0;
+            double sum_violation = 0.0;
+            for (const auto& cv : violations_list) {
+                const double shortfall = std::max(0.0, cv->get_expected_clearance() - cv->get_actual_clearance());
+                const double shortfall_um = shortfall * board_unit_to_um_factor;
+                min_violation = std::min(min_violation, shortfall_um);
+                max_violation = std::max(max_violation, shortfall_um);
+                sum_violation += shortfall_um;
+            }
+            clearanceViolations_.totalViolationUm = sum_violation;
+            clearanceViolations_.minViolationUm = min_violation;
+            clearanceViolations_.maxViolationUm = max_violation;
+            clearanceViolations_.avgViolationUm = sum_violation / static_cast<double>(violations_list.size());
+        } else {
+            clearanceViolations_.totalViolationUm = 0.0;
+            clearanceViolations_.minViolationUm = 0.0;
+            clearanceViolations_.maxViolationUm = 0.0;
+            clearanceViolations_.avgViolationUm = 0.0;
+        }
+        clearanceViolations_.preExistingCount = board->pre_existing_clearance_violations_count;
+        clearanceViolations_.routerIntroducedCount =
+            std::max(0, clearanceViolations_.totalCount - board->pre_existing_clearance_violations_count);
     }
 
     // Difficulty. Mirrors Java BoardStatistics constructor: C = max(1, pins *

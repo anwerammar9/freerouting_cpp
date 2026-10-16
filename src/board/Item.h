@@ -79,7 +79,12 @@ public:
     virtual std::unique_ptr<Item> copy(int p_id_no) const { (void)p_id_no; return nullptr; }
 
     virtual int tile_shape_count() const { return 0; }
-    virtual ::freerouting::geometry::planar::IntOctagon get_tile_shape(int p_index) const;
+    /**
+     * Java Item.getTileShape: the exact shape p_index of this item in the default search tree
+     * (nullptr, with a warning, when the item has no board). The pointer is owned by the item's
+     * search-tree cache and stays valid until clear_derived_data().
+     */
+    virtual const ::freerouting::geometry::planar::TileShape* get_tile_shape(int p_index) const;
     virtual int shape_layer(int p_index) const override { (void)p_index; return get_layer(); }
 
     virtual std::shared_ptr<autoroute::ItemAutorouteInfo> get_autoroute_info();
@@ -157,6 +162,12 @@ public:
      * 0 <= p_no < net_count(). Mirrors Java Item.get_net_number(int).
      */
     int get_net_no(int p_no) const { return net_nos_[p_no]; }
+
+    /**
+     * Java Item.removeFromNet: removes the (last) occurrence of p_net_no from the nets of this
+     * item; false if the item is not in that net. Like Java, no derived data is touched.
+     */
+    bool remove_from_net(int p_net_no);
 
     /**
      * Makes p_net_no the (first) net of this item; ignored for net numbers that are not normal or

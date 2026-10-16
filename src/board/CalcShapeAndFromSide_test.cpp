@@ -84,7 +84,7 @@ TEST(CalcShapeAndFromSideTest, NonOrthogonalMiddleIndexUsesFallback)
     CalcShapeAndFromSide calc(*trace, 1, false, false);
 
     const planar::IntBox shape_box = calc.shape().bounding_box();
-    const planar::IntBox reference_box = trace->get_tile_shape(1).bounding_box();
+    const planar::IntBox reference_box = trace->get_tile_shape(1)->bounding_box();
     EXPECT_TRUE(boxes_equal(shape_box, reference_box)) << "shape box must equal octagon box";
 
     ASSERT_NE(calc.from_side(), nullptr);
@@ -104,7 +104,7 @@ TEST(CalcShapeAndFromSideTest, NonOrthogonalForcedEndCutReducesShape)
     CalcShapeAndFromSide calc(*trace, 2, false, false);
 
     const planar::IntBox shape_box = calc.shape().bounding_box();
-    const planar::IntBox reference_box = trace->get_tile_shape(2).bounding_box();
+    const planar::IntBox reference_box = trace->get_tile_shape(2)->bounding_box();
     EXPECT_TRUE(boxes_contained(shape_box, reference_box))
         << "cut shape must be contained in the octagon";
     EXPECT_FALSE(boxes_equal(shape_box, reference_box))
@@ -120,11 +120,12 @@ TEST(CalcShapeAndFromSideTest, OrthogonalReturnsBoundingBox)
     auto trace = make_staircase_trace();
     trace->set_board(board.get());
 
-    const planar::IntOctagon octagon = trace->get_tile_shape(1);
+    const planar::TileShape* tile_shape = trace->get_tile_shape(1);
+    ASSERT_NE(tile_shape, nullptr);
     CalcShapeAndFromSide calc(*trace, 1, true, false);
 
     EXPECT_TRUE(calc.shape().is_IntBox());
-    EXPECT_TRUE(boxes_equal(calc.shape().bounding_box(), octagon.bounding_box()));
+    EXPECT_TRUE(boxes_equal(calc.shape().bounding_box(), tile_shape->bounding_box()));
 
     ASSERT_NE(calc.from_side(), nullptr);
     EXPECT_GE(calc.from_side()->no, 0);

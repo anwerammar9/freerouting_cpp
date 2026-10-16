@@ -1,4 +1,6 @@
 #include "geometry/planar/Simplex.h"
+
+#include <cstdint>
 #include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/Direction.h"
 #include "geometry/planar/ShapeBoundingDirections.h"
@@ -324,9 +326,11 @@ IntOctagon Simplex::to_IntOctagon() const
 double Simplex::max_width() const
 {
     if (!is_bounded()) return static_cast<double>(INTEGER_MAX_VALUE);
-    FloatPoint gravity = corner_approx(0);
-    double max_dist = std::numeric_limits<double>::lowest();
-    double max_dist2 = std::numeric_limits<double>::lowest();
+    // Java parity: distances are measured from the centre of gravity (a corner lies on two border
+    // lines, which made the widths collapse) and start at Integer.MIN_VALUE.
+    FloatPoint gravity = centre_of_gravity();
+    double max_dist = static_cast<double>(std::numeric_limits<int32_t>::min());
+    double max_dist2 = static_cast<double>(std::numeric_limits<int32_t>::min());
     for (int i = 0; i < static_cast<int>(lines.size()); i++)
     {
         double d = std::abs(lines[i].signed_distance(gravity));
@@ -339,9 +343,10 @@ double Simplex::max_width() const
 double Simplex::min_width() const
 {
     if (!is_bounded()) return static_cast<double>(INTEGER_MAX_VALUE);
-    FloatPoint gravity = corner_approx(0);
-    double min_dist = std::numeric_limits<double>::max();
-    double min_dist2 = std::numeric_limits<double>::max();
+    // Java parity: measured from the centre of gravity, starting at Integer.MAX_VALUE.
+    FloatPoint gravity = centre_of_gravity();
+    double min_dist = static_cast<double>(INTEGER_MAX_VALUE);
+    double min_dist2 = static_cast<double>(INTEGER_MAX_VALUE);
     for (int i = 0; i < static_cast<int>(lines.size()); i++)
     {
         double d = std::abs(lines[i].signed_distance(gravity));
