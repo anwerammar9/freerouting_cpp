@@ -14,11 +14,11 @@
 #                            [--attempts N] [--timeout MIN] [--dry-run] [--allow-dirty]
 #   --auto            pass --auto to opencode (auto-approve tool permissions)
 #   --fallback-model  switch to this model when the primary keeps hitting provider errors
-#                     e.g. --model freellmapi/auto --fallback-model cheaperinference/glm-5.2
+#                     e.g. --model opencode/big-pickle --fallback-model opencode/glm-5.3-flash-free
 # Stop gracefully: touch STOP   (checked between iterations)
 # Extra opencode flags: OPENCODE_EXTRA_ARGS="--auto" ./loop_migration.sh
 # Reasoning effort is a MODEL variant (opencode >= 2 removed the --variant flag):
-#   LOOP_MODEL="freellmapi/auto:smart#high" ./loop_migration.sh
+#   LOOP_MODEL="opencode/beam-free:high" ./loop_migration.sh
 # ============================================================
 
 set -u
@@ -39,9 +39,10 @@ MAX_CONSECUTIVE_BLOCKED=3
 TIMEOUT_MIN=90
 FORCED_TASK=""
 # Free models only (see `opencode models`); override with --model / LOOP_MODEL.
-# freellmapi/auto:smart needs the local FreeLLMAPI server; without it the free opencode model is used.
-MODEL="${LOOP_MODEL:-freellmapi/auto:smart}"
-FALLBACK_MODEL="${LOOP_FALLBACK_MODEL:-opencode/nemotron-3-ultra-free}"
+# Default: opencode/big-pickle (free, no local server needed). Example override:
+#   LOOP_MODEL="opencode/beam-free:high" ./loop_migration.sh
+MODEL="${LOOP_MODEL:-opencode/big-pickle}"
+FALLBACK_MODEL="${LOOP_FALLBACK_MODEL:-opencode/beam-free}"
 FALLBACK_AFTER=3          # provider errors on the primary model before switching to the fallback
 FREELLMAPI_URL="${FREELLMAPI_URL:-http://127.0.0.1:3001}"
 DRY_RUN=0
