@@ -497,6 +497,52 @@ TEST(ShapeTraceEntriesPieceTest, SubstitutePieceWrapsAroundTheShape)
 }
 
 /**
+ * A U shaped trace enters and leaves the shape through edge 0, left of where
+ * the from side search stops (at the second trace, close to corner 1). Rotating
+ * the entry list around that stop adds the edge count to both entries of the U
+ * trace, so its piece has edge numbers 4..4 >= edge count. Java
+ * ShapeTraceEntries.nextSubstituteTracePiece reduces the start edge with
+ * `% edgeCount` and returns the piece (trace line, offset border line 0, trace
+ * line); the C++ used to reject it as "inconsistent edge numbers".
+ */
+TEST(ShapeTraceEntriesPieceTest, PieceWithEdgeNumbersPastTheEdgeCountIsReturned)
+{
+    auto board = make_routing_board();
+    PolylineTrace* u_trace = insert_trace(board.get(),
+                                          {IntPoint(3200, 3000), IntPoint(3200, 4500),
+                                           IntPoint(3600, 4500), IntPoint(3600, 3000)},
+                                          {3}, 50);
+    ASSERT_NE(u_trace, nullptr);
+    PolylineTrace* straight =
+        insert_trace(board.get(), {IntPoint(6500, 2000), IntPoint(6500, 8000)}, {2}, 50);
+    ASSERT_NE(straight, nullptr);
+    const geometry::planar::IntBox trace_shape(3000, 4000, 7000, 6000);
+    const CalcFromSide from_side(0);
+    ShapeTraceEntries entries(trace_shape, 0, {1}, 1, &from_side, board.get());
+
+    ASSERT_TRUE(entries.store_items(
+        {static_cast<Item*>(u_trace), static_cast<Item*>(straight)}, false, true));
+    EXPECT_EQ(entries.substitute_trace_count(), 2);
+
+    std::vector<std::unique_ptr<PolylineTrace>> pieces;
+    while (PolylineTrace* piece = entries.next_substitute_trace_piece())
+    {
+        pieces.emplace_back(piece);
+    }
+    ASSERT_EQ(pieces.size(), 2u);
+    const auto u_piece = std::find_if(pieces.begin(), pieces.end(),
+                                      [](const auto& p) { return p->get_net_nos() == std::vector<int>({3}); });
+    ASSERT_NE(u_piece, pieces.end());
+    // trace line, offset border line 0, trace line: the corners lie on the
+    // offset bottom edge y = 4000 - 77.
+    const auto& polyline = (*u_piece)->polyline();
+    ASSERT_EQ(polyline.arr.size(), 3u);
+    ASSERT_EQ(polyline.corner_count(), 2);
+    EXPECT_EQ(polyline.corner(0).to_float().y, 3923.0);
+    EXPECT_EQ(polyline.corner(1).to_float().y, 3923.0);
+}
+
+/**
  * A crossing foreign trace is cut out of the new trace shape and the cut pieces
  * are joined around the shape, so that the net of the obstacle is preserved.
  * Verified against the Java baseline: TraceShover.insert() returns true and one

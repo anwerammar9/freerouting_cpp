@@ -53,7 +53,10 @@ ALLOW_DIRTY=0
 OPENCODE_EXTRA_ARGS="${OPENCODE_EXTRA_ARGS:-}"
 
 COMMIT_PATHS=(src tests tools docs SOURCE_OF_TRUTH CMakeLists.txt JavaToCppClassMap.csv AGENTS.md CLAUDE.md)
-PROVIDER_ERROR_RE='Error from provider|Rate limit exceeded|rate_limit_error|overloaded_error|Too Many Requests|insufficient_quota|all_providers_exhausted|No available model|no_available_models|Service Unavailable|Insufficient wallet balance|insufficient_balance|Payment Required'
+# Also the free-endpoint outages seen on 2026-10-16/17 ("Upstream request failed: Endpoint is unavailable",
+# "Streaming response failed: [503] Upstream error ... Service temporarily overloaded"); they used to count as
+# failed attempts and marked T611/T611a/T611c [!] blocked without the model ever running.
+PROVIDER_ERROR_RE='Error from provider|Rate limit exceeded|rate_limit_error|overloaded_error|Too Many Requests|insufficient_quota|all_providers_exhausted|No available model|no_available_models|Service Unavailable|Insufficient wallet balance|insufficient_balance|Payment Required|Upstream request failed|Endpoint is unavailable|Upstream error|[Tt]emporarily overloaded|Streaming response failed|\[50[234]\]'
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -399,6 +402,7 @@ for ((ITERATION = 1; ITERATION <= MAX_ITERATIONS; ITERATION++)); do
     echo "============================================================"
 
     green=0
+    any_change=0
     for ((ATTEMPT = 1; ATTEMPT <= MAX_ATTEMPTS; ATTEMPT++)); do
         LOG_FILE="$LOG_DIR/$STAMP-$TASK-try$ATTEMPT.log"
         log "Attempt $ATTEMPT/$MAX_ATTEMPTS — log: $LOG_FILE"
@@ -409,6 +413,7 @@ for ((ITERATION = 1; ITERATION <= MAX_ITERATIONS; ITERATION++)); do
             echo "The previous session made no changes to the repository. Make progress on the task." > "$FAIL_FILE"
             continue
         fi
+        any_change=1
         if run_gate "$LOG_FILE" "$FAIL_FILE"; then green=1; break; fi
         log "Gate FAILED:"; head -15 "$FAIL_FILE"
     done
@@ -422,6 +427,12 @@ for ((ITERATION = 1; ITERATION <= MAX_ITERATIONS; ITERATION++)); do
             missing) log "WARNING: $TASK vanished from $TASKS_FILE"; commit_task "$TASK" "$TITLE (task line removed?)" ;;
         esac
         log "$TASK outcome: $outcome"
+    elif [[ $any_change -eq 0 ]]; then
+        # The model never changed anything (provider outage, empty answers): that says nothing about the
+        # task, so leave its status alone instead of marking it [!] blocked, and stop for a human.
+        rm -f "$FAIL_FILE"
+        log "$TASK: no attempt produced any change — leaving the task as is and stopping (model/provider problem?)."
+        exit 4
     else
         rollback
         mark_blocked "$TASK" "gate failed after $MAX_ATTEMPTS attempts on $STAMP (logs: .migration-logs/$STAMP-$TASK-try*.log)"
