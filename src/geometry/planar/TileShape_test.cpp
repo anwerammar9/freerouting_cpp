@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <memory>
 #include <string>
 #include <tuple>
@@ -349,6 +350,26 @@ INSTANTIATE_TEST_SUITE_P(AllTileKinds, TileShapeCutoutTest,
             + tile_kind_name(std::get<1>(p_info.param));
     });
 
+
+// Java TileShape.nearestBorderPoint returns the exact foot on the border line,
+// so containsOnBorderLineNo finds that line. The rounded C++ foot of a diagonal
+// border line was off the line and the lookup returned -1.
+TEST(TileShapeNearestBorderPointTest, FootOnADiagonalBorderIsOnThatBorderLine)
+{
+    // the box (0,0)-(100,100) with the lower left corner cut along x + y = 40
+    const IntOctagon octagon = IntOctagon(0, 0, 100, 100, -60, 60, 40, 160).normalize();
+    const TileShape& shape = octagon;
+    const IntPoint from(10, 15); // outside, nearest to the cut; foot (17.5, 22.5)
+    const std::unique_ptr<Point> foot = shape.nearest_border_point(from);
+    ASSERT_NE(nullptr, foot);
+    EXPECT_NEAR(17.5, foot->to_float().x, kTolerance);
+    EXPECT_NEAR(22.5, foot->to_float().y, kTolerance);
+    const int line_no = shape.contains_on_border_line_no(*foot);
+    ASSERT_GE(line_no, 0);
+    const IntVector dir = shape.border_line(line_no).direction();
+    EXPECT_EQ(std::abs(dir.x), std::abs(dir.y));
+    EXPECT_NE(0, dir.x);
+}
 
 } // namespace
 } // namespace planar

@@ -357,9 +357,10 @@ CalcFromSide ForcedPadAlgo::calc_from_side(const geometry::planar::TileShape& p_
 
     for (int i = 0; i < offset_shape->border_line_count(); ++i)
     {
-        geometry::planar::IntOctagon check_shape = calc_check_shape_for_from_side(p_shape, p_shape_center, offset_shape->border_line(i));
+        std::unique_ptr<geometry::planar::TileShape> check_shape =
+            calc_check_shape_for_from_side(p_shape, p_shape_center, offset_shape->border_line(i));
 
-        if (board_->check_trace_shape(check_shape, p_layer, empty_arr, p_cl_class, nullptr))
+        if (board_->check_trace_shape(*check_shape, p_layer, empty_arr, p_cl_class, nullptr))
         {
             // Java passes a null border point here; use origin as placeholder.
             return CalcFromSide(i, geometry::planar::FloatPoint(0.0, 0.0));
@@ -368,8 +369,9 @@ CalcFromSide ForcedPadAlgo::calc_from_side(const geometry::planar::TileShape& p_
 
     for (int i = 0; i < offset_shape->border_line_count(); ++i)
     {
-        geometry::planar::IntOctagon check_shape = calc_check_shape_for_from_side(p_shape, p_shape_center, offset_shape->border_line(i));
-        if (board_->check_trace_shape(check_shape, p_layer, empty_arr, 0, nullptr))
+        std::unique_ptr<geometry::planar::TileShape> check_shape =
+            calc_check_shape_for_from_side(p_shape, p_shape_center, offset_shape->border_line(i));
+        if (board_->check_trace_shape(*check_shape, p_layer, empty_arr, 0, nullptr))
         {
             // Java passes a null border point here; use origin as placeholder.
             return CalcFromSide(i, geometry::planar::FloatPoint(0.0, 0.0));
@@ -379,9 +381,10 @@ CalcFromSide ForcedPadAlgo::calc_from_side(const geometry::planar::TileShape& p_
     return CalcFromSide::NOT_CALCULATED;
 }
 
-geometry::planar::IntOctagon ForcedPadAlgo::calc_check_shape_for_from_side(const geometry::planar::TileShape& p_shape,
-                                                                           const geometry::planar::Point& p_shape_center,
-                                                                           const geometry::planar::Line& p_border_line)
+std::unique_ptr<geometry::planar::TileShape> ForcedPadAlgo::calc_check_shape_for_from_side(
+    const geometry::planar::TileShape& p_shape,
+    const geometry::planar::Point& p_shape_center,
+    const geometry::planar::Line& p_border_line)
 {
     (void)p_shape;
     geometry::planar::FloatPoint shape_center = p_shape_center.to_float();
@@ -396,21 +399,29 @@ geometry::planar::IntOctagon ForcedPadAlgo::calc_check_shape_for_from_side(const
     {
         center_int = shape_center.round();
     }
-    geometry::planar::IntPoint offset_int = offset_projection.round();
-    geometry::planar::IntVector curr_dir = p_border_line.direction();
+    const geometry::planar::IntPoint offset_int = offset_projection.round();
+    const geometry::planar::IntVector curr_dir = p_border_line.direction();
 
+    // Java: Line(shapeCenter, dir), Line(shapeCenter, dir.turn45Degree(2)),
+    // Line(offsetProjection.round(), dir). The C++ once ended the third line at
+    // center + dir instead of offset + dir and returned the orthogonal bounding
+    // octagon of the result instead of the thin offset shape, so the check shape
+    // was far too fat and calc_from_side fell through to NOT_CALCULATED.
     std::vector<geometry::planar::Line> line_arr;
-    line_arr.push_back(geometry::planar::Line(center_int, geometry::planar::IntPoint(center_int.x + curr_dir.x, center_int.y + curr_dir.y)));
-    line_arr.push_back(geometry::planar::Line(center_int, geometry::planar::IntPoint(center_int.x - curr_dir.y, center_int.y + curr_dir.x)));
-    line_arr.push_back(geometry::planar::Line(offset_int, geometry::planar::IntPoint(center_int.x + curr_dir.x, center_int.y + curr_dir.y)));
+    line_arr.push_back(geometry::planar::Line(
+        center_int, geometry::planar::IntPoint(center_int.x + curr_dir.x, center_int.y + curr_dir.y)));
+    line_arr.push_back(geometry::planar::Line(
+        center_int, geometry::planar::IntPoint(center_int.x - curr_dir.y, center_int.y + curr_dir.x)));
+    line_arr.push_back(geometry::planar::Line(
+        offset_int, geometry::planar::IntPoint(offset_int.x + curr_dir.x, offset_int.y + curr_dir.y)));
 
     geometry::planar::Polyline check_line(line_arr);
     std::unique_ptr<geometry::planar::TileShape> result = check_line.offset_shape(1, 0);
     if (result)
     {
-        return result->bounding_shape(geometry::planar::OrthogonalBoundingDirections::INSTANCE);
+        return result;
     }
-    return geometry::planar::IntOctagon::EMPTY;
+    return std::make_unique<geometry::planar::IntOctagon>(geometry::planar::IntOctagon::EMPTY);
 }
 
 bool ForcedPadAlgo::in_front_of_pad(const geometry::planar::Line& p_line,

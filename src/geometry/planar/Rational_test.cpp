@@ -338,7 +338,11 @@ TEST(RationalInteropTest, LineSideOfRationalPoint)
 {
     const Line line(IntPoint(0, 0), IntPoint(2, 0));
     const RationalPoint rp(BigInt(1), BigInt(1), BigInt(1));
-    EXPECT_EQ(line.side_of(rp), Side::ON_THE_LEFT);
+    // Java Line.sideOf(Point) is the negated point form: the shipped 2.1.0 jar
+    // gives onTheRight for a RationalPoint above a +x line, the same as for an
+    // IntPoint. This test used to expect ON_THE_LEFT (the C++ returned the point
+    // form for RationalPoints only, T611d).
+    EXPECT_EQ(line.side_of(rp), Side::ON_THE_RIGHT);
 }
 
 TEST(RationalInteropTest, LineIntersectionProducesRationalPoint)

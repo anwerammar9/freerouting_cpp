@@ -72,7 +72,7 @@ public:
                                 int p_cl_class);
 
 private:
-    static geometry::planar::IntOctagon calc_check_shape_for_from_side(const geometry::planar::TileShape& p_shape,
+    static std::unique_ptr<geometry::planar::TileShape> calc_check_shape_for_from_side(const geometry::planar::TileShape& p_shape,
                                                                        const geometry::planar::Point& p_shape_center,
                                                                        const geometry::planar::Line& p_border_line);
 

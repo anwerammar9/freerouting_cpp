@@ -111,3 +111,36 @@ Java) were missing pieces of the Java `Polyline` constructors.
 
 Effect: every `offset_shapes` / `lines are parallel` warning gone on Issue026; Issue107 incomplete 127 -> 114 and
 42 -> 55 wires. Guarded by 3 gtests in `Polyline_test.cpp`.
+
+## `LineSegment::to_simplex` was inverted (T611a — 2026-10-18)
+
+- Java `LineSegment.toSimplex` chooses each end line with `endPoint().sideOf(start)` / `startPoint().sideOf(end)` —
+  the side of the **point** relative to the line. Java `Line.sideOf(Point)` is the **negation** of that, and the C++
+  `Line::side_of(point)` ports `Line.sideOf`. The port called the line form, so both end lines came out turned
+  around and the four half planes never enclosed anything: the simplex of **every** segment was empty. That is what
+  made the Java-faithful `PolylineTrace::get_trace_connection_shape` look like a "degenerate shape" problem.
+- Fixed with a local `point_side_of(point, line)` in LineSegment.cpp. It does not use `Point::side_of(Line)`
+  virtually because the C++ overloads are inconsistent: `FloatPoint::side_of(Line)` has the line form's sign and
+  `Line::side_of(const Point&)` hands a RationalPoint to the point form (T611d).
+- Every other `sideOf` in LineSegment.java either compares two sides with each other or uses the line form, so it is
+  sign-safe. `TileShape::rotate_approx` builds `LineSegment(polyline, 0)` (out of range) exactly like Java
+  TileShape.java:694 — Java parity, left alone.
+- Guarded by `LineSegmentToSimplexTest` (8 directions, orthogonal / 45 degree / any angle, both ways); 13 related tests
+  fail without the fix.
+
+## `side_of` forms made consistent (T611d — 2026-10-18)
+
+- `FloatPoint::side_of(Line)` (C++ only; Java FloatPoint is not a Point) now returns the point form like
+  `IntPoint`/`RationalPoint::side_of(Line)`, and `Line::side_of(const Point&)` returns the line form for every point
+  type (it delegated to the point form for a RationalPoint). Verified against the 2.1.0 jar; no production caller
+  changed behaviour (non-integral line intersections are FloatPoints in C++). See 01_MEMORY gotcha 43.
+
+## Exact perpendicular projection (T611 — 2026-10-18)
+
+- `IntPoint::perpendicular_projection` is now Java's: BigInt arithmetic, an `IntPoint` for an integral foot, else a
+  `RationalPoint` on the line (it truncated with int64 division and could overflow for board coordinates).
+- `TileShape::nearest_border_point` / `nearest_point` return `std::unique_ptr<Point>` like Java (they returned
+  `std::optional<IntPoint>` and `static_cast` the projection to `IntPoint&`, which would have been UB for a
+  RationalPoint); the initial nearest corner is the exact line intersection (Java `corner(i)`), not the rounded
+  `corner()`. New `contains_on_border_line_no(const Point&)`.
+- Removed the source of the `CalcFromSide: this.no >= 0 expected` flood (0 on all shakedown boards, Java 0).

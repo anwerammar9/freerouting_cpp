@@ -214,7 +214,10 @@ std::unique_ptr<Simplex> LineSegment::to_simplex() const
 {
     std::vector<Line> line_arr;
     line_arr.reserve(4);
-    if (start_.side_of(end_point_exact()) == Side::ON_THE_RIGHT)
+    // Java `endPoint().sideOf(start)` is the side of the POINT relative to the
+    // line (Point::side_of(Line)). Using the line form Line::side_of(point), its
+    // negation, once inverted both end lines and every segment simplex was empty.
+    if (end_point_exact().side_of(start_) == Side::ON_THE_RIGHT)
     {
         line_arr.push_back(start_.opposite());
     }
@@ -224,7 +227,7 @@ std::unique_ptr<Simplex> LineSegment::to_simplex() const
     }
     line_arr.push_back(middle_);
     line_arr.push_back(middle_.opposite());
-    if (end_.side_of(start_point_exact()) == Side::ON_THE_RIGHT)
+    if (start_point_exact().side_of(end_) == Side::ON_THE_RIGHT)
     {
         line_arr.push_back(end_.opposite());
     }

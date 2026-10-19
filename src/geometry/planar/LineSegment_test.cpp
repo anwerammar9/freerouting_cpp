@@ -1,5 +1,9 @@
 #include "geometry/planar/LineSegment.h"
 
+#include "geometry/planar/IntBox.h"
+#include "geometry/planar/Polyline.h"
+#include "geometry/planar/Simplex.h"
+
 #include <gtest/gtest.h>
 
 namespace freerouting::geometry::planar {
@@ -53,6 +57,50 @@ TEST(LineSegmentTest, SortEndpointsKeepsExactPoints)
     EXPECT_DOUBLE_EQ(-10.0, sorted.start_point_exact().to_float().x);
     EXPECT_DOUBLE_EQ(0.5, sorted.end_point_exact().to_float().x);
 }
+
+
+// Java LineSegment.toSimplex picks the end lines with `endPoint().sideOf(start)`,
+// the side of the point relative to the line. The C++ once called the line form
+// (Line::side_of(point) is Java Line.sideOf(Point), its negation), which turned
+// both end lines around, so the simplex of every segment came out empty.
+struct ToSimplexCase
+{
+    IntPoint from;
+    IntPoint to;
+};
+
+class LineSegmentToSimplexTest : public ::testing::TestWithParam<ToSimplexCase>
+{
+};
+
+TEST_P(LineSegmentToSimplexTest, IsTheZeroWidthSegmentBetweenTheCorners)
+{
+    const ToSimplexCase& c = GetParam();
+    const Polyline polyline = Polyline::from_corners({c.from, c.to});
+    ASSERT_EQ(3u, polyline.arr.size());
+    const std::unique_ptr<Simplex> simplex = LineSegment(polyline, 1).to_simplex();
+    ASSERT_FALSE(simplex->is_empty());
+    EXPECT_EQ(1, simplex->dimension());
+    EXPECT_TRUE(simplex->contains(c.from));
+    EXPECT_TRUE(simplex->contains(c.to));
+    const IntBox box = simplex->bounding_box();
+    EXPECT_EQ(std::min(c.from.x, c.to.x), box.ll.x);
+    EXPECT_EQ(std::max(c.from.x, c.to.x), box.ur.x);
+    EXPECT_EQ(std::min(c.from.y, c.to.y), box.ll.y);
+    EXPECT_EQ(std::max(c.from.y, c.to.y), box.ur.y);
+    // nothing beyond the end points
+    EXPECT_FALSE(simplex->contains(IntPoint(2 * c.to.x - c.from.x, 2 * c.to.y - c.from.y)));
+}
+
+INSTANTIATE_TEST_SUITE_P(AllDirections, LineSegmentToSimplexTest,
+                         ::testing::Values(ToSimplexCase{IntPoint(50, 500), IntPoint(350, 500)},
+                                           ToSimplexCase{IntPoint(350, 500), IntPoint(50, 500)},
+                                           ToSimplexCase{IntPoint(100, 50), IntPoint(100, 400)},
+                                           ToSimplexCase{IntPoint(100, 400), IntPoint(100, 50)},
+                                           ToSimplexCase{IntPoint(50, 450), IntPoint(350, 750)},
+                                           ToSimplexCase{IntPoint(350, 450), IntPoint(50, 750)},
+                                           ToSimplexCase{IntPoint(50, 500), IntPoint(350, 620)},
+                                           ToSimplexCase{IntPoint(350, 620), IntPoint(50, 500)}));
 
 } // namespace
 } // namespace freerouting::geometry::planar

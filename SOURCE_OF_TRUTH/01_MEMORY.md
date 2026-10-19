@@ -115,6 +115,13 @@ ctest --test-dir build --output-on-failure
 41. **Java points can be rational; C++ geometry often rounds (T117)**: Java `Line.intersection` returns a `RationalPoint` for non-integral intersections and compares exactly. The C++ returns a `FloatPoint` there, and `Polyline::corner(i)` / `LineSegment::start_point()` give *rounded* IntPoints. Any equality / ordering / side test that Java does on corners or segment end points must use the exact point (`LineSegment::start_point_exact()`, `arr[i].intersection(arr[i+1])` + `Point::equals`), otherwise split/normalize oscillate between p and round(p) forever. The DSN reader is guarded by ctest `DsnReaderJavaOracle` (117 boards vs the Java oracle, ~20 s) - run it after any geometry/board change.
 42. **Expansion room lifetime = Java GC (T611)**: items' ObstacleExpansionRooms (ItemAutorouteInfo) outlive an AutorouteEngine and hold doors to its free-space rooms. Whenever an engine frees rooms (clear(), destructor) it must also drop the item autoroute infos (`clear_all_item_temporary_autoroute_data`) and the cached drills (`DrillPageArray::reset`); rooms removed during a search are retired, not freed, until the next reset. Violations show up as `__dynamic_cast` crashes in `AutorouteEngine::complete_neighbour_rooms`.
 
+43. **Java has two opposite `sideOf`s (T611a)**: `Point.sideOf(Line)` is the side of the point relative to the line,
+    `Line.sideOf(Point)` is its **negation**. C++ `Line::side_of(point)` ports the line form; when the Java code says
+    `point.sideOf(line)` you must negate it (or use the point form), never swap the receiver silently - that bug
+    made `LineSegment::to_simplex` empty for every segment. Since T611d every `Point::side_of(Line)` override is the
+    point form and every `Line::side_of(point)` overload the line form, for Int/Float/RationalPoint alike
+    (`PointSideOfTest` pins it).
+
 ## Dependency Graph (What to Migrate Next)
 
 ```

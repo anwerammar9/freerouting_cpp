@@ -47,6 +47,9 @@ public:
     double get_length() const override;
 
     int tile_shape_count() const override;
+    /** Java PolylineTrace.getTraceConnectionShape -> PolylineTraceGeometry.connectionShape. */
+    std::shared_ptr<geometry::planar::TileShape> get_trace_connection_shape(
+        const datastructures::ShapeTree& p_tree, int p_index) const override;
     /** Java PolylineTrace.calculateTreeShapes -> ShapeSearchTree.calculateTreeShapes(PolylineTrace). */
     std::vector<std::shared_ptr<geometry::planar::TileShape>> calculate_tree_shapes(
         const ShapeSearchTree& p_search_tree) const override;

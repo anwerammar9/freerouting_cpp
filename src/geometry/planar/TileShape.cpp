@@ -121,6 +121,34 @@ int TileShape::contains_on_border_line_no(const IntPoint& p_point) const
     return containing_line_no;
 }
 
+int TileShape::contains_on_border_line_no(const Point& p_point) const
+{
+    if (const auto* int_point = dynamic_cast<const IntPoint*>(&p_point))
+    {
+        return contains_on_border_line_no(*int_point);
+    }
+    int line_count = border_line_count();
+    if (line_count == 0)
+    {
+        return -1;
+    }
+    int containing_line_no = -1;
+    for (int i = 0; i < line_count; i++)
+    {
+        Side side_of = border_line(i).side_of(p_point);
+        if (side_of == Side::ON_THE_LEFT)
+        {
+            // p_point outside the convex shape
+            return -1;
+        }
+        if (side_of == Side::COLLINEAR)
+        {
+            containing_line_no = i;
+        }
+    }
+    return containing_line_no;
+}
+
 int TileShape::equals_corner(const IntPoint& p_point) const
 {
     int line_count = border_line_count();
@@ -304,11 +332,11 @@ double TileShape::smallest_radius() const
     return border_distance(centre_of_gravity());
 }
 
-std::optional<IntPoint> TileShape::nearest_point(const IntPoint& p_from_point) const
+std::unique_ptr<Point> TileShape::nearest_point(const IntPoint& p_from_point) const
 {
     if (!is_outside(p_from_point))
     {
-        return p_from_point;
+        return std::make_unique<IntPoint>(p_from_point);
     }
     return nearest_border_point(p_from_point);
 }
@@ -322,18 +350,17 @@ std::optional<FloatPoint> TileShape::nearest_point_approx(const FloatPoint& p_fr
     return nearest_border_point_approx(p_from_point);
 }
 
-std::optional<IntPoint> TileShape::nearest_border_point(const IntPoint& p_from_point) const
+std::unique_ptr<Point> TileShape::nearest_border_point(const IntPoint& p_from_point) const
 {
     int line_count = border_line_count();
     if (line_count == 0)
     {
-        return std::nullopt;
+        return nullptr;
     }
     FloatPoint from_point_f = p_from_point.to_float();
     if (line_count == 1)
     {
-        std::unique_ptr<Point> projection = p_from_point.perpendicular_projection(border_line(0));
-        return std::optional<IntPoint>(static_cast<IntPoint&>(*projection));
+        return p_from_point.perpendicular_projection(border_line(0));
     }
     double min_dist = std::numeric_limits<double>::max();
     int min_dist_ind = 0;
@@ -350,7 +377,15 @@ std::optional<IntPoint> TileShape::nearest_border_point(const IntPoint& p_from_p
         }
     }
 
-    IntPoint nearest_point = corner(min_dist_ind);
+    // Java corner(i) = lines[i].intersection(lines[i - 1]), exact. The C++ corner()
+    // is rounded, so intersect the lines here (a FloatPoint where Java has a
+    // RationalPoint, see 01_MEMORY gotcha 41).
+    const int prev_corner_line = (min_dist_ind == 0) ? line_count - 1 : min_dist_ind - 1;
+    std::unique_ptr<Point> nearest_point = border_line(min_dist_ind).intersection(border_line(prev_corner_line));
+    if (nearest_point == nullptr)
+    {
+        nearest_point = std::make_unique<IntPoint>(corner(min_dist_ind));
+    }
 
     int prev_ind = line_count - 2;
     int curr_ind = line_count - 1;
@@ -358,18 +393,17 @@ std::optional<IntPoint> TileShape::nearest_border_point(const IntPoint& p_from_p
     for (int next_ind = 0; next_ind < line_count; next_ind++)
     {
         std::unique_ptr<Point> projection = p_from_point.perpendicular_projection(border_line(curr_ind));
-        IntPoint projected_point = static_cast<IntPoint&>(*projection);
         if ((!corner_is_bounded(curr_ind)
-                || border_line(prev_ind).side_of(projected_point) == Side::ON_THE_RIGHT)
+                || border_line(prev_ind).side_of(*projection) == Side::ON_THE_RIGHT)
             && (!corner_is_bounded(next_ind)
-                || border_line(next_ind).side_of(projected_point) == Side::ON_THE_RIGHT))
+                || border_line(next_ind).side_of(*projection) == Side::ON_THE_RIGHT))
         {
-            FloatPoint projected_point_f = projected_point.to_float();
-            double curr_dist = projected_point_f.distance_square(from_point_f);
+            FloatPoint projection_f = projection->to_float();
+            double curr_dist = projection_f.distance_square(from_point_f);
             if (curr_dist < min_dist)
             {
                 min_dist = curr_dist;
-                nearest_point = projected_point;
+                nearest_point = std::move(projection);
             }
         }
         prev_ind = curr_ind;

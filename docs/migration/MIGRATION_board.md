@@ -369,3 +369,18 @@ tree consistent incl. the out-of-range guard, first-corner reduction, last-corne
 - `Pin::is_obstacle` / `Via::is_obstacle` ported; `RoutingBoard::change_plane_as_obstacle`, `get_smd_pins`, non-const
   `get_outline` added. `opt_changed_area` takes the trace costs and follows Java's changed-area lifecycle.
 
+
+## Trace connection shape + ForcedPadAlgo check shape (T611a — 2026-10-18)
+
+- `PolylineTrace::get_trace_connection_shape` ports Java `PolylineTraceGeometry.connectionShape`: the zero-width
+  simplex of line segment `index + 1`, simplified. The base `Item` fallback (tree shape) is now only used by item
+  types without a Java override. Divergence: when the end lines are diagonal Java simplifies to a degenerate
+  `IntOctagon`, which Java keeps non-empty; the C++ IntOctagon calls it empty (01_MEMORY gotcha 15), so the C++
+  keeps the identical Simplex in that case (T611e decides whether to change IntOctagon itself).
+- `ForcedPadAlgo::calc_check_shape_for_from_side` had two port errors against Java
+  `ForcedPadRouter.calcCheckShapeForFromSide`: the third line went through `center + dir` instead of
+  `offsetProjection.round() + dir`, and it returned the orthogonal bounding octagon instead of the thin
+  `offsetShape(1, 0)`. Identical for axis-parallel border lines, but for a diagonal one the box covers the whole
+  square spanned by the check segment, so `calc_from_side` rejected free sides and often ended in `NOT_CALCULATED`
+  (the source of `in_front_of_pad: p_from_side out of range`; Issue034 141 -> 78 of those). Guarded by
+  `ForcedPadAlgoTest.CalcFromSideChecksTheThinSegmentOfADiagonalSide` (returns 4 instead of 1 without the fix).

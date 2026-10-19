@@ -3,6 +3,7 @@
 #include "geometry/planar/Direction.h"
 #include "geometry/planar/Limits.h"
 #include "geometry/planar/Rational.h"
+#include "geometry/planar/Side.h"
 #include "datastructures/Signum.h"
 
 #include <algorithm>
@@ -407,7 +408,8 @@ Side Line::side_of(const Point& p_point) const
     }
     if (const RationalPoint* rp = dynamic_cast<const RationalPoint*>(&p_point))
     {
-        return rp->side_of(*this);
+        // Java Line.sideOf(Point) = point.sideOf(this).negate()
+        return SideUtils::negate(rp->side_of(*this));
     }
     return side_of(p_point.to_float());
 }

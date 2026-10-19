@@ -220,6 +220,8 @@ if(BUILD_TESTS)
         ${CMAKE_SOURCE_DIR}/src/board/Item_order_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ItemIsRoutable_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/PolylineTraceChange_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/board/PolylineTraceConnectionShape_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/board/ForcedPadAlgo_test.cpp
         ${CMAKE_SOURCE_DIR}/src/core/scoring/BoardStatistics_test.cpp
         ${CMAKE_SOURCE_DIR}/src/core/BoardFileDetails_test.cpp
     )
@@ -282,6 +284,7 @@ if(BUILD_TESTS)
         ${CMAKE_SOURCE_DIR}/src/designforms/specctra/DsnReader_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ShapeSearchTree45Degree_test.cpp
         ${CMAKE_SOURCE_DIR}/src/designforms/specctra/SessionWriter_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/designforms/specctra/SesReader_test.cpp
         ${CMAKE_SOURCE_DIR}/src/designforms/specctra/parser/SpecctraDsnStreamReader_test.cpp
         ${CMAKE_SOURCE_DIR}/src/designforms/specctra/parser/ParserShape_test.cpp
         ${CMAKE_SOURCE_DIR}/src/designforms/specctra/parser/ShapeWrite_test.cpp

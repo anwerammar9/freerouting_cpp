@@ -231,20 +231,44 @@ Side IntPoint::side_of(const Line& p_line) const
 
 std::unique_ptr<Point> IntPoint::perpendicular_projection(const Line& p_line) const
 {
-    // Simplified - returns closest point on line
-    IntVector v = p_line.direction();
-    int64_t vxvx = v.x * v.x;
-    int64_t vyvy = v.y * v.y;
-    int64_t denominator = vxvx + vyvy;
+    // Port of Java IntPoint.perpendicularProjection: exact BigInteger arithmetic,
+    // an IntPoint if the projection is integral, else a RationalPoint. The C++
+    // once truncated with int64 division, so a non-integral projection landed
+    // beside the line (TileShape::contains_on_border_line_no then returned -1,
+    // the "CalcFromSide: this.no >= 0 expected" flood) and the products could
+    // overflow for board coordinates.
+    using datastructures::BigInt;
+    const IntVector v = p_line.direction();
+    const BigInt vxvx = BigInt(v.x) * v.x;
+    const BigInt vyvy = BigInt(v.y) * v.y;
+    const BigInt vxvy = BigInt(v.x) * v.y;
+    BigInt denominator = vxvx + vyvy;
+    const BigInt det = BigInt(p_line.a.x) * p_line.b.y - BigInt(p_line.a.y) * p_line.b.x;
+    const BigInt point_x(x);
+    const BigInt point_y(y);
 
-    if (denominator == 0)
-        return std::make_unique<IntPoint>(p_line.a.x, p_line.a.y);
+    BigInt proj_x = vxvx * point_x + vxvy * point_y + det * v.y;
+    BigInt proj_y = vxvy * point_x + vyvy * point_y - det * v.x;
 
-    int64_t det = p_line.a.x * p_line.b.y - p_line.a.y * p_line.b.x;
-    int64_t proj_x = (vxvx * x + v.x * v.y * y + det * v.y) / denominator;
-    int64_t proj_y = (v.x * v.y * x + vyvy * y - det * v.x) / denominator;
-
-    return std::make_unique<IntPoint>(proj_x, proj_y);
+    if (denominator != 0)
+    {
+        if (denominator < 0)
+        {
+            denominator = -denominator;
+            proj_x = -proj_x;
+            proj_y = -proj_y;
+        }
+        if (proj_x % denominator == 0 && proj_y % denominator == 0)
+        {
+            proj_x /= denominator;
+            proj_y /= denominator;
+            // Java projX.intValue(): the coordinates of an integral projection of a
+            // board point fit an int.
+            return std::make_unique<IntPoint>(static_cast<int64_t>(proj_x), static_cast<int64_t>(proj_y));
+        }
+    }
+    // Java parity: a zero denominator (degenerate line) also ends here.
+    return std::make_unique<RationalPoint>(proj_x, proj_y, denominator);
 }
 
 int IntPoint::compare_x(const Point& p_other) const
@@ -369,8 +393,11 @@ Side FloatPoint::side_of(const Line& p_line) const
     double v2x = static_cast<double>(p_line.b.x - p_line.a.x);
     double v2y = static_cast<double>(p_line.b.y - p_line.a.y);
     double det = v1x * v2y - v1y * v2x;
-    if (det > 0) return Side::ON_THE_LEFT;
-    if (det < 0) return Side::ON_THE_RIGHT;
+    // The point form, like IntPoint/RationalPoint::side_of(Line) and Java
+    // Point.sideOf(Line) (Java FloatPoint.sideOf(a, b)): the side of this point
+    // relative to the line. It once returned the line form's sign.
+    if (det < 0) return Side::ON_THE_LEFT;
+    if (det > 0) return Side::ON_THE_RIGHT;
     return Side::COLLINEAR;
 }
 

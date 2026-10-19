@@ -10,6 +10,7 @@
 #include "geometry/planar/Direction.h"
 #include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/LineSegment.h"
+#include "geometry/planar/Simplex.h"
 #include "logger/FRLogger.h"
 #include "rules/Net.h"
 #include "rules/NetClass.h"
@@ -131,6 +132,32 @@ int PolylineTrace::tile_shape_count() const
         return 0;
     }
     return static_cast<int>(std::max<int64_t>(polyline_->arr.size() - 2, 0));
+}
+
+std::shared_ptr<geometry::planar::TileShape> PolylineTrace::get_trace_connection_shape(
+    const datastructures::ShapeTree& p_tree, int p_index) const
+{
+    (void)p_tree;
+    if (p_index < 0 || p_index >= tile_shape_count())
+    {
+        logger::FRLogger::instance().warn("PolylineTrace.get_trace_connection_shape index out of range");
+        return nullptr;
+    }
+    // Java PolylineTraceGeometry.connectionShape: the zero-width simplex of the
+    // p_index + 1-th line segment.
+    geometry::planar::LineSegment curr_line_segment(*polyline_, p_index + 1);
+    std::unique_ptr<geometry::planar::Simplex> simplex = curr_line_segment.to_simplex();
+    std::unique_ptr<geometry::planar::TileShape> result = simplex->simplify();
+    // Java parity (divergence): the shape is 1-dimensional, and when its end lines
+    // are diagonal Java simplifies it to a degenerate IntOctagon, which Java keeps
+    // non-empty (IntOctagon.isEmpty is `this == EMPTY`). The C++ IntOctagon treats
+    // every degenerate octagon as empty (01_MEMORY gotcha 15), so keep the
+    // geometrically identical Simplex instead of losing the connection shape.
+    if (result->is_empty() && !simplex->is_empty())
+    {
+        return std::shared_ptr<geometry::planar::TileShape>(std::move(simplex));
+    }
+    return std::shared_ptr<geometry::planar::TileShape>(std::move(result));
 }
 
 std::vector<std::shared_ptr<geometry::planar::TileShape>> PolylineTrace::calculate_tree_shapes(

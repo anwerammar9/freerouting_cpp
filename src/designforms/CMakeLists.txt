@@ -33,6 +33,7 @@ add_library(freerouting_designforms STATIC
     specctra/parser/Wiring.cpp
     specctra/BoardCountsDump.cpp
     specctra/DsnReader.cpp
+    specctra/SesReader.cpp
     specctra/parser/WriteScopeParameter.cpp
 )
 

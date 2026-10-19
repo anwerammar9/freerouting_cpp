@@ -917,6 +917,13 @@ inverting its expectation (+1 element) → **ctest 755/755** + run_tests PASSED.
   the corner loop of `calculate_next_trace` kept calling `calculate_next_trace_corners` without ever advancing
   `current_to_door_index_` — Issue107 span forever (16.7M warnings, OOM-killed) once pins stopped being routable.
   Why the intersection is empty at all is open as **T611c**.
+- **2026-10-18 (T611 shakedown, 5th divergence — T611a)**: the trace connection shape used by `MazeSearchAlgo` and
+  `FoundConnectionLocator` is now Java's segment centre line instead of the clearance-compensated tree shape (the
+  blocker was an inverted `LineSegment::to_simplex`, see MIGRATION_geometry.md), and the ForcedPadAlgo from-side check
+  shape is Java's (MIGRATION_board.md). Same-day before -> after, default settings: Issue026 incomplete 22 -> 18
+  (Java 0); Issue107 incomplete 45 -> 45, 243 s -> 29 s, `CalcFromSide: this.no >= 0` 256 -> 3; Issue034 timed out at
+  pass 3 -> finishes 18 passes in 182 s with 107 incomplete (Java 2). The "empty target shape" warning left on Issue026
+  (2x) comes from a **Pin** start item whose start room does not contain the pin centre — T611c.
 
 ## BatchAutorouter job settings (found during T307, 2026-10-14)
 

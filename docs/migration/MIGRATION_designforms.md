@@ -385,3 +385,18 @@ E2E boards (T601–T609) — C++ reader vs Java oracle:
   the first token difference.
 - `host_cad` / `host_version` are `std::optional` (Java null) in `Communication::SpecctraParserInfo`,
   `ReadScopeParameter` and `BoardMetadata`: KiCad writes `(host_version "")`, which Java writes back.
+
+## SesReader (T203 — 2026-10-19)
+
+- `src/designforms/specctra/SesReader.{h,cpp}` ports Java `io.specctra.SesReader` (413 lines; the Fusion script
+  export is out of scope) and `SesImportSummary.h` the result record. `SesReader::read(std::istream&,
+  RoutingBoard&)` throws `std::runtime_error` where Java throws IOException (missing `(session <name>` header,
+  lexer failure); per-item failures are counted in `errors_encountered` like Java.
+- Java quirks kept: the session coordinates are **divided** by `dsnToBoard(1) / resolution` and the transform base
+  offset is not applied (SesWriter writes with base 0; every tested board has factor 1.0); wires and vias are
+  inserted USER_FIXED with the default net class clearance classes; via padstack names lose `.N` suffixes
+  (`replaceAll("\\.\\d+", "")`); a wire without a polygon_path (conduction area) counts as success.
+- Verified against the 2.1.0 jar on the 5 DSN/SES pairs of tests/data (`SesReaderOracleTest`): import summary,
+  trace/via counts after `insertTrace` normalization, corner and half-width sums and a via-position checksum are
+  identical. `SesReaderTest.RoundTripThroughTheSessionWriter` closes the loop with the T202 writer.
+- Not yet called from the CLI: DRC mode (T701), RoutingJobScheduler (T702), CompositeBoardInput (T710).

@@ -76,6 +76,8 @@ public:
     bool contains(const FloatPoint& p_point, double p_tolerance) const;
     Side side_of_border(const FloatPoint& p_point, double p_tolerance) const;
     int contains_on_border_line_no(const IntPoint& p_point) const;
+    /** Java containsOnBorderLineNo(Point): exact for a RationalPoint too. */
+    int contains_on_border_line_no(const Point& p_point) const;
 
     /**
      * If p_point is equal to a corner of this shape, the number of that corner
@@ -109,9 +111,11 @@ public:
     double distance(const FloatPoint& p_point) const;
     double border_distance(const FloatPoint& p_point) const;
     double smallest_radius() const;
-    std::optional<IntPoint> nearest_point(const IntPoint& p_from_point) const;
+    /** Java nearestPoint(Point): exact (a RationalPoint for a non-integral projection), null if no border. */
+    std::unique_ptr<Point> nearest_point(const IntPoint& p_from_point) const;
     std::optional<FloatPoint> nearest_point_approx(const FloatPoint& p_from_point) const;
-    std::optional<IntPoint> nearest_border_point(const IntPoint& p_from_point) const;
+    /** Java nearestBorderPoint(Point): exact (a RationalPoint for a non-integral projection), null if no border. */
+    std::unique_ptr<Point> nearest_border_point(const IntPoint& p_from_point) const;
     std::optional<FloatPoint> nearest_border_point_approx(const FloatPoint& p_from_point) const;
     std::vector<FloatPoint> nearest_border_points_approx(const FloatPoint& p_from_point, int p_count) const;
     int index_of_nearest_corner(const IntPoint& p_from_point) const;

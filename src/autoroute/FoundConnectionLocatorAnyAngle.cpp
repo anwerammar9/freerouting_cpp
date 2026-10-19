@@ -20,6 +20,7 @@ namespace autoroute {
 using geometry::planar::FloatLine;
 using geometry::planar::FloatPoint;
 using geometry::planar::IntPoint;
+using geometry::planar::Point;
 using geometry::planar::Side;
 using geometry::planar::TileShape;
 
@@ -46,15 +47,15 @@ std::vector<FloatPoint> FoundConnectionLocatorAnyAngle::calculate_next_trace_cor
                     "FoundConnectionLocatorAnyAngle::calculate_next_trace_corners: no target shape");
                 return result;
             }
-            std::optional<IntPoint> nearest_point_int =
+            std::unique_ptr<Point> nearest_point_exact =
                 current_target_shape_->nearest_point(current_from_point_.round());
-            if (!nearest_point_int)
+            if (!nearest_point_exact)
             {
                 logger::FRLogger::instance().warn(
                     "FoundConnectionLocatorAnyAngle::calculate_next_trace_corners: no nearest target point");
                 return result;
             }
-            FloatPoint nearest_point = nearest_point_int->to_float();
+            FloatPoint nearest_point = nearest_point_exact->to_float();
             ++current_to_door_index_;
             result.push_back(nearest_point);
         }
@@ -284,15 +285,15 @@ std::vector<FloatPoint> FoundConnectionLocatorAnyAngle::calculate_next_trace_cor
                 "FoundConnectionLocatorAnyAngle::calculate_next_trace_corners: no target shape at the end of the trace");
             return result;
         }
-        std::optional<IntPoint> nearest_point_int =
+        std::unique_ptr<Point> nearest_point_exact =
             current_target_shape_->nearest_point(current_from_point_.round());
-        if (!nearest_point_int)
+        if (!nearest_point_exact)
         {
             logger::FRLogger::instance().warn(
                 "FoundConnectionLocatorAnyAngle::calculate_next_trace_corners: no nearest target point");
             return result;
         }
-        FloatPoint nearest_point = nearest_point_int->to_float();
+        FloatPoint nearest_point = nearest_point_exact->to_float();
         result_corner = nearest_point;
         if (left_tangent_point && nearest_point.side_of(current_from_point_, *left_tangent_point) == Side::ON_THE_LEFT)
         {

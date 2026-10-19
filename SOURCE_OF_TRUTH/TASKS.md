@@ -521,8 +521,7 @@ real boards like Java as soon as possible.
 All 874+ unit tests use synthetic fixtures; no real board has ever been routed by the C++ core. Do this before
 stacking the rest of the pipeline on top.
 
-- [!] T611 | deps: T117,T202,T009,T010b,T011b,T506a,T008,T007 | Shakedown: route Issue026, Issue107, Issue034 with the interim BatchAutorouter
-  - blocked: gate failed after 3 attempts on 20261016-234321 (logs: .migration-logs/20261016-234321-T611-try*.log)
+- [~] T611 | deps: T117,T202,T009,T010b,T011b,T506a,T008,T007 | Shakedown: route Issue026, Issue107, Issue034 with the interim BatchAutorouter
   - spec: SOURCE_OF_TRUTH/plans/M3_shakedown.md (section T611)
   - cpp: tools/first_divergence.py (+ fixes in whatever the diff points at)
   - what: run Java and C++ with `-mt 1`, same `-mp`, optimizer off (isolate the router); `first_divergence.py` compares
@@ -638,8 +637,49 @@ stacking the rest of the pipeline on top.
     `debug/DebugControl.check()` is not ported (the C++ logs unconditionally when the flag is on). No router call
     sites instrumented yet — next is to add the `compare_trace_*` records to `BatchAutoroute`/`MazeSearchAlgo` so
     the two logs are comparable. Build green, ctest 1124/1124.
-- [!] T611a | deps: - | PolylineTrace.getTraceConnectionShape + degenerate-shape handling in TileShape
-  - blocked: gate failed after 3 attempts on 20261016-234328 (logs: .migration-logs/20261016-234328-T611a-try*.log)
+  - progress (2026-10-18): the 2026-10-16 `[!]` was spurious (the loop's model endpoint was down, no attempt was
+    made). **Fifth divergence fixed with T611a** (`LineSegment::to_simplex` inverted, Trace connection shape now
+    Java's) plus `ForcedPadAlgo::calc_check_shape_for_from_side`. Same-day before/after, `-mt 1` defaults:
+    Issue026 incomplete 22 -> **18** (Java 0); Issue107 45 -> 45 but 243 s -> **29 s**, `CalcFromSide` warnings
+    256 -> 3, empty-target warning 1 -> 0 (Java 5 unrouted); Issue034 **timed out** at pass 3 before, now finishes
+    18 passes in 182 s, incomplete 107 (Java 2). Java logs contain none of the remaining C++ warnings
+    (`CalcFromSide: this.no >= 0`, `ShapeTraceEntries.next_substitute_trace_piece`,
+    `ForcedPadAlgo.in_front_of_pad: p_from_side out of range`, `FoundConnectionLocator: empty target shape`), so
+    each is a divergence still to chase; `CalcFromSide` (465x Issue026) is the largest on the fast board.
+  - progress (2026-10-18): **sixth divergence fixed** — `IntPoint::perpendicular_projection` truncated with int64
+    division (and could overflow), while Java IntPoint.perpendicularProjection computes with BigInteger and returns a
+    RationalPoint when the foot is not integral. The truncated foot lay beside the border line, so
+    `contains_on_border_line_no` returned -1 in `CalcFromSide(IntPoint, TileShape)`: that was the whole
+    `CalcFromSide: this.no >= 0 expected` flood. Ported exactly; `TileShape::nearest_border_point` / `nearest_point`
+    now return `std::unique_ptr<Point>` like Java (exact nearest corner via line intersection) and
+    `contains_on_border_line_no(const Point&)` was added; callers CalcFromSide, ShapeTraceEntries and
+    FoundConnectionLocatorAnyAngle updated. Effect: `CalcFromSide` warnings Issue026 465 -> 0, Issue034 4228 -> 0,
+    Issue107 3 -> 0; `in_front_of_pad` 15 -> 0 / 116 -> 0; runs 25-35 % faster (Issue034 197 s -> 134 s); routed
+    counts unchanged (Issue026 incomplete 18, Issue107 45, Issue034 ~110). Tests: `PointProjectionTest` (3),
+    `TileShapeNearestBorderPointTest`, `CalcFromSideTest.FromPointNearestToADiagonalSideHasThatSide`; all fail on
+    the old projection. ctest 1285/1285, run_tests PASSED.
+    Measuring note: Issue026 is bit-for-bit deterministic (3 runs, same SES md5), but Issue034 gave 107 vs 110
+    incomplete for the same code when the run shared the CPU with ctest — time-limit dependent; measure on an idle
+    machine. Remaining C++-only warnings: `ShapeTraceEntries.next_substitute_trace_piece: inconsistent edge
+    numbers` (138x Issue026, 42x Issue107, ~3000x Issue034) is now the largest — next to chase; then the 2
+    empty-target hits (T611c, waiting on a decision).
+  - finding (2026-10-18, **fix awaiting the user's go-ahead**, a first edit was declined — do not re-apply
+    unasked): `ShapeTraceEntries::next_substitute_trace_piece` (ShapeTraceEntries.cpp ~646) rejects
+    `first->edge_no >= edge_count`, but Java ShapeTraceEntries.java:246-266 allows it — edge numbers keep counting
+    past the last edge when an entry wraps around the shape, and Java reduces them with `edgeIndex % edgeCount`.
+    All 3141 `inconsistent edge numbers` warnings on the three boards are such Java-valid cases (none has a
+    negative index or edge_diff), i.e. each one is a substitute trace piece the C++ drops. Proposed fix: keep only
+    the `edge_count <= 0 || edge_diff < 0 || first->edge_no < 0` guard.
+- [x] T611a | deps: - | PolylineTrace.getTraceConnectionShape + degenerate-shape handling in TileShape
+  - result: the real cause was not degenerate-shape handling but `LineSegment::to_simplex()`: Java tests
+    `endPoint().sideOf(start)` (point form), the C++ called `start_.side_of(end_point)` (line form = its negation),
+    so both end lines were flipped and the simplex of EVERY segment was empty. Fixed with a `point_side_of` helper
+    (also correct for RationalPoint, see T611d). Added the Java `PolylineTrace::get_trace_connection_shape`
+    override; it keeps the Simplex where `simplify()` would yield a degenerate IntOctagon (C++-empty, gotcha 15;
+    see T611e). Also fixed `ForcedPadAlgo::calc_check_shape_for_from_side` (third line ended at center + dir
+    instead of offset + dir, and the bounding octagon was returned instead of Java's thin offset shape). New tests:
+    `LineSegmentToSimplexTest` (8 directions), `PolylineTraceConnectionShapeTest` (2), `ForcedPadAlgoTest` (2);
+    each verified to fail without its fix. ctest 1279/1279, run_tests PASSED. Board numbers under T611.
   - java: board/trace/PolylineTrace.java:918 -> PolylineTraceGeometry.connectionShape (`new LineSegment(lines,
     index + 1).toSimplex().simplify()`)
   - cpp: src/board/PolylineTrace.{h,cpp} (override `get_trace_connection_shape`), src/geometry/planar/TileShape.cpp
@@ -662,8 +702,21 @@ stacking the rest of the pipeline on top.
     board is already empty), so it is latent until the router gets far enough to trigger a restore.
   - done when: a gtest shows a board swapped inside the loop/optimizer is the one the manager writes; the CLI SES
     reflects a post-restore board.
-- [!] T611c | deps: - | Empty target shape in FoundConnectionLocator (why `intersection_of` is empty)
-  - blocked: gate failed after 3 attempts on 20261016-234334 (logs: .migration-logs/20261016-234334-T611c-try*.log)
+- [ ] T611c | deps: - | Empty target shape in FoundConnectionLocator (why `intersection_of` is empty)
+  - progress (2026-10-18): unblocked (the `[!]` was an endpoint outage). After T611a, Issue107 and Issue034 no
+    longer emit the warning, but Issue026 now emits it twice. Both hits are a **Pin** start item (entry 0,
+    connection shape = the pin centre point (1084100,-845500)) whose start room (dim 2, bbox
+    (1083397,-851255)-(1255503,-827751)) does not contain that centre. In Java own-net items are not obstacles, so
+    the start room should overlap its pin: compare the start room of that connection with the Java harness
+    (gotcha 29) before touching the locator.
+  - progress (2026-10-18): **concrete divergence found, fix awaiting a decision from the user.**
+    `MazeSearchAlgo::init` intersects each start door's connection shape with the room's **bounding box**
+    (`get_shape()`) and `continue`s on an empty result; Java MazeSearchEngine.java:1059-1061 intersects with the
+    exact room shape and never skips (`centreOfGravity()` of an empty shape = 0/0 = NaN sorting value). The
+    locator uses the exact shape (`get_shape_tile()`), hence "empty target shape" for a pin centre that lies in
+    the room's bbox but not in the room. Options: (a) faithful — exact intersection, NaN centre, the locator
+    aborts like Java; (b) documented divergence — exact intersection, skip empty. A first attempt at (a) was
+    declined; do not re-apply without the user's choice.
   - java: autoroute/path/FoundConnectionLocator.java:164-166 (`targetShape.intersection(startDoor.room.getShape())`),
     geometry/planar/TileShape.java:310 (`nearestPointApprox`), 365 (`nearestBorderPointApprox`)
   - cpp: src/autoroute/FoundConnectionLocator.cpp (the guard added in T611 is the symptom fix),
@@ -676,6 +729,36 @@ stacking the rest of the pipeline on top.
     really produces a non-empty intersection for the same connection.
   - done when: Issue107 routes without the "empty target shape at the start item" warning, or the warning is proven
     to match a Java connection failure; ctest green.
+
+- [x] T611d | deps: - | Point/Line `side_of` sign consistency (found in T611a)
+  - result: `FloatPoint::side_of(Line)` now returns the point form (was the line form's sign) and
+    `Line::side_of(const Point&)` negates for a RationalPoint (returned the point form). Audit via temporary
+    `[[deprecated]]` markers: 15 production call sites, all Java line-form uses or sign-safe comparisons, none
+    calling `FloatPoint::side_of(Line)` directly; Line::intersection yields FloatPoint (not RationalPoint) for
+    non-integral points, so no routing change (Issue026/034/107 wires+vias identical). `point_side_of` helper in
+    LineSegment.cpp removed. New `PointSideOfTest` (Int/Float/Rational, both forms, via Point&);
+    `RationalInteropTest.LineSideOfRationalPoint` corrected from ON_THE_LEFT to ON_THE_RIGHT, verified against the
+    2.1.0 jar (`line.sideOf(rational above +x line)` = onTheRight). ctest 1280/1280, run_tests PASSED.
+  - java: geometry/planar/Line.java:111 (`Line.sideOf(Point)` = negated `Point.sideOf(Line)`), IntPoint.java:113,
+    RationalPoint.java:233, FloatPoint.java:258 (Java FloatPoint has no `sideOf(Line)` and is not a Point)
+  - cpp: src/geometry/planar/Geometry.cpp (`FloatPoint::side_of(const Line&)`), src/geometry/planar/Vector.cpp
+    (`Line::side_of(const Point&)`)
+  - what: `IntPoint::side_of(Line)` / `RationalPoint::side_of(Line)` give the POINT form (Java), but
+    `FloatPoint::side_of(Line)` returns the LINE form (det > 0 -> LEFT), and `Line::side_of(const Point&)` returns
+    the line form for Int/FloatPoint but `rp->side_of(*this)` (point form) for a RationalPoint. A call through
+    `Point&` therefore flips with the dynamic type. Audit every caller (grep `side_of(`) for which form it expects,
+    make both C++-only overloads consistent, and drop the `point_side_of` workaround in LineSegment.cpp.
+  - done when: gtests pin both forms for all three point types; DsnReaderJavaOracle and ctest green; shakedown
+    board numbers (T611) unchanged or closer to Java.
+- [ ] T611e | deps: - | IntOctagon::is_empty / dimension vs Java (degenerate octagons)
+  - java: geometry/planar/IntOctagon.java:92 (`isEmpty` = `this == EMPTY`), :127 (`dimension` 0/1 for degenerate)
+  - cpp: src/geometry/planar/IntOctagon.cpp, src/autoroute/Sorted45DegreeRoomNeighbours.cpp (`java_is_empty`)
+  - what: gotcha 15 — the C++ treats every degenerate octagon as empty, so `dimension()` never returns 0 or 1 for
+    an octagon. Contained so far by local helpers (Sorted45DegreeRoomNeighbours) and the Simplex fallback in
+    `PolylineTrace::get_trace_connection_shape`. Measure what switching to Java semantics changes (ctest, the
+    DsnReaderJavaOracle, T611 board numbers) and either switch or document why not; remove the workarounds if
+    switching.
+  - done when: decision recorded in 01_MEMORY gotcha 15 with the measured numbers; ctest green.
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 
@@ -969,7 +1052,17 @@ net classes, keepouts) equal Java's. T110 adds the count dump used as acceptance
   - done when: `Issue103-Board-Routed.dsn` loaded and written without routing gives an SES token-equal
     to Java's (generate the Java SES once with the jar, store it in tests/data/expected/).
   - result: Routes (Resolution + reduced Parser scope), library_out (via padstacks, layer range from non-null shapes, attach off), network_out (per net in net-number order, items in Java item-list order, wires with snapped end points and duplicate-corner removal, vias, signal-layer conduction areas with holes, fixed states). RoutingBoard::get_connectable_items now includes ConductionAreas like Java's Connectable. tools/ses_diff.py (token compare with --eps and the scope path of the first difference) and the dev flag `freerouting --write-ses <dsn> <out.ses>` (load + write, no routing). Golden SES from the Java jar (DsnReader.readBoard + SesWriter.write, no routing) for empty_board, TestSensel, Issue029 and Issue103-Board-Routed: SessionWriter_test (6 cases incl. Issue420's (host_version "")) is byte-identical; a batch over all tests/data boards (Java SesDump vs `--write-ses`) gives byte-identical SES for all 116 boards Java can load (Issue006 is rejected by both). That batch found that SpecctraParserInfo/ReadScopeParameter/BoardMetadata stored Java-null host_cad/host_version as empty strings; they are std::optional now. The finishAutoroute variant of the spec (CLI with router disabled) is left to T422/T601.
-- [ ] T203 | deps: T202 | SesReader (enables round-trip tests, `-de x.dsn x.ses` resume, C++-side DRC on an SES)
+- [x] T203 | deps: T202 | SesReader (enables round-trip tests, `-de x.dsn x.ses` resume, C++-side DRC on an SES)
+  - result: `src/designforms/specctra/SesReader.{h,cpp,_test.cpp}` + `SesImportSummary.h`, a faithful port (Java
+    quirks kept: SES coordinates are divided by `dsnToBoard(1) / resolution` with no base offset, items are
+    USER_FIXED, padstack names lose `\.\d+` suffixes, a wire without polygon_path counts as success).
+    `SesReader::layer_structure_of` ports the parser LayerStructure(board LayerStructure) ctor. Tests: a Java
+    oracle over the 5 DSN/SES pairs in tests/data (Issue026, Issue269, Issue508, Issue593, Natural_Tone_Preamp;
+    summary, trace/via counts, corner and half-width sums and a via-position checksum from the 2.1.0 jar all
+    equal), a SessionWriter -> SesReader round trip on Issue026, header rejection, unknown-net error count.
+    Not wired into the CLI yet (Java callers: Freerouting.java:442 DRC mode = T701, RoutingJobScheduler = T702,
+    CompositeBoardInput = new T710). Class map: SesReader ported, SesImportSummary header_only, and the stale
+    SesWriter row -> SessionWriter (ported in T202). ctest 1293/1293, run_tests PASSED.
   - spec: SOURCE_OF_TRUTH/plans/M2_ses_io.md (section T203)
   - java: io/specctra/SesReader.java (413), SesImportSummary.java (15). Skip `saveSpecctraSessionSesAsFusionScriptScr`
     (parser/SessionToFusion, Fusion export is out of scope).
@@ -1093,6 +1186,16 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     list and route the SES bytes through `job.output`.
   - done when: a gtest shows `job.input` holding the DSN bytes/filename/format of a loaded design, a missing input file
     aborting the CLI, and the session listing the job; the CLI still writes the same SES.
+- [ ] T710 | deps: T203,T709,T204a,T306a | CompositeBoardInput: DSN + SES (or KiCad JSON session) composite board input
+  - java: management/CompositeBoardInput.java (whole; KiCad JSON session import is out of scope - log and skip)
+  - cpp: src/management/CompositeBoardInput.{h,cpp,_test.cpp}
+  - what: Java loads the DSN and then imports the session data onto `job.board` with `SesReader.read`
+    (CompositeBoardInput.java:284-298); this is the `-de x.dsn x.ses` resume path. Port the Specctra half.
+    `assembleBoard` also sets `job.input` (BoardFileDetails, T709), merges Default -> DsnFileSettings ->
+    RulesFileSettings (T306a) -> ApiSettings, auto-locates `<design>.rules` and applies it with RulesReader
+    (T204a), then `applyBoardSpecificOptimizations`; hence the deps.
+  - done when: a gtest loads Issue026 DSN + its SES through the composite input and gets the T203 oracle counts
+    (89 traces / 10 vias); ctest green.
 - [ ] T705 | deps: T601,T602,T603,T604,T605,T606,T607,T608,T609,T610,T006 | Final docs sync: regenerate 02_PROGRESS/03_MISSING/INDEX from the CSV + E2E_STATUS; archive WP-10 increment logs to docs/migration/history/
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T705)
 
