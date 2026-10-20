@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <set>
 
 #include "board/ConductionArea.h"
@@ -10,6 +11,8 @@
 #include "board/ComponentObstacleArea.h"
 #include "board/Padstack.h"
 #include "board/Trace.h"
+#include "geometry/planar/Polyline.h"
+#include "rules/BoardRules.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Vector.h"
 #include "geometry/planar/Shape.h"
@@ -65,6 +68,105 @@ std::shared_ptr<geometry::planar::TileShape> DrillItem::get_trace_connection_sha
     (void)p_index;
     return std::make_shared<geometry::planar::IntBox>(
         geometry::planar::TileShape::get_instance(get_center()));
+}
+
+geometry::planar::IntBox DrillItem::get_bounding_box() const
+{
+    // Java starts from IntBox.EMPTY = (CRIT_INT, CRIT_INT, -CRIT_INT, -CRIT_INT), whose union with a
+    // box is that box; the C++ IntBox::EMPTY is (0, 0, -1, -1), so the first shape box starts it.
+    std::optional<geometry::planar::IntBox> result;
+    for (int i = 0; i < tile_shape_count(); ++i)
+    {
+        if (const geometry::planar::Shape* curr_shape = get_shape(i))
+        {
+            const geometry::planar::IntBox curr_box = curr_shape->bounding_box();
+            result = result.has_value() ? result->union_with(curr_box) : curr_box;
+        }
+    }
+    return result.value_or(geometry::planar::IntBox::EMPTY);
+}
+
+void DrillItem::move_by(const geometry::planar::Vector& p_vector)
+{
+    namespace fp = geometry::planar;
+    const fp::IntPoint old_center = get_center();
+    // remember the contact situation of this drill item to traces on each layer. Java keeps them
+    // in a TreeSet<TraceInfo> whose compareTo only compares the layer (descending), so the first
+    // contact found on a layer wins.
+    struct TraceInfo
+    {
+        int layer;
+        int half_width;
+        int clearance_class_index;
+    };
+    std::vector<TraceInfo> contact_trace_info;
+    for (Item* curr_contact : get_normal_contacts())
+    {
+        auto* curr_trace = dynamic_cast<Trace*>(curr_contact);
+        if (curr_trace == nullptr)
+        {
+            continue;
+        }
+        const int layer = curr_trace->get_layer();
+        const bool layer_known = std::any_of(contact_trace_info.begin(), contact_trace_info.end(),
+                                             [layer](const TraceInfo& p_info) { return p_info.layer == layer; });
+        if (!layer_known)
+        {
+            contact_trace_info.push_back({layer, curr_trace->get_half_width(), curr_trace->get_clearance_class()});
+        }
+    }
+    std::sort(contact_trace_info.begin(), contact_trace_info.end(),
+              [](const TraceInfo& p_a, const TraceInfo& p_b) { return p_a.layer > p_b.layer; });
+
+    // Java Item.moveBy: remove from the search trees, translate (DrillItem.translateBy clears the
+    // derived shapes) and insert again. No undo in the C++ port.
+    BasicBoard* board = get_board();
+    const fp::FloatPoint float_vector = p_vector.to_float();
+    const fp::IntPoint new_center(old_center.x + static_cast<int64_t>(std::llround(float_vector.x)),
+                                  old_center.y + static_cast<int64_t>(std::llround(float_vector.y)));
+    if (board != nullptr && board->get_search_tree_manager() != nullptr)
+    {
+        board->get_search_tree_manager()->remove(this);
+    }
+    set_center(new_center);
+    clear_derived_data();
+    if (board == nullptr)
+    {
+        return;
+    }
+    if (board->get_search_tree_manager() != nullptr)
+    {
+        board->get_search_tree_manager()->insert(this);
+    }
+
+    // Insert a Trace from the old center to the new center, on all layers, where
+    // this DrillItem was connected to a Trace.
+    std::vector<fp::IntPoint> connect_points;
+    connect_points.push_back(old_center);
+    // Make sure, that the traces will remain 90- or 45-degree.
+    const rules::AngleRestriction angle_restriction = board->get_rules().get_trace_angle_restriction();
+    if (angle_restriction == rules::AngleRestriction::RIGHT)
+    {
+        connect_points.push_back(old_center.ninety_degree_corner(new_center, true));
+    }
+    else if (angle_restriction == rules::AngleRestriction::FORTY_FIVE)
+    {
+        connect_points.push_back(old_center.fortyfive_degree_corner(new_center, true));
+    }
+    connect_points.push_back(new_center);
+    for (const TraceInfo& curr_trace_info : contact_trace_info)
+    {
+        for (const fp::IntPoint& curr_point : connect_points)
+        {
+            if (!board->get_bounding_box().contains(curr_point))
+            {
+                logger::FRLogger::instance().warn("LayeredBoard.insert_trace: input point out of range");
+            }
+        }
+        board->insert_trace(std::make_shared<fp::Polyline>(fp::Polyline::from_corners(connect_points)),
+                            curr_trace_info.layer, curr_trace_info.half_width, get_net_nos(),
+                            curr_trace_info.clearance_class_index, FixedState::NOT_FIXED);
+    }
 }
 
 void DrillItem::clear_derived_data()

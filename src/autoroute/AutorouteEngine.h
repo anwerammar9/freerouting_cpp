@@ -103,12 +103,12 @@ public:
 
     /**
      * Creates and registers an incomplete free space expansion room with an
-     * exact Simplex shape and a contained shape. Mirrors Java
+     * exact shape and a contained shape (dynamic types kept). Mirrors Java
      * AutorouteEngine.addIncompleteExpansionRoom(TileShape, int, TileShape)
      * with a non-null shape.
      */
-    IncompleteFreeSpaceExpansionRoom* add_incomplete_expansion_room(const geometry::planar::Simplex& p_shape,
-        int p_layer, const geometry::planar::Simplex& p_contained_shape);
+    IncompleteFreeSpaceExpansionRoom* add_incomplete_expansion_room(const geometry::planar::TileShape& p_shape,
+        int p_layer, const geometry::planar::TileShape& p_contained_shape);
 
     /**
      * Creates and registers a whole-plane incomplete free space expansion
@@ -117,7 +117,7 @@ public:
      * used for maze search start rooms and drill expansion rooms.
      */
     IncompleteFreeSpaceExpansionRoom* add_incomplete_expansion_room(WholePlaneShapeTag p_shape_kind,
-        int p_layer, const geometry::planar::Simplex& p_contained_shape);
+        int p_layer, const geometry::planar::TileShape& p_contained_shape);
 
     /**
      * Returns the first incomplete expansion room of the engine database or

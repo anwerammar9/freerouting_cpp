@@ -70,7 +70,7 @@ public:
 
     IntOctagon bounding_octagon() const { return *this; }
 
-    bool contains(const FloatPoint& p_point) const;
+    bool contains(const FloatPoint& p_point) const override;
     bool is_contained_in(const IntBox& p_box) const override;
     bool is_contained_in(const IntOctagon& p_other) const override;
     bool intersects(const IntOctagon& p_other) const;

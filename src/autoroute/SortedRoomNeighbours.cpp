@@ -194,7 +194,7 @@ SortedRoomNeighbours::SortedRoomNeighbours(ExpansionRoom* p_from_room,
     CompleteExpansionRoom* p_completed_room)
     : from_room_(p_from_room)
     , completed_room_(p_completed_room)
-    , room_shape_(std::make_shared<fp::Simplex>(p_completed_room->get_shape_tile()))
+    , room_shape_(p_completed_room->get_shape_tile().clone())
 {
 }
 
@@ -318,7 +318,7 @@ bool SortedRoomNeighbours::insert_door_ok(ExpansionRoom* p_room1, ExpansionRoom*
 std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours(ExpansionRoom* p_room,
     int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree, int p_room_id_no)
 {
-    const fp::Simplex room_simplex = p_room->get_shape_tile();
+    const fp::TileShape& room_simplex = p_room->get_shape_tile();
     CompleteExpansionRoom* completed_room = nullptr;
     std::unique_ptr<CompleteFreeSpaceExpansionRoom> owned_completed_room;
     if (dynamic_cast<IncompleteFreeSpaceExpansionRoom*>(p_room) != nullptr)
@@ -514,7 +514,7 @@ void SortedRoomNeighbours::calculate_incomplete_rooms_with_empty_neighbours(Obst
     {
         return;
     }
-    const fp::Simplex room_simplex = p_room->get_shape_tile();
+    const fp::TileShape& room_simplex = p_room->get_shape_tile();
     const int line_count = room_simplex.border_line_count();
     for (int i = 0; i < line_count; i++)
     {
@@ -537,8 +537,8 @@ void SortedRoomNeighbours::calculate_incomplete_rooms_with_empty_neighbours(Obst
             continue;
         }
         IncompleteFreeSpaceExpansionRoom* new_room =
-            p_autoroute_engine->add_incomplete_expansion_room(new_room_shape->to_Simplex(), p_room->get_layer(),
-                new_contained_shape->to_Simplex());
+            p_autoroute_engine->add_incomplete_expansion_room(*new_room_shape, p_room->get_layer(),
+                *new_contained_shape);
         if (new_room == nullptr)
         {
             continue;
@@ -665,7 +665,8 @@ bool SortedRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeSearchTree*
         // Only the shape of an incomplete free space room may be enlarged.
         return false;
     }
-    const fp::Simplex room_simplex = current_incomplete_room->get_shape_tile();
+    // Java: Simplex roomSimplex = currentIncompleteRoom.getShape().toSimplex();
+    const fp::Simplex room_simplex = current_incomplete_room->get_shape_tile().to_Simplex();
     const double room_shape_area = room_simplex.area();
 
     int remove_edge_no = -1;
@@ -720,7 +721,7 @@ bool SortedRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeSearchTree*
         return false;
     }
 
-    const fp::Simplex contained_shape = current_incomplete_room->get_contained_shape_tile();
+    const fp::TileShape& contained_shape = current_incomplete_room->get_contained_shape_tile();
     board::ShapeSearchTree::CompleteShapeInput input;
     input.shape = &enlarged_shape;
     input.contained_shape = &contained_shape;
@@ -755,8 +756,8 @@ bool SortedRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeSearchTree*
         + ", removeEdge=" + std::to_string(remove_edge_no)
         + ", old_bounds=" + room_simplex.bounding_box().to_string()
         + ", newBounds=" + new_room.shape->bounding_box().to_string());
-    current_incomplete_room->set_shape_tile(new_room.shape->to_Simplex());
-    current_incomplete_room->set_contained_shape_tile(new_room.contained_shape->to_Simplex());
+    current_incomplete_room->set_shape_tile(*new_room.shape);
+    current_incomplete_room->set_contained_shape_tile(*new_room.contained_shape);
     return true;
 }
 
@@ -769,7 +770,7 @@ void SortedRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngine* p_aut
     }
     const size_t last_neighbour_index = sorted_neighbours_.size() - 1;
     size_t prev_neighbour_index = last_neighbour_index;
-    const fp::Simplex room_simplex = from_room_->get_shape_tile();
+    const fp::TileShape& room_simplex = from_room_->get_shape_tile();
 
     for (size_t next_neighbour_index = 0; next_neighbour_index <= last_neighbour_index; next_neighbour_index++)
     {
@@ -850,8 +851,8 @@ void SortedRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngine* p_aut
                         std::unique_ptr<fp::TileShape> cut_half_plane = fp::TileShape::get_instance(cut_line);
                         if (cut_half_plane != nullptr && !cut_half_plane->is_empty())
                         {
-                            free_space_room->set_shape_tile(free_space_room->get_shape_tile().intersection(
-                                cut_half_plane->to_Simplex()));
+                            free_space_room->set_shape_tile(*fp::TileShape::intersection_of(
+                                free_space_room->get_shape_tile(), *cut_half_plane));
                         }
                         // Otherwise room.contained_shape would no longer be
                         // contained in the shape after cutting off the corner.
@@ -925,7 +926,7 @@ void SortedRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngine* p_aut
                     if (new_contained_shape != nullptr && !new_contained_shape->is_empty())
                     {
                         IncompleteFreeSpaceExpansionRoom* new_room = p_autoroute_engine->add_incomplete_expansion_room(
-                            new_room_shape, from_room_->get_layer(), new_contained_shape->to_Simplex());
+                            new_room_shape, from_room_->get_layer(), *new_contained_shape);
                         if (new_room != nullptr)
                         {
                             auto* new_door = new ExpansionDoor(completed_room_, new_room, 1);

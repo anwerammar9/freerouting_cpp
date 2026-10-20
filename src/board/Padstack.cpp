@@ -162,9 +162,13 @@ std::vector<std::unique_ptr<geometry::planar::Direction>> Padstack::get_trace_ex
     {
         return result;
     }
-    // Currently implemented only for box shapes, mirroring Java.
-    if (dynamic_cast<const geometry::planar::IntBox*>(curr_shape) == nullptr
-        && dynamic_cast<const geometry::planar::IntOctagon*>(curr_shape) == nullptr)
+    // Currently implemented only for box shapes, mirroring Java (`instanceof IntBox ||
+    // instanceof IntOctagon`). Tile shapes are not Shapes in the C++ port: a padstack keeps them
+    // in a ConvexTileShape adapter (01_MEMORY gotcha 35).
+    const auto* tile_shape = dynamic_cast<const geometry::planar::ConvexTileShape*>(curr_shape);
+    if (tile_shape == nullptr
+        || (dynamic_cast<const geometry::planar::IntBox*>(&tile_shape->tile()) == nullptr
+            && dynamic_cast<const geometry::planar::IntOctagon*>(&tile_shape->tile()) == nullptr))
     {
         return result;
     }

@@ -57,9 +57,13 @@ std::string describe_bounds(const fp::IntBox& p_bounds)
  * Name of the physical shape class of p_shape, used in the trace messages
  * (Java getClass().getSimpleName()).
  */
-std::string describe_shape_type(const fp::Simplex& p_shape)
+std::string describe_shape_type(const fp::TileShape& p_shape)
 {
-    return p_shape.is_IntBox() ? "IntBox" : (p_shape.is_IntOctagon() ? "IntOctagon" : "Simplex");
+    if (dynamic_cast<const fp::IntBox*>(&p_shape) != nullptr)
+    {
+        return "IntBox";
+    }
+    return dynamic_cast<const fp::IntOctagon*>(&p_shape) != nullptr ? "IntOctagon" : "Simplex";
 }
 
 } // namespace
@@ -372,7 +376,7 @@ CompleteExpansionRoom* Sorted45DegreeRoomNeighbours::calculate(ExpansionRoom* p_
 std::unique_ptr<Sorted45DegreeRoomNeighbours> Sorted45DegreeRoomNeighbours::calculate_neighbours(ExpansionRoom* p_room,
     int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree, int p_room_id_no)
 {
-    const fp::Simplex room_shape_simplex = p_room->get_shape_tile();
+    const fp::TileShape& room_shape_simplex = p_room->get_shape_tile();
     const fp::IntOctagon room_oct = room_shape_simplex.bounding_octagon();
 
     CompleteExpansionRoom* completed_room = nullptr;
@@ -490,7 +494,10 @@ std::unique_ptr<Sorted45DegreeRoomNeighbours> Sorted45DegreeRoomNeighbours::calc
             {
                 if (SortedRoomNeighbours::insert_door_ok(completed_room, neighbour_room, intersection))
                 {
-                    auto* new_door = new ExpansionDoor(completed_room, neighbour_room, 1);
+                    // Java: new ExpansionDoor(completedRoom, neighbourRoom), whose dimension is
+                    // the dimension of the room shape intersection (2 for an overlapping
+                    // free space room, which tryRemoveEdgeLine then passes as ignore object).
+                    auto* new_door = new ExpansionDoor(completed_room, neighbour_room);
                     neighbour_room->add_door(new_door);
                     completed_room->add_door(new_door);
                 }
@@ -649,7 +656,7 @@ void Sorted45DegreeRoomNeighbours::insert_incomplete_room(AutorouteEngine* p_aut
         return;
     }
     IncompleteFreeSpaceExpansionRoom* new_room = p_autoroute_engine->add_incomplete_expansion_room(
-        new_incomplete_room_shape.to_Simplex(), from_room_->get_layer(), new_contained_shape.to_Simplex());
+        new_incomplete_room_shape, from_room_->get_layer(), new_contained_shape);
     if (new_room == nullptr)
     {
         return;
@@ -667,14 +674,14 @@ bool Sorted45DegreeRoomNeighbours::try_remove_edge_line(int p_net_no, board::Sha
         // Only the shape of an incomplete free space room may be enlarged.
         return false;
     }
-    const fp::Simplex room_shape_simplex = current_incomplete_room->get_shape_tile();
+    const fp::TileShape& room_shape_simplex = current_incomplete_room->get_shape_tile();
     if (!room_shape_simplex.is_IntOctagon())
     {
         logger::FRLogger::instance().warn(
             "Sorted45DegreeRoomNeighbours::try_remove_edge_line: IntOctagon expected for room_shape type");
         return false;
     }
-    const fp::IntOctagon room_oct = room_shape_simplex.to_IntOctagon();
+    const fp::IntOctagon room_oct = room_shape_simplex.bounding_octagon();
     const double room_area = room_oct.area();
 
     bool try_remove_edge_lines = false;
@@ -714,10 +721,8 @@ bool Sorted45DegreeRoomNeighbours::try_remove_edge_line(int p_net_no, board::Sha
 
     // Insert the overlapping doors with complete free space expansion rooms into
     // the complete_shape call, to get the information about the objects to
-    // ignore. The C++ ExpansionDoor has no door shape of its own, so the
-    // intersection box of the door rooms is used, which is the door shape for a
-    // 2-dimensional door.
-    fp::IntBox ignore_shape_storage;
+    // ignore.
+    std::unique_ptr<fp::TileShape> ignore_shape_storage;
     const fp::TileShape* ignore_shape = nullptr;
     board::SearchTreeObject* ignore_object = nullptr;
     double max_door_area = 0;
@@ -732,13 +737,13 @@ bool Sorted45DegreeRoomNeighbours::try_remove_edge_line(int p_net_no, board::Sha
         {
             continue;
         }
-        const fp::IntBox current_door_shape = current_door->get_shape();
-        double current_door_area = current_door_shape.area();
+        std::unique_ptr<fp::TileShape> current_door_shape = current_door->get_shape_tile();
+        double current_door_area = current_door_shape->area();
         if (current_door_area > max_door_area)
         {
             max_door_area = current_door_area;
-            ignore_shape_storage = current_door_shape;
-            ignore_shape = &ignore_shape_storage;
+            ignore_shape_storage = std::move(current_door_shape);
+            ignore_shape = ignore_shape_storage.get();
             ignore_object = other_room;
         }
     }
@@ -753,7 +758,7 @@ bool Sorted45DegreeRoomNeighbours::try_remove_edge_line(int p_net_no, board::Sha
         return false;
     }
 
-    const fp::Simplex contained_shape = current_incomplete_room->get_contained_shape_tile();
+    const fp::TileShape& contained_shape = current_incomplete_room->get_contained_shape_tile();
     board::ShapeSearchTree::CompleteShapeInput input;
     input.shape = &enlarged_oct;
     input.contained_shape = &contained_shape;
@@ -785,8 +790,8 @@ bool Sorted45DegreeRoomNeighbours::try_remove_edge_line(int p_net_no, board::Sha
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", old_bounds=" + describe_bounds(room_oct.bounding_box())
         + ", newBounds=" + describe_bounds(new_room.shape->bounding_box()));
-    current_incomplete_room->set_shape_tile(new_room.shape->to_Simplex());
-    current_incomplete_room->set_contained_shape_tile(new_room.contained_shape->to_Simplex());
+    current_incomplete_room->set_shape_tile(*new_room.shape);
+    current_incomplete_room->set_contained_shape_tile(*new_room.contained_shape);
     return true;
 }
 
@@ -1001,6 +1006,7 @@ void Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngin
                 const fp::IntOctagon& prev_intersection = prev_neighbour.intersection;
                 const fp::IntOctagon& next_intersection = next_neighbour.intersection;
 
+                // Mechanical translation of the Java switch (Java field name -> C++ IntOctagon field).
                 switch (next_neighbour.first_touching_side)
                 {
                 case 0:
@@ -1020,7 +1026,6 @@ void Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngin
                     }
                     else
                     {
-                        // prev_intersection.left_bottom == next_intersection.left_bottom
                         urx = next_intersection.left_bottom;
                     }
                     break;
@@ -1037,11 +1042,10 @@ void Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngin
                     else if (prev_intersection.bottom > next_intersection.bottom)
                     {
                         uy = prev_intersection.bottom;
-                        urx = prev_intersection.left_bottom;
+                        urx = next_intersection.left_bottom;
                     }
                     else
                     {
-                        // prev_intersection.bottom == next_intersection.bottom
                         uy = next_intersection.bottom;
                     }
                     break;
@@ -1057,12 +1061,11 @@ void Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngin
                     }
                     else if (prev_intersection.right_bottom < next_intersection.right_bottom)
                     {
-                        uy = prev_intersection.bottom;
+                        uy = next_intersection.bottom;
                         ulx = prev_intersection.right_bottom;
                     }
                     else
                     {
-                        // prev_intersection.right_bottom == next_intersection.right_bottom
                         ulx = next_intersection.right_bottom;
                     }
                     break;
@@ -1070,7 +1073,7 @@ void Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngin
                     if (prev_intersection.right > next_intersection.right)
                     {
                         lx = next_intersection.right;
-                        llx = next_intersection.right_top;
+                        llx = prev_intersection.right_top;
                         if (prev_neighbour.last_touching_side == 3)
                         {
                             ly = prev_intersection.top;
@@ -1079,11 +1082,10 @@ void Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngin
                     else if (prev_intersection.right < next_intersection.right)
                     {
                         lx = prev_intersection.right;
-                        ulx = prev_intersection.right_bottom;
+                        ulx = next_intersection.right_bottom;
                     }
                     else
                     {
-                        // prev_intersection.right == next_intersection.right
                         lx = next_intersection.right;
                     }
                     break;
@@ -1099,12 +1101,11 @@ void Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngin
                     }
                     else if (prev_intersection.right_top < next_intersection.right_top)
                     {
-                        lx = prev_intersection.right;
+                        lx = next_intersection.right;
                         llx = prev_intersection.right_top;
                     }
                     else
                     {
-                        // prev_intersection.right_top == next_intersection.right_top
                         llx = next_intersection.right_top;
                     }
                     break;
@@ -1121,11 +1122,10 @@ void Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngin
                     else if (prev_intersection.top < next_intersection.top)
                     {
                         ly = prev_intersection.top;
-                        llx = prev_intersection.right_top;
+                        llx = next_intersection.right_top;
                     }
                     else
                     {
-                        // prev_intersection.top == next_intersection.top
                         ly = next_intersection.top;
                     }
                     break;
@@ -1141,12 +1141,11 @@ void Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngin
                     }
                     else if (prev_intersection.left_top > next_intersection.left_top)
                     {
-                        ly = prev_intersection.top;
+                        ly = next_intersection.top;
                         lrx = prev_intersection.left_top;
                     }
                     else
                     {
-                        // prev_intersection.left_top == next_intersection.left_top
                         lrx = next_intersection.left_top;
                     }
                     break;
@@ -1154,7 +1153,7 @@ void Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngin
                     if (prev_intersection.left < next_intersection.left)
                     {
                         rx = next_intersection.left;
-                        urx = next_intersection.left_bottom;
+                        urx = prev_intersection.left_bottom;
                         if (prev_neighbour.last_touching_side == 7)
                         {
                             uy = prev_intersection.bottom;
@@ -1167,7 +1166,6 @@ void Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngin
                     }
                     else
                     {
-                        // prev_intersection.left == next_intersection.left
                         rx = next_intersection.left;
                     }
                     break;

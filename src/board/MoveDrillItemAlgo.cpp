@@ -166,17 +166,7 @@ bool MoveDrillItemAlgo::insert(DrillItem* p_drill_item,
             p_board->join_changed_area(curr_bounding_box.corner_approx(j), curr_layer);
         }
     }
-    // Move the drill item by updating its center
-    const geometry::planar::IntPoint& old_center = p_drill_item->get_center();
-    geometry::planar::FloatPoint fp2 = p_vector.to_float();
-    geometry::planar::IntPoint new_center(old_center.x + static_cast<int64_t>(std::round(fp2.x)),
-                                          old_center.y + static_cast<int64_t>(std::round(fp2.y)));
-    // Java drillItem.moveBy(vector): remove from the search trees, translate (DrillItem.translateBy
-    // clears the derived shapes) and insert again, so the tree shapes follow the new center.
-    p_board->search_tree_manager().remove(p_drill_item);
-    p_drill_item->set_center(new_center);
-    p_drill_item->clear_derived_data();
-    p_board->search_tree_manager().insert(p_drill_item);
+    p_drill_item->move_by(p_vector);
     return true;
 }
 
@@ -232,7 +222,8 @@ bool MoveDrillItemAlgo::shove_vias(const geometry::planar::TileShape& p_obstacle
         }
 std::vector<geometry::planar::IntPoint> try_via_centers = try_shove_via_points(p_obstacle_shape, p_layer, curr_via, p_cl_type, true, p_board);
         geometry::planar::IntPoint* new_via_center = nullptr;
-        const geometry::planar::TileShape* via_shape_on_layer = curr_via->get_tree_shape_on_layer(search_tree, p_layer);
+        // Java currentVia.getShapeOnLayer(layer): the pad shape, not the tree shape.
+        const geometry::planar::Shape* via_shape_on_layer = curr_via->get_shape(p_layer - curr_via->first_layer());
         if (!via_shape_on_layer)
         {
             continue;
@@ -297,7 +288,8 @@ std::vector<geometry::planar::IntPoint> MoveDrillItemAlgo::try_shove_via_points(
         return {};
     }
     bool is_int_octagon = p_obstacle_shape.is_IntOctagon();
-    double clearance_value = p_board->get_rules().get_clearance_matrix().get_value(p_cl_class_no, p_via->get_clearance_class(), p_layer);
+    // Java board.clearanceValue(...): the safety-check value (01_MEMORY gotcha 27).
+    double clearance_value = p_board->clearance_value(p_cl_class_no, p_via->get_clearance_class(), p_layer);
     double shove_distance;
     if (p_board->get_rules().get_trace_angle_restriction() == rules::AngleRestriction::RIGHT || is_int_octagon)
     {
@@ -328,7 +320,7 @@ std::vector<geometry::planar::IntPoint> MoveDrillItemAlgo::try_shove_via_points(
     int try_count = 1;
     if (p_board->get_rules().get_trace_angle_restriction() == rules::AngleRestriction::RIGHT)
     {
-        geometry::planar::IntBox curr_offset_box = p_obstacle_shape.bounding_box().offset(static_cast<int>(std::ceil(shove_distance)));
+        geometry::planar::IntBox curr_offset_box = p_obstacle_shape.bounding_box().offset(shove_distance);
         if (p_extended_check)
         {
             try_count = 2;
@@ -337,8 +329,7 @@ std::vector<geometry::planar::IntPoint> MoveDrillItemAlgo::try_shove_via_points(
     }
     else if (is_int_octagon)
     {
-        const geometry::planar::ShapeBoundingDirections& dirs = geometry::planar::FortyfiveDegreeBoundingDirections::INSTANCE;
-        geometry::planar::IntOctagon curr_offset_octagon = p_obstacle_shape.bounding_shape(dirs).enlarge(static_cast<int>(std::ceil(shove_distance)));
+        geometry::planar::IntOctagon curr_offset_octagon = p_obstacle_shape.bounding_octagon().enlarge(shove_distance);
         if (p_extended_check)
         {
             try_count = 4;
@@ -347,34 +338,24 @@ std::vector<geometry::planar::IntPoint> MoveDrillItemAlgo::try_shove_via_points(
     }
     else
     {
-        std::unique_ptr<geometry::planar::TileShape> curr_offset_shape = p_obstacle_shape.offset(shove_distance);
+        std::unique_ptr<geometry::planar::TileShape> curr_offset_shape = p_obstacle_shape.enlarge(shove_distance);
+        std::unique_ptr<geometry::planar::TileShape> enlarged_via_shape;
         const geometry::planar::TileShape* via_shape = curr_via_shape;
         if (!search_tree->is_clearance_compensation_used())
         {
-            std::unique_ptr<geometry::planar::TileShape> enlarged_via_shape = curr_via_shape->offset(0.5 * clearance_value);
+            enlarged_via_shape = curr_via_shape->enlarge(0.5 * clearance_value);
             via_shape = enlarged_via_shape.get();
         }
-        (void)via_shape;
         if (p_extended_check)
         {
             try_count = 4;
         }
-        // Use nearest_border_projections on the offset shape if it's IntBox or IntOctagon, 
-        // otherwise use a simplified approach
-        if (curr_offset_shape->is_IntBox())
+        const std::vector<geometry::planar::FloatPoint> shove_deltas =
+            curr_offset_shape->nearest_relative_outside_locations(*via_shape, try_count);
+        for (const geometry::planar::FloatPoint& curr_delta : shove_deltas)
         {
-            const geometry::planar::IntBox& box = static_cast<const geometry::planar::IntBox&>(*curr_offset_shape);
-            try_via_centers = box.nearest_border_projections(curr_via_center, try_count);
-        }
-        else if (curr_offset_shape->is_IntOctagon())
-        {
-            const geometry::planar::IntOctagon& oct = static_cast<const geometry::planar::IntOctagon&>(*curr_offset_shape);
-            try_via_centers = oct.nearest_border_projections(curr_via_center, try_count);
-        }
-        else
-        {
-            // Fallback: just return the current center
-            try_via_centers.push_back(curr_via_center);
+            const geometry::planar::IntPoint rounded = curr_delta.round();
+            try_via_centers.emplace_back(curr_via_center.x + rounded.x, curr_via_center.y + rounded.y);
         }
     }
     return try_via_centers;

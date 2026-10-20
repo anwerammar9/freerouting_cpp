@@ -122,6 +122,22 @@ ctest --test-dir build --output-on-failure
     point form and every `Line::side_of(point)` overload the line form, for Int/Float/RationalPoint alike
     (`PointSideOfTest` pins it).
 
+44. **Shape type is behaviour in Java (T611, 2026-10-21)**: Java dispatches on the dynamic `TileShape` type
+    (`IntOctagon.cutoutFrom(IntBox)` makes 8 pieces, `IntBox.cutoutFrom(IntBox)` 4; `contains`, `diagonalCornerSegment`,
+    `isEmpty` differ by type). Keep the Java result type: `TileShape::intersection_by_type` (box x box = IntBox,
+    other box/octagon pairs = IntOctagon, anything with a Simplex = unsimplified Simplex) where Java calls
+    `intersection`, `simplify()` where Java calls `intersectionWithSimplify`, and never "simplify for safety" or convert
+    to Simplex in between. Expansion rooms, doors and drills carry their exact shapes (`get_shape_tile()`); their
+    `get_shape()` IntBox is only a bounding box for the `ExpandableObject` interface.
+45. **C++ `IntBox::EMPTY` is `(0,0,-1,-1)`, Java's is `(CRIT_INT, CRIT_INT, -CRIT_INT, -CRIT_INT)`**: Java code that
+    starts a union from `IntBox.EMPTY` or measures distances to an unjoined `EMPTY` box (DestinationDistance,
+    DrillItem.boundingBox) must spell out the Java value (`union_with` does not special-case empty boxes, so a union
+    from the C++ EMPTY contains (0,0)).
+46. **Debug a routing divergence with the trace diff, not by reading code**: `tools/java_ref/maze_trace.sh` +
+    `tools/route_trace_diff.py` (MIGRATION_autoroute.md, "Fanout / maze parity pass"). Add a record with the same text
+    on both sides (patch the copied Java class the script compiles) when the existing records are not fine enough;
+    `--router.enabled=false --router.fanout.max_items=N` compares the SES after N fanout pins.
+
 ## Dependency Graph (What to Migrate Next)
 
 ```

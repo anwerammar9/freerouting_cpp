@@ -109,11 +109,12 @@ TEST(CompleteFreeSpaceExpansionRoomTest, StorableContract)
     EXPECT_EQ(room.tree_shape_count(tree), 1);
     const fr::geometry::planar::TileShape* tree_shape = room.get_tree_shape(tree, 0);
     ASSERT_NE(tree_shape, nullptr);
-    // The room carries its exact shape as a Simplex (Java getTreeShape() returns
-    // the room shape TileShape), the bounding box is the constructor box.
+    // Java getTreeShape() returns the room shape itself, so the tree shape is the
+    // room's TileShape and keeps the dynamic type it was created with (an IntBox).
+    EXPECT_EQ(tree_shape, &room.get_shape_tile());
     EXPECT_EQ(tree_shape->bounding_box(), shape);
     EXPECT_EQ(tree_shape->dimension(), 2);
-    EXPECT_EQ(room.get_shape_tile().lines.size(), shape.to_Simplex().lines.size());
+    EXPECT_NE(dynamic_cast<const fr::geometry::planar::IntBox*>(&room.get_shape_tile()), nullptr);
     EXPECT_EQ(room.get_tree_shape(tree, 1), nullptr);
     EXPECT_EQ(room.shape_layer(0), 3);
     EXPECT_EQ(room.shape_layer(1), 3);

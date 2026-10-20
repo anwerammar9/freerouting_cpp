@@ -259,6 +259,87 @@ std::vector<int> TileShape::touching_sides(const TileShape& p_other) const
     return {};
 }
 
+std::vector<FloatPoint> TileShape::nearest_relative_outside_locations(const TileShape& p_shape, int p_count) const
+{
+    const int line_count = border_line_count();
+    // Java this.intersects(shape): closed shapes, touching counts.
+    bool shapes_intersect;
+    if ((is_IntOctagon() || dynamic_cast<const IntBox*>(this) != nullptr)
+        && (p_shape.is_IntOctagon() || dynamic_cast<const IntBox*>(&p_shape) != nullptr))
+    {
+        shapes_intersect = bounding_octagon().intersects(p_shape.bounding_octagon());
+    }
+    else
+    {
+        shapes_intersect = !to_Simplex().intersection(p_shape.to_Simplex()).is_empty();
+    }
+    if (p_count <= 0 || line_count < 3 || !shapes_intersect)
+    {
+        return {};
+    }
+    const int result_count = std::min(p_count, line_count);
+    std::vector<FloatPoint> translate_coors(static_cast<size_t>(result_count), FloatPoint(0, 0));
+    std::vector<double> min_dists(static_cast<size_t>(result_count), std::numeric_limits<double>::max());
+
+    int curr_ind = line_count - 1;
+    const int other_line_count = p_shape.border_line_count();
+    for (int next_ind = 0; next_ind < line_count; next_ind++)
+    {
+        double curr_max_dist = 0;
+        FloatPoint curr_translate_coor(0, 0);
+        const Line curr_border_line = border_line(curr_ind);
+        for (int corner_index = 0; corner_index < other_line_count; corner_index++)
+        {
+            const FloatPoint curr_corner = p_shape.corner_approx(corner_index);
+            if (curr_border_line.side_of(curr_corner) == Side::ON_THE_RIGHT)
+            {
+                const FloatPoint projection = curr_corner.projection_approx(curr_border_line);
+                const double curr_distance = projection.distance_square(curr_corner);
+                if (curr_distance > curr_max_dist)
+                {
+                    curr_max_dist = curr_distance;
+                    curr_translate_coor = FloatPoint(projection.x - curr_corner.x, projection.y - curr_corner.y);
+                }
+            }
+        }
+        for (int j = 0; j < result_count; j++)
+        {
+            if (curr_max_dist < min_dists[static_cast<size_t>(j)])
+            {
+                // Java parity: the shift copies the previous slot forward in ascending order, so
+                // every later slot gets the value of slot j (not a real insertion).
+                for (int k = j + 1; k < result_count; k++)
+                {
+                    min_dists[static_cast<size_t>(k)] = min_dists[static_cast<size_t>(k - 1)];
+                    translate_coors[static_cast<size_t>(k)] = translate_coors[static_cast<size_t>(k - 1)];
+                }
+                min_dists[static_cast<size_t>(j)] = curr_max_dist;
+                translate_coors[static_cast<size_t>(j)] = curr_translate_coor;
+                break;
+            }
+        }
+        curr_ind = next_ind;
+    }
+    return translate_coors;
+}
+
+std::unique_ptr<TileShape> TileShape::intersection_by_type(const TileShape& p_first, const TileShape& p_second)
+{
+    const auto* first_box = dynamic_cast<const IntBox*>(&p_first);
+    const auto* second_box = dynamic_cast<const IntBox*>(&p_second);
+    if (first_box != nullptr && second_box != nullptr)
+    {
+        return std::make_unique<IntBox>(first_box->intersection(*second_box));
+    }
+    const bool first_is_oct = first_box != nullptr || dynamic_cast<const IntOctagon*>(&p_first) != nullptr;
+    const bool second_is_oct = second_box != nullptr || dynamic_cast<const IntOctagon*>(&p_second) != nullptr;
+    if (first_is_oct && second_is_oct)
+    {
+        return std::make_unique<IntOctagon>(p_first.bounding_octagon().intersection(p_second.bounding_octagon()));
+    }
+    return std::make_unique<Simplex>(p_first.to_Simplex().intersection(p_second.to_Simplex()));
+}
+
 std::unique_ptr<TileShape> TileShape::intersection_of(const TileShape& p_first, const TileShape& p_second)
 {
     Simplex result = p_first.to_Simplex().intersection(p_second.to_Simplex());

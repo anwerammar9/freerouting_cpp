@@ -72,7 +72,9 @@ public:
 
     bool is_outside(const IntPoint& p_point) const;
     bool contains_inside(const IntPoint& p_point) const;
-    bool contains(const FloatPoint& p_point) const;
+    // Virtual like Java TileShape.contains(FloatPoint): IntOctagon overrides it with a
+    // border-inclusive test, while the generic version excludes points on a border line.
+    virtual bool contains(const FloatPoint& p_point) const;
     bool contains(const FloatPoint& p_point, double p_tolerance) const;
     Side side_of_border(const FloatPoint& p_point, double p_tolerance) const;
     int contains_on_border_line_no(const IntPoint& p_point) const;
@@ -118,6 +120,13 @@ public:
     std::unique_ptr<Point> nearest_border_point(const IntPoint& p_from_point) const;
     std::optional<FloatPoint> nearest_border_point_approx(const FloatPoint& p_from_point) const;
     std::vector<FloatPoint> nearest_border_points_approx(const FloatPoint& p_from_point, int p_count) const;
+
+    /**
+     * Port of Java TileShape.nearestRelativeOutsideLocations: approximations of the p_count
+     * shortest translations (relative coordinates) that move p_shape outside this shape across one
+     * of its border lines, shortest first. Empty if the shapes do not intersect.
+     */
+    std::vector<FloatPoint> nearest_relative_outside_locations(const TileShape& p_shape, int p_count) const;
     int index_of_nearest_corner(const IntPoint& p_from_point) const;
 
     /**
@@ -287,6 +296,14 @@ public:
      * simplified to the concrete type afterwards.
      */
     static std::unique_ptr<TileShape> intersection_of(const TileShape& p_first, const TileShape& p_second);
+
+    /**
+     * The intersection with the result type of the Java double dispatch, not simplified:
+     * IntBox x IntBox is an IntBox, any other IntBox/IntOctagon pair an IntOctagon, and a pair
+     * with a Simplex a Simplex. The type matters wherever Java dispatches on it again
+     * (e.g. cutout, contains).
+     */
+    static std::unique_ptr<TileShape> intersection_by_type(const TileShape& p_first, const TileShape& p_second);
 
     /**
      * Creates a TileShape from the corners of a convex IntPoint polygon.

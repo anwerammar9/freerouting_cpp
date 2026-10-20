@@ -1,4 +1,7 @@
 #include "autoroute/MazeSearchAlgo.h"
+
+#include <cstdio>
+#include "settings/RouterSettings.h"
 #include "autoroute/MazeExpansionEngine.h"
 #include "autoroute/DrillPage.h"
 #include "autoroute/DrillPageArray.h"
@@ -88,8 +91,16 @@ bool MazeSearchAlgo::passes_fanout_filter(const MazeListElement& p_element) cons
         && p_element.next_room->get_layer() == control_.fanout_start_pin_layer;
     if (on_start_layer)
     {
-        // Java RouterSettings.fanout.maxEscapeLengthMm, with a default of 3000 um.
-        const double max_len = control_.max_escape_length_um.value_or(3000.0);
+        // Java ctrl.settings.fanout.maxEscapeLengthMm * 1000, with a default of 3000 um.
+        double max_len = 3000.0;
+        if (control_.max_escape_length_um.has_value())
+        {
+            max_len = *control_.max_escape_length_um;
+        }
+        else if (control_.settings != nullptr && control_.settings->fanout.max_escape_length_mm.has_value())
+        {
+            max_len = *control_.settings->fanout.max_escape_length_mm * 1000.0;
+        }
         const FloatPoint entry_point = p_element.shape_entry.a().middle_point(p_element.shape_entry.b());
         const double dist = entry_point.distance(pin_center_float);
         if (dist > max_len * resolution)
@@ -102,8 +113,16 @@ bool MazeSearchAlgo::passes_fanout_filter(const MazeListElement& p_element) cons
     const auto* drill = dynamic_cast<const ExpansionDrill*>(p_element.door);
     if (drill != nullptr)
     {
-        // Java RouterSettings.fanout.minEscapeLengthMm, with a default of 500 um.
-        const double min_len = control_.min_escape_length_um.value_or(500.0);
+        // Java ctrl.settings.fanout.minEscapeLengthMm * 1000, with a default of 500 um.
+        double min_len = 500.0;
+        if (control_.min_escape_length_um.has_value())
+        {
+            min_len = *control_.min_escape_length_um;
+        }
+        else if (control_.settings != nullptr && control_.settings->fanout.min_escape_length_mm.has_value())
+        {
+            min_len = *control_.settings->fanout.min_escape_length_mm * 1000.0;
+        }
         const double drill_dist = drill->location.to_float().distance(pin_center_float);
         if (drill_dist < min_len * resolution)
         {
@@ -276,7 +295,7 @@ bool MazeSearchAlgo::init(const board::ItemSet& p_start_items,
                 // shape of the room.
                 IncompleteFreeSpaceExpansionRoom* new_start_room =
                     autoroute_engine_->add_incomplete_expansion_room(kWholePlaneShape,
-                        current_item->shape_layer(i), contained_shape->to_Simplex());
+                        current_item->shape_layer(i), *contained_shape);
                 start_rooms.push_back(new_start_room);
             }
         }
@@ -353,7 +372,7 @@ bool MazeSearchAlgo::init(const board::ItemSet& p_start_items,
             double sorting_value = destination_distance_->calculate(current_center, current_room->get_layer());
             MazeListElement new_list_element(current_door, 0, nullptr, 0, 0, sorting_value, current_room,
                 shape_entry, false, MazeSearchElement::Adjustment::NONE, false);
-            maze_expansion_list_.insert(new_list_element);
+            add_to_maze_expansion_list(new_list_element);
             start_ok = true;
         }
     }
@@ -422,6 +441,17 @@ bool MazeSearchAlgo::occupy_next_element()
             continue;
         }
 
+        if (FRLogger::instance().is_enabled() && FRLogger::instance().current_level() == logger::LogLevel::Trace)
+        {
+            char values[96];
+            std::snprintf(values, sizeof(values), "sv=%.1f, ev=%.1f", list_element->sorting_value,
+                          list_element->expansion_value);
+            FRLogger::instance().trace("MAZE_POP net=" + std::to_string(control_.net_no) + ", " + values
+                                       + ", sec=" + std::to_string(current_section_no) + ", occ="
+                                       + (current_door_section->is_occupied ? "true" : "false") + ", door="
+                                       + describe_expandable(list_element->door) + ", back="
+                                       + describe_expandable(list_element->backtrack_door));
+        }
         if (!current_door_section->is_occupied)
         {
             next_element_found = true;
@@ -623,7 +653,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
     }
     else
     {
-        geometry::planar::Simplex next_room_shape = next_room->get_shape_tile();
+        const geometry::planar::TileShape& next_room_shape = next_room->get_shape_tile();
         if (next_room_shape.min_width() < 2 * half_width)
         {
             next_room_is_thick = false; // to prevent problems with the opposite side
@@ -732,7 +762,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
                                 p_list_element.sorting_value + ripup_costs, p_list_element.next_room,
                                 p_list_element.shape_entry, true, p_list_element.adjustment, true);
                             new_element.ripup_cost = ripup_costs;
-                            maze_expansion_list_.insert(new_element);
+                            add_to_maze_expansion_list(new_element);
                         }
                         return something_expanded;
                     }
@@ -791,7 +821,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
             if (drill_page_array != nullptr)
             {
                 for (DrillPage* to_drill_page :
-                    drill_page_array->overlapping_pages(next_room->get_shape()))
+                    drill_page_array->overlapping_pages(next_room->get_shape_tile()))
                 {
                     expansion_engine_->expand_to_drill_page(to_drill_page, p_list_element);
                     something_expanded = true;
@@ -942,7 +972,7 @@ bool MazeSearchAlgo::expand_to_door(ExpansionDoor* p_to_door,
                 // listElement.nextRoom
                 FloatPoint shape_entry_middle =
                     new_shape_entry->a().middle_point(new_shape_entry->b());
-                geometry::planar::Simplex room_shape = next_room->get_shape_tile();
+                const geometry::planar::TileShape& room_shape = next_room->get_shape_tile();
                 if (room_shape.min_width() < 2 * half_width)
                 {
                     return false;
@@ -1075,7 +1105,7 @@ bool MazeSearchAlgo::expand_to_door_section(ExpandableObject* p_door,
                                + describe_expandable(p_door) + ", from_door="
                                + describe_expandable(p_from_element.door) + ", net="
                                + std::to_string(control_.net_no));
-    maze_expansion_list_.insert(new_element);
+    add_to_maze_expansion_list(new_element);
     return true;
 }
 
@@ -1396,12 +1426,17 @@ std::string MazeSearchAlgo::describe_expandable(const ExpandableObject* p_door)
             + std::to_string(drill->first_layer) + "-" + std::to_string(drill->last_layer) + "/dim="
             + std::to_string(p_door->get_dimension()) + "/sections=" + section_count;
     }
+    IntBox bounds = p_door->get_shape().bounding_box();
+    const char* class_name = "ExpandableObject";
     if (dynamic_cast<const DrillPage*>(p_door) != nullptr)
     {
-        return "DrillPage/dim=" + std::to_string(p_door->get_dimension()) + "/sections=" + section_count;
+        class_name = "DrillPage";
     }
-    IntBox bounds = p_door->get_shape().bounding_box();
-    return std::string(dynamic_cast<const ExpansionDoor*>(p_door) != nullptr ? "ExpansionDoor" : "ExpandableObject")
+    else if (dynamic_cast<const ExpansionDoor*>(p_door) != nullptr)
+    {
+        class_name = "ExpansionDoor";
+    }
+    return std::string(class_name)
         + "/bounds=[(" + std::to_string(bounds.ll.x) + "," + std::to_string(bounds.ll.y) + ")..("
         + std::to_string(bounds.ur.x) + "," + std::to_string(bounds.ur.y) + ")]/dim="
         + std::to_string(p_door->get_dimension()) + "/sections=" + section_count;

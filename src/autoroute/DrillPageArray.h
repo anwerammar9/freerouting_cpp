@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "geometry/planar/IntBox.h"
+#include "geometry/planar/TileShape.h"
 
 namespace freerouting::board {
 class RoutingBoard;
@@ -42,7 +43,7 @@ public:
      * Collects all drill pages with a 2-dimensional overlap with p_shape.
      * Mirrors Java DrillPageArray.overlappingPages().
      */
-    std::vector<DrillPage*> overlapping_pages(const geometry::planar::IntBox& p_shape) const;
+    std::vector<DrillPage*> overlapping_pages(const geometry::planar::TileShape& p_shape) const;
 
     /** Resets all drill pages for autorouting the next connection. */
     void reset();

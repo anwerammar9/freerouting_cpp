@@ -5,6 +5,7 @@
 #include <optional>
 #include <vector>
 
+#include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/LineSegment.h"
 #include "geometry/planar/Point.h"
 #include "geometry/planar/Polyline.h"
@@ -182,6 +183,25 @@ TEST_F(PolylineTest, ProjectionLineReturnsNulloptWhenProjectionOutside)
     const Polyline polyline = orthogonal_polyline();
     EXPECT_FALSE(polyline.projection_line(IntPoint(0, 300)).has_value());
     EXPECT_FALSE(polyline.projection_line(IntPoint(250, 110)).has_value());
+}
+
+// Java Polyline.offsetShapes ends with boundingShape.intersectionWithSimplify(s1), so the
+// offset shape of a 45 degree segment is an IntOctagon (2.1.0 jar: IntOctagon(-50, -50, 1050,
+// 1050, ul=-71, lr=71, ll=-71, ur=2071)).
+TEST(PolylineOffsetShapeTest, FortyFiveDegreeSegmentGivesAnIntOctagon)
+{
+    const Polyline diagonal = Polyline::from_corners({IntPoint(0, 0), IntPoint(1000, 1000)});
+    const std::unique_ptr<TileShape> shape = diagonal.offset_shape(50, 0);
+    const auto* oct = dynamic_cast<const IntOctagon*>(shape.get());
+    ASSERT_NE(oct, nullptr);
+    EXPECT_EQ(oct->left, -50);
+    EXPECT_EQ(oct->bottom, -50);
+    EXPECT_EQ(oct->right, 1050);
+    EXPECT_EQ(oct->top, 1050);
+    EXPECT_EQ(oct->left_top, -71);
+    EXPECT_EQ(oct->right_bottom, 71);
+    EXPECT_EQ(oct->left_bottom, -71);
+    EXPECT_EQ(oct->right_top, 2071);
 }
 
 } // namespace

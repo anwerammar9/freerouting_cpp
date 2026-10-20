@@ -948,3 +948,53 @@ inverting its expectation (+1 element) → **ctest 755/755** + run_tests PASSED.
 - Gotchas: (a) a cached `ExpansionDrill` may hold rooms from an earlier search of the same engine — compare them, never
   dereference them; (b) Java `TraceShover.insert` requires an active changed area (`start_marking_changed_area`).
 
+
+## Fanout / maze parity pass (T611, 2026-10-21)
+
+Method: `tools/java_ref/maze_trace.sh <dsn> <dir> -mp 1` routes the board with the jar plus a patched
+`MazeSearchEngine` (one `MAZE_POP` TRACE record per popped element, the same text as the C++) and with the C++ binary;
+`tools/route_trace_diff.py java.log cpp.log` normalises both logs (room completion, `ROOM_COMPLETE_SYNC`, door
+sections, pops, fanout pin outcomes) and prints the first divergence. `--router.enabled=false
+--router.fanout.max_items=N` bisects the fanout pin by pin through the SES. On Issue143 the first divergence moved from
+record 23 to record 2449 (Java 8345 records for `-mp 1`). Fixes, in the order the diff found them:
+
+- Room shapes keep their dynamic type (IntOctagon in the 45 degree tree) instead of being converted to Simplex
+  (`ExpansionRoom::get_shape_tile` returns `const TileShape&`); Java dispatches on it.
+- `ExpansionDoor(room, room)` computes its dimension from the exact room intersection (Java semantics for degenerate
+  octagons); `Sorted45DegreeRoomNeighbours` used the 2-arg ctor in Java but hard-coded 1 in C++, so 2-dim free space
+  overlap doors (the ignore object of `tryRemoveEdgeLine` / `completeExpansionRoom`) never existed.
+- `ExpansionDoor::get_shape_tile()` = Java `getShape()` (exact intersection, Java result type); `get_shape()` is now its
+  bounding box (was the intersection of the room boxes, larger for octagons). Used for the ignore shape of
+  `complete_shape`, `enter_through_small_door` and the drill-page overlap.
+- `ExpansionDoor::get_section_segments` is a real port now (diagonal corner segment shrunk by offset + 2 for 1-dim
+  doors, `calcDoorLineSegment` for 2-dim free space doors, centre of gravity otherwise; `allocateSections` keeps
+  unchanged section arrays). The old code split the unshrunk box diagonal and used 1 centre section for 2-dim doors.
+- `DestinationDistance`: unjoined boxes are Java's `IntBox.EMPTY` (+-CRIT_INT, so they are far away; the C++ used
+  0 deltas, which made "via + 0" the minimum for every point = a constant sorting offset) and `IntBox::weighted_distance`
+  (Euclidean for diagonal separation) instead of weighted Manhattan.
+- The fanout expansion-list filter (`passes_fanout_filter`) existed but three inserts in `MazeSearchAlgo` bypassed it,
+  and it never read `settings.fanout.min/max_escape_length_mm` (always 500/3000 um instead of 2500/4500).
+- `Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms`: the 8-case switch had prev/next swapped in 7 places;
+  it is now a mechanical translation of the Java switch.
+- `DrillItem::move_by` = Java `DrillItem.moveBy` (inserts a trace from the old to the new centre on every contacted
+  layer); `MoveDrillItemAlgo::insert` only re-centred the via, so `opt_plane_or_fanout_via` left a stub and stopped.
+- `DrillPage::get_drills`: Java caches an empty drill list too (`drills == null`), holes keep the Java intersection type
+  (`TileShape::intersection_by_type`, an octagon hole cuts a box page into octagon pieces), drills keep the exact shape
+  (`ExpansionDrill::get_shape_tile`); `expand_to_drill` uses the exact shape, `shrink(viaRadius)` and
+  `nearest_point_approx` and ports the thin-room backtrack-door test; `check_layer_with_any_matching_via` uses the exact
+  room shape and `ConvexShape::max_width`. `DrillPageArray::overlapping_pages` intersects the exact room shape.
+- `Pin::get_trace_exit_restrictions` was always empty: `Padstack::get_trace_exit_directions` cast the `Shape*` to
+  IntBox/IntOctagon, which never succeeds (tile shapes live in `ConvexTileShape`, gotcha 35).
+- `FloatLine::segment_projection` had its two guards transcribed with swapped receivers.
+- `MoveDrillItemAlgo::try_shove_via_points`: the general-shape branch returned the via's own centre (zero move ->
+  "Polyline: must contain at least 2 different points" flood); ported `TileShape::nearest_relative_outside_locations`
+  and Java rounding/clearance (`board.clearanceValue`), `shove_vias` bounds with the pad shape like Java.
+- Not maze code but found on the way: `Polyline::offset_shapes` did not simplify (Java `intersectionWithSimplify`), so
+  every trace obstacle was a Simplex; `DrillItem::get_bounding_box` is computed from the shapes (the stored box went
+  stale on move and pins had `(0,0)` in it because C++ `IntBox::EMPTY` is `(0,0,-1,-1)`); `Pin::to_string` is Java's.
+
+Board numbers (`-mt 1`, defaults, same machine): Issue026 incomplete 18 -> **0** (Java 0, optimizer now runs),
+Issue107 45 -> **4** (Java 5), Issue034 ~107 -> **6** (Java 2; time-limit sensitive), Issue143 -> 0. The disabled
+`BatchFanoutOracleTest.MatchesTheJavaOutcomeExactly` is much closer but not exact yet (Issue143: vias equal, traces 11
+vs 9), so it stays disabled. Next divergence on Issue143 (`-mp 1`): record 2449, net 1 pops two DrillPage elements
+that Java does not have at that point.

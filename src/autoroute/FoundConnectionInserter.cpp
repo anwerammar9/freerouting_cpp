@@ -30,6 +30,32 @@ std::string format_point(const geometry::planar::Point& p_point)
     return p_point.to_string();
 }
 
+// Port of the structured compare_trace_insert_segment record written by Java
+// FoundConnectionInserter.insertTrace (FoundConnectionInserter.java:239-262, 297-318, 377-400).
+// The VIOLATION_CORRECTED variant has no micro_neckdown field in Java.
+void log_insert_segment(int p_net_no, int p_layer, int p_i, int p_from_corner_no,
+                        const char* p_decision, bool p_neckdown, const bool* p_micro_neckdown,
+                        const std::optional<geometry::planar::IntPoint>& p_ok_point,
+                        const geometry::planar::Polyline& p_polyline)
+{
+    if (!logger::FRLogger::instance().is_granular_trace_enabled())
+    {
+        return;
+    }
+    std::string message = "net=" + std::to_string(p_net_no) + ", layer=" + std::to_string(p_layer)
+                          + ", i=" + std::to_string(p_i) + ", fromCornerNo=" + std::to_string(p_from_corner_no)
+                          + ", decision=" + p_decision + ", neckdown=" + (p_neckdown ? "true" : "false");
+    if (p_micro_neckdown != nullptr)
+    {
+        message += std::string(", micro_neckdown=") + (*p_micro_neckdown ? "true" : "false");
+    }
+    message += ", okPoint=" + (p_ok_point.has_value() ? format_point(*p_ok_point) : std::string("null"))
+               + ", first=" + p_polyline.first_corner().to_string()
+               + ", last=" + p_polyline.last_corner().to_string();
+    logger::FRLogger::instance().trace("FoundConnectionInserter.insert_trace", "compare_trace_insert_segment",
+                                       message, "Net #" + std::to_string(p_net_no));
+}
+
 /**
  * The C++ port has two AngleRestriction enums: the rules one, which the board
  * stores, and the board one, which FoundConnectionLocator works with. Java
@@ -292,6 +318,8 @@ bool FoundConnectionInserter::insert_trace(const FoundConnectionLocator::ResultI
         if (reached_last_corner || neckdown_inserted || micro_neckdown_inserted)
         {
             from_corner_no = i;
+            log_insert_segment(ctrl_->net_no, p_trace.layer, i, from_corner_no, "ADVANCE", neckdown_inserted,
+                               &micro_neckdown_inserted, ok_point, insert_polyline);
         }
         else if (reached_first_corner && i != static_cast<int>(corners.size()) - 1)
         {
@@ -314,6 +342,8 @@ bool FoundConnectionInserter::insert_trace(const FoundConnectionLocator::ResultI
             }
             logger::FRLogger::instance().trace(
                 "FoundConnectionInserter: violation corrected");
+            log_insert_segment(ctrl_->net_no, p_trace.layer, i, from_corner_no, "VIOLATION_CORRECTED",
+                               neckdown_inserted, nullptr, ok_point, insert_polyline);
         }
         else
         {
@@ -338,11 +368,14 @@ bool FoundConnectionInserter::insert_trace(const FoundConnectionLocator::ResultI
                     + std::to_string(end_pin != nullptr ? end_pin->get_clearance_class() : -1)
                     + ", okPoint=" + (ok_point.has_value() ? format_point(*ok_point) : std::string("null"))
                     + ", target=" + insert_polyline.last_corner().to_string());
+            log_insert_segment(ctrl_->net_no, p_trace.layer, i, from_corner_no, "FAIL", neckdown_inserted,
+                               &micro_neckdown_inserted, ok_point, insert_polyline);
             result = false;
             break;
         }
     }
 
+    int removed_trace_stubs = 0;
     for (int i = 0; i < static_cast<int>(corners.size()) - 1; ++i)
     {
         board::Trace* trace_stub = board_->get_trace_tail(corners[static_cast<size_t>(i)],
@@ -350,8 +383,17 @@ bool FoundConnectionInserter::insert_trace(const FoundConnectionLocator::ResultI
         if (trace_stub != nullptr)
         {
             board_->remove_item(trace_stub);
+            ++removed_trace_stubs;
         }
     }
+
+    // Java: FRLogger.trace(..., "compare_trace_stub_cleanup", ...). trace_enabled is
+    // FRLogger.isTraceEnabled(), true whenever this record can be written at all.
+    logger::FRLogger::instance().trace(
+        "FoundConnectionInserter.insert_trace", "compare_trace_stub_cleanup",
+        "net=" + std::to_string(ctrl_->net_no) + ", layer=" + std::to_string(p_trace.layer)
+            + ", removed_stubs=" + std::to_string(removed_trace_stubs) + ", trace_enabled=true",
+        "Net #" + std::to_string(ctrl_->net_no));
 
     board_->mutable_rules().set_pin_edge_to_turn_dist(saved_edge_to_turn_dist);
     if (!first_corner_.has_value())

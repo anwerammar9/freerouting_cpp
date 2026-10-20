@@ -94,11 +94,12 @@ FloatPoint FloatLine::nearest_segment_point(const FloatPoint& p_from_point) cons
 
 std::optional<FloatLine> FloatLine::segment_projection(const FloatLine& p_line_segment) const
 {
-    if (a_.scalar_product(b_, p_line_segment.a_) < 0)
+    // Java: this.b.scalarProduct(this.a, lineSegment.a) and this.a.scalarProduct(this.b, lineSegment.b).
+    if (b_.scalar_product(a_, p_line_segment.a_) < 0)
     {
         return std::nullopt;
     }
-    if (b_.scalar_product(a_, p_line_segment.b_) < 0)
+    if (a_.scalar_product(b_, p_line_segment.b_) < 0)
     {
         return std::nullopt;
     }

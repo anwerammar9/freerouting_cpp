@@ -521,7 +521,20 @@ real boards like Java as soon as possible.
 All 874+ unit tests use synthetic fixtures; no real board has ever been routed by the C++ core. Do this before
 stacking the rest of the pipeline on top.
 
-- [~] T611 | deps: T117,T202,T009,T010b,T011b,T506a,T008,T007 | Shakedown: route Issue026, Issue107, Issue034 with the interim BatchAutorouter
+- [x] T611 | deps: T117,T202,T009,T010b,T011b,T506a,T008,T007 | Shakedown: route Issue026, Issue107, Issue034 with the interim BatchAutorouter
+  - result (2026-10-21): **Issue026 routes completely (incomplete 0 = Java 0, the optimizer stage runs)**; Issue107
+    4 incomplete (Java 5), Issue034 6 (Java 2), Issue143 0. Landed: the uncommitted working-tree WIP found at session
+    start (exact room shape types, `AutoroutePassRunner` incomplete/tail-removal logging, the
+    `next_substitute_trace_piece` edge-number fix from the 2026-10-18 finding below) plus a fanout/maze parity pass
+    driven by the new trace diff (`tools/java_ref/maze_trace.sh` + `tools/route_trace_diff.py`): door dimension and
+    exact door shape, `ExpansionDoor::get_section_segments` port, `DestinationDistance` Java EMPTY boxes + weighted
+    distance, fanout list filter on every insert with the settings' escape lengths, prev/next swaps in
+    `Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms`, `DrillItem::move_by` (connecting trace),
+    `DrillPage` caching/hole types/exact drill shapes, pin trace exit restrictions (were always empty),
+    `FloatLine::segment_projection` guards, `try_shove_via_points` general branch, simplified trace offset shapes,
+    computed `DrillItem::get_bounding_box`, Java `Pin::to_string`. Details: MIGRATION_autoroute.md "Fanout / maze
+    parity pass"; 01_MEMORY gotchas 44-46. New tests: FloatLine_test, DestinationDistance_test, ExpansionDoor_test,
+    Padstack_test, Via_test, TileShape/Polyline additions. ctest 1315/1315, run_tests PASSED. Follow-ups: T611f, T611g.
   - spec: SOURCE_OF_TRUTH/plans/M3_shakedown.md (section T611)
   - cpp: tools/first_divergence.py (+ fixes in whatever the diff points at)
   - what: run Java and C++ with `-mt 1`, same `-mp`, optimizer off (isolate the router); `first_divergence.py` compares
@@ -750,6 +763,20 @@ stacking the rest of the pipeline on top.
     make both C++-only overloads consistent, and drop the `point_side_of` workaround in LineSegment.cpp.
   - done when: gtests pin both forms for all three point types; DsnReaderJavaOracle and ctest green; shakedown
     board numbers (T611) unchanged or closer to Java.
+- [ ] T611f | deps: - | Exact fanout parity: enable BatchFanoutOracleTest.MatchesTheJavaOutcomeExactly
+  - what: continue the trace-diff loop of T611 (`tools/java_ref/maze_trace.sh tests/data/Issue143-rpi_splitter.dsn
+    <dir> -mp 1`, then `tools/route_trace_diff.py`). On 2026-10-21 the first divergence is record 2449: during net 1
+    the C++ pops two DrillPage elements (sv 4161405, 4163864) where Java completes a layer-1 room at drill
+    (1061400,3106842). The fanout oracle (5 boards) is close but not exact (Issue143 vias 9 = 9, traces 11 vs 9).
+  - done when: the oracle test is enabled and passes on all 5 boards; ctest green.
+- [ ] T611g | deps: - | Remaining bounding-box stand-ins for exact Java shapes in the maze search
+  - what: Java uses `door.getShape()` (exact TileShape) where the C++ still uses the IntBox `get_shape()`:
+    `TargetItemExpansionDoor` stores only a box (Java: target tree shape intersected with the room),
+    `MazeSearchAlgo` bend-cost backtrack centre of gravity and `door_is_small`, `FoundConnectionLocator45Degree`
+    (to/from door shapes), `MazeTraceShover` (door shapes), `MazeRipupResolver` line ~309. Port each to the exact
+    shape (`ExpansionDoor::get_shape_tile`) and measure with the trace diff.
+  - done when: no `get_shape()` IntBox is used where Java uses the exact door/target shape; ctest green; shakedown
+    board numbers unchanged or closer to Java.
 - [ ] T611e | deps: - | IntOctagon::is_empty / dimension vs Java (degenerate octagons)
   - java: geometry/planar/IntOctagon.java:92 (`isEmpty` = `this == EMPTY`), :127 (`dimension` 0/1 for degenerate)
   - cpp: src/geometry/planar/IntOctagon.cpp, src/autoroute/Sorted45DegreeRoomNeighbours.cpp (`java_is_empty`)

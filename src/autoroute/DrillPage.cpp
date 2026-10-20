@@ -22,27 +22,6 @@ using geometry::planar::Simplex;
 using geometry::planar::TileShape;
 
 /**
- * Calculates the intersection of the two convex tile shapes p_a and p_b.
- * In the common all-IntBox case this is exact box intersection; otherwise the
- * shapes are intersected as Simplices and the result is simplified to the
- * simplest physical representation. Mirrors the polymorphic Java
- * TileShape.intersection() for the shape combinations occurring in drill page
- * calculation.
- */
-std::unique_ptr<TileShape> tile_intersection(const TileShape& p_a, const TileShape& p_b)
-{
-    if (const auto* box_a = dynamic_cast<const IntBox*>(&p_a))
-    {
-        if (const auto* box_b = dynamic_cast<const IntBox*>(&p_b))
-        {
-            return std::make_unique<IntBox>(box_a->intersection(*box_b));
-        }
-    }
-    Simplex intersection = p_a.to_Simplex().intersection(p_b.to_Simplex());
-    return intersection.simplify();
-}
-
-/**
  * Returns true if the convex shape p_inner is geometrically contained in the
  * convex shape p_outer (every bounded corner of p_inner is inside p_outer).
  * Mirrors the Java TileShape.contains(TileShape) check used to avoid multiple
@@ -197,7 +176,8 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
     {
         return {};
     }
-    if (!drills_.empty() && p_autoroute_engine->get_net_no() == net_no_)
+    // Java: drills == null || netNumber changed. An empty drill list is a calculated result.
+    if (drills_calculated_ && p_autoroute_engine->get_net_no() == net_no_)
     {
         std::vector<ExpansionDrill*> existing;
         existing.reserve(drills_.size());
@@ -210,6 +190,7 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
 
     net_no_ = p_autoroute_engine->get_net_no();
     drills_.clear();
+    drills_calculated_ = true;
 
     board::ShapeSearchTree* search_tree = p_autoroute_engine->get_autoroute_search_tree();
     if (search_tree == nullptr)
@@ -253,7 +234,7 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
         if (!tile_contains(*prev_obstacle_shape, *current_obstacle_shape))
         {
             std::unique_ptr<TileShape> current_cutout_shape =
-                tile_intersection(*current_obstacle_shape, shape);
+                TileShape::intersection_by_type(*current_obstacle_shape, shape);
             if (current_cutout_shape != nullptr && current_cutout_shape->dimension() == 2)
             {
                 cutout_shapes.push_back(std::move(current_cutout_shape));
@@ -286,11 +267,8 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
             current_drill_location = current_drill_shape->centre_of_gravity().round();
         }
 
-        // Note (WP-9): the C++ autoroute room model is IntBox based. The exact
-        // drill shape is only needed for the drill location above; the
-        // ExpansionDrill stores its bounding box as a documented simplification.
         auto new_drill = std::make_unique<ExpansionDrill>(
-            current_drill_shape->bounding_box(), *current_drill_location,
+            *current_drill_shape, *current_drill_location,
             drill_first_layer, drill_last_layer);
         if (new_drill->calculate_expansion_rooms(p_autoroute_engine))
         {

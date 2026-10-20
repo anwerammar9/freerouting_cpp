@@ -4,9 +4,11 @@
 #include "autoroute/ExpandableObject.h"
 #include "board/SearchTreeObject.h"
 #include "datastructures/ShapeTree.h"
+#include "geometry/planar/FloatLine.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Simplex.h"
 #include <memory>
+#include <optional>
 #include <vector>
 #include <set>
 
@@ -41,12 +43,13 @@ public:
     virtual int get_room_id() const = 0;
 
     /**
-     * Returns the shape of this room as a Simplex. The default converts the
-     * bounding-box shape; room implementations carrying an exact Simplex (or
-     * contained shape) override it. Port of Java getShape() on the room
-     * hierarchy, which returns a TileShape.
+     * Returns the exact shape of this room. Port of Java getShape() on the room
+     * hierarchy, which returns a TileShape: the dynamic type is kept (an IntOctagon
+     * in the 45 degree tree, an IntBox in the 90 degree tree, otherwise a Simplex),
+     * because Java dispatches on it (e.g. IntOctagon.contains(FloatPoint) is
+     * border-inclusive, the TileShape version is not).
      */
-    virtual geometry::planar::Simplex get_shape_tile() const { return get_shape().to_Simplex(); }
+    virtual const geometry::planar::TileShape& get_shape_tile() const = 0;
 };
 
 class CompleteExpansionRoom : public ExpansionRoom
@@ -62,6 +65,7 @@ public:
     bool door_exists(ExpansionRoom* p_other) const override;
     bool remove_door(ExpandableObject* p_door) override;
     geometry::planar::IntBox get_shape() const override;
+    const geometry::planar::TileShape& get_shape_tile() const override;
     int get_layer() const override { return layer_; }
     int get_room_id() const override { return room_id_; }
 
@@ -83,19 +87,18 @@ protected:
 class CompleteFreeSpaceExpansionRoom : public CompleteExpansionRoom, public board::SearchTreeObject
 {
 public:
-    CompleteFreeSpaceExpansionRoom(int p_layer, int p_room_id, const geometry::planar::IntBox& p_shape);
-    CompleteFreeSpaceExpansionRoom(int p_layer, int p_room_id, const geometry::planar::Simplex& p_shape);
+    CompleteFreeSpaceExpansionRoom(int p_layer, int p_room_id, const geometry::planar::TileShape& p_shape);
     virtual ~CompleteFreeSpaceExpansionRoom() = default;
 
     geometry::planar::IntBox get_shape() const override;
-    geometry::planar::Simplex get_shape_tile() const override { return shape_tile_; }
+    const geometry::planar::TileShape& get_shape_tile() const override { return *shape_tile_; }
 
     /**
      * Replaces the exact shape of this room. Used when a room is enlarged while
      * an edge is removed on an empty region (tryRemoveEdge). Mirrors the Java
      * setShapeOnTile() on CompleteFreeSpaceExpansionRoom.
      */
-    void set_shape_tile(const geometry::planar::Simplex& p_shape) { shape_tile_ = p_shape; }
+    void set_shape_tile(const geometry::planar::TileShape& p_shape) { shape_tile_ = p_shape.clone(); }
 
     // ================= ShapeTree::Storable =================
     int tree_shape_count(const datastructures::ShapeTree& p_tree) const override;
@@ -142,7 +145,7 @@ public:
         int p_net_no, board::ShapeSearchTree* p_autoroute_tree);
 
 private:
-    geometry::planar::Simplex shape_tile_;
+    std::unique_ptr<geometry::planar::TileShape> shape_tile_;
     std::vector<std::unique_ptr<datastructures::ShapeTree::Leaf>> tree_entries_;
     bool room_is_net_dependent_ = false;
 };
@@ -162,7 +165,7 @@ public:
     virtual ~ObstacleExpansionRoom() = default;
 
     geometry::planar::IntBox get_shape() const override;
-    geometry::planar::Simplex get_shape_tile() const override { return shape_tile_; }
+    const geometry::planar::TileShape& get_shape_tile() const override { return *shape_tile_; }
     board::Item* get_item() const { return item_; }
     int get_index_in_item() const { return index_in_item_; }
 
@@ -179,7 +182,7 @@ private:
     board::Item* item_;
     int index_in_item_;
     geometry::planar::IntBox shape_;
-    geometry::planar::Simplex shape_tile_;
+    std::unique_ptr<geometry::planar::TileShape> shape_tile_;
 };
 
 class IncompleteExpansionRoom : public ExpansionRoom
@@ -195,6 +198,7 @@ public:
     bool door_exists(ExpansionRoom* p_other) const override;
     bool remove_door(ExpandableObject* p_door) override;
     geometry::planar::IntBox get_shape() const override { return shape_; }
+    const geometry::planar::TileShape& get_shape_tile() const override { return shape_; }
     int get_layer() const override { return layer_; }
     int get_room_id() const override { return room_id_; }
 
@@ -222,13 +226,13 @@ public:
     IncompleteFreeSpaceExpansionRoom(ExpansionRoom* p_source_room, int p_layer, const geometry::planar::IntBox& p_shape);
 
     /**
-     * Creates an incomplete free space expansion room with an exact Simplex
-     * shape and a contained shape. Mirrors the Java constructor
-     * IncompleteFreeSpaceExpansionRoom(TileShape, int, TileShape) with a
-     * non-null shape.
+     * Creates an incomplete free space expansion room with an exact shape and a
+     * contained shape (both cloned, keeping their dynamic type). Mirrors the
+     * Java constructor IncompleteFreeSpaceExpansionRoom(TileShape, int,
+     * TileShape) with a non-null shape.
      */
     IncompleteFreeSpaceExpansionRoom(ExpansionRoom* p_source_room, int p_layer,
-        const geometry::planar::Simplex& p_shape, const geometry::planar::Simplex& p_contained_shape);
+        const geometry::planar::TileShape& p_shape, const geometry::planar::TileShape& p_contained_shape);
 
     /**
      * Creates an incomplete free space expansion room whose shape is the whole
@@ -243,14 +247,17 @@ public:
      * completed, so no other code observes the shape.
      */
     IncompleteFreeSpaceExpansionRoom(ExpansionRoom* p_source_room, int p_layer, WholePlaneShapeTag,
-        const geometry::planar::Simplex& p_contained_shape);
+        const geometry::planar::TileShape& p_contained_shape);
     virtual ~IncompleteFreeSpaceExpansionRoom() = default;
 
     geometry::planar::IntBox get_shape() const override;
-    geometry::planar::Simplex get_shape_tile() const override { return shape_tile_; }
-    geometry::planar::Simplex get_contained_shape_tile() const { return contained_shape_tile_; }
-    void set_shape_tile(const geometry::planar::Simplex& p_shape) { shape_tile_ = p_shape; }
-    void set_contained_shape_tile(const geometry::planar::Simplex& p_shape) { contained_shape_tile_ = p_shape; }
+    const geometry::planar::TileShape& get_shape_tile() const override { return *shape_tile_; }
+    const geometry::planar::TileShape& get_contained_shape_tile() const { return *contained_shape_tile_; }
+    void set_shape_tile(const geometry::planar::TileShape& p_shape) { shape_tile_ = p_shape.clone(); }
+    void set_contained_shape_tile(const geometry::planar::TileShape& p_shape)
+    {
+        contained_shape_tile_ = p_shape.clone();
+    }
 
     /** True if this room's shape is the whole plane (Java null shape). */
     bool is_whole_plane() const { return whole_plane_; }
@@ -266,8 +273,8 @@ public:
     }
 
 private:
-    geometry::planar::Simplex shape_tile_;
-    geometry::planar::Simplex contained_shape_tile_;
+    std::unique_ptr<geometry::planar::TileShape> shape_tile_;
+    std::unique_ptr<geometry::planar::TileShape> contained_shape_tile_;
     bool whole_plane_ = false;
 };
 
@@ -289,6 +296,12 @@ public:
     int get_dimension() const override { return dimension_; }
     geometry::planar::IntBox get_shape() const override;
 
+    /**
+     * Exact door shape: the intersection of the exact shapes of the 2 rooms. Port of Java
+     * ExpansionDoor.getShape(); get_shape() is its bounding box.
+     */
+    std::unique_ptr<geometry::planar::TileShape> get_shape_tile() const;
+
     int maze_search_element_count() const override;
     MazeSearchElement* get_maze_search_element(int p_no) override;
     void reset() override;
@@ -307,6 +320,8 @@ public:
 
 private:
     void allocate_sections(int p_count);
+    std::optional<geometry::planar::FloatLine> calc_door_line_segment(
+        const geometry::planar::TileShape& p_door_shape) const;
 
     int dimension_ = 1;
     std::vector<MazeSearchElement> section_arr_;

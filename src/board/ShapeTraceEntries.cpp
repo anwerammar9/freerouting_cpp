@@ -644,7 +644,10 @@ PolylineTrace* ShapeTraceEntries::next_substitute_trace_piece()
 
     const int edge_count = shape_->border_line_count();
     const int edge_diff = last->edge_no - first->edge_no;
-    if (edge_count <= 0 || edge_diff < 0 || first->edge_no < 0 || first->edge_no >= edge_count)
+    // Edge numbers >= edge_count are valid: rotate_entry_list_around_anchor()
+    // adds the edge count to the entries before the from side, and Java reduces
+    // the start edge with `% edgeCount` below.
+    if (edge_count <= 0 || edge_diff < 0 || first->edge_no < 0)
     {
         // Java would use a negative array index here; the C++ port bails out
         // instead of reading out of bounds.

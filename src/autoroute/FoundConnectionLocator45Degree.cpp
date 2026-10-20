@@ -223,7 +223,7 @@ std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_cor
         bool nearest_to_door_point_ok = true;
         if (current_to_info.next_room != nullptr)
         {
-            Simplex next_room_shape = current_to_info.next_room->get_shape_tile();
+            Simplex next_room_shape = current_to_info.next_room->get_shape_tile().to_Simplex();
             // with IntBox or IntOctagon the next calculation will not work, because they have
             // border lines of length 0.
             std::vector<FloatPoint> nearest_points =

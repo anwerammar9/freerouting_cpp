@@ -303,10 +303,18 @@ bool MazeRipupResolver::enter_through_small_door(const MazeListElement& p_list_e
     {
         return false;
     }
-    // Divergence: Java uses the exact TileShape of the door. The C++ doors
-    // carry their bounding box only, so the check polyline is derived from
-    // that box.
-    const IntBox door_shape = p_list_element.door->get_shape();
+    // Java listElement.door.getShape(): the exact shape for an ExpansionDoor; other expandable
+    // objects keep only their bounding box in the C++ port.
+    std::unique_ptr<geometry::planar::TileShape> door_shape_storage;
+    if (auto* expansion_door = dynamic_cast<ExpansionDoor*>(p_list_element.door))
+    {
+        door_shape_storage = expansion_door->get_shape_tile();
+    }
+    else
+    {
+        door_shape_storage = std::make_unique<IntBox>(p_list_element.door->get_shape());
+    }
+    const geometry::planar::TileShape& door_shape = *door_shape_storage;
     std::optional<Line> door_line;
     FloatPoint prev_corner = door_shape.corner_approx(0);
     int corner_count = door_shape.border_line_count();

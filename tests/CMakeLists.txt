@@ -112,10 +112,13 @@ if(BUILD_TESTS)
         ${CMAKE_SOURCE_DIR}/src/autoroute/AutorouteAirlineCalculator_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/AutorouteAttemptState_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/AutorouteEngine_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/autoroute/AutoroutePassRunner_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/BoardUpdateStrategy_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/CompleteExpansionRoom_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/CompleteFreeSpaceExpansionRoom_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/autoroute/DestinationDistance_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/DrillPage_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/autoroute/ExpansionDoor_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/DrillPageArray_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/ExpansionDrill_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/ExpandableObject_test.cpp
@@ -219,6 +222,8 @@ if(BUILD_TESTS)
         ${CMAKE_SOURCE_DIR}/src/board/RoutingBoardForcedTrace_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/Item_order_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ItemIsRoutable_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/board/Padstack_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/board/Via_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/PolylineTraceChange_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/PolylineTraceConnectionShape_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ForcedPadAlgo_test.cpp
@@ -327,6 +332,7 @@ if(BUILD_TESTS)
         ${CMAKE_SOURCE_DIR}/src/geometry/planar/TileShape_test.cpp
         ${CMAKE_SOURCE_DIR}/src/geometry/planar/ConvexTileShape_test.cpp
         ${CMAKE_SOURCE_DIR}/src/geometry/planar/Polyline_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/geometry/planar/FloatLine_test.cpp
         ${CMAKE_SOURCE_DIR}/src/geometry/planar/LineSegment_test.cpp
         ${CMAKE_SOURCE_DIR}/src/geometry/planar/PolygonShape_test.cpp
         ${CMAKE_SOURCE_DIR}/src/geometry/planar/CircleArea_test.cpp

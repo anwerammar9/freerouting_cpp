@@ -86,7 +86,7 @@ private:
      * MazeExpansionEngine.checkLayerWithAnyMatchingVia().
      */
     board::ForcedPadAlgo::CheckDrillResult check_layer_with_any_matching_via(
-        const ExpansionDrill& p_drill, int p_layer, const geometry::planar::IntBox& p_room_shape,
+        const ExpansionDrill& p_drill, int p_layer, const geometry::planar::TileShape& p_room_shape,
         const std::vector<int>& p_net_nos);
 
     /** The maze search this engine expands. Mirrors Java MazeExpansionEngine.search. */

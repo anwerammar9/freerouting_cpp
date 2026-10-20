@@ -49,7 +49,8 @@ public:
     int get_component_no() const { return component_no_; }
     void set_component_no(int p_no) { component_no_ = p_no; }
 
-    ::freerouting::geometry::planar::IntBox get_bounding_box() const { return bounding_box_; }
+    /** Java Item.boundingBox(); DrillItem computes it from its shapes like Java. */
+    virtual ::freerouting::geometry::planar::IntBox get_bounding_box() const { return bounding_box_; }
     void set_bounding_box(const ::freerouting::geometry::planar::IntBox& p_box) { bounding_box_ = p_box; }
 
     bool is_on_board() const { return on_board_; }

@@ -794,14 +794,15 @@ std::vector<std::unique_ptr<TileShape>> Polyline::offset_shapes(int p_half_width
             s1 = s1.intersection(Simplex::get_instance(cut_dog_ear_lines));
         }
         const int curr_shape_no = i - from_no - 1;
+        // Java boundingShape.intersectionWithSimplify(s1): the result is simplified, so a
+        // 45 degree segment gets an IntOctagon (or IntBox) like in Java.
         if (USE_BOUNDING_OCTAGON_FOR_OFFSET_SHAPES) {
             const IntOctagon surr_oct = bounding_octagon(i - 1, i);
-            shape_arr[static_cast<size_t>(curr_shape_no)] =
-                std::make_unique<Simplex>(s1.intersection(surr_oct.offset(p_half_width)));
+            shape_arr[static_cast<size_t>(curr_shape_no)] = s1.intersection(surr_oct.offset(p_half_width)).simplify();
         } else {
             const IntBox surr_box = bounding_box(i - 1, i);
             shape_arr[static_cast<size_t>(curr_shape_no)] =
-                std::make_unique<Simplex>(s1.intersection(surr_box.offset(p_half_width).to_Simplex()));
+                s1.intersection(surr_box.offset(p_half_width).to_Simplex()).simplify();
         }
         if (shape_arr[static_cast<size_t>(curr_shape_no)]->is_empty()) {
             logger::FRLogger::instance().warn("offset_shapes: shape is empty");

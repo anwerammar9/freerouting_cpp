@@ -4,7 +4,6 @@
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Point.h"
 #include <vector>
-#include <optional>
 
 namespace freerouting::autoroute {
 
@@ -40,9 +39,12 @@ private:
     double min_solder_inner_trace_cost_ = 0.0;
     double min_component_solder_inner_trace_cost_ = 0.0;
 
-    std::optional<geometry::planar::IntBox> component_side_box_;
-    std::optional<geometry::planar::IntBox> solder_side_box_;
-    std::optional<geometry::planar::IntBox> inner_side_box_;
+    // Java starts every box as IntBox.EMPTY = (CRIT_INT, CRIT_INT, -CRIT_INT, -CRIT_INT) and keeps
+    // using it in the distance formulas while it is not joined; the C++ IntBox::EMPTY is
+    // (0, 0, -1, -1), so the Java value is spelled out (see java_empty_box()).
+    geometry::planar::IntBox component_side_box_;
+    geometry::planar::IntBox solder_side_box_;
+    geometry::planar::IntBox inner_side_box_;
 
     bool box_is_empty_ = true;
     bool component_side_box_is_empty_ = true;

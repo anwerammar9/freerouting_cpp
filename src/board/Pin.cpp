@@ -321,7 +321,7 @@ std::vector<Pin::TraceExitRestriction> Pin::get_trace_exit_restrictions(int p_la
     const geometry::planar::TileShape* pad_shape = &tile_pad_shape->tile();
 
     const double component_rotation = component->get_rotation();
-    const geometry::planar::IntPoint pin_center = center_;
+    const geometry::planar::IntPoint pin_center = get_center();
     const geometry::planar::FloatPoint center_approx = pin_center.to_float();
 
     for (const auto& padstack_exit_direction : padstack_exit_directions)
@@ -431,7 +431,7 @@ std::optional<geometry::planar::FloatPoint> Pin::nearest_trace_exit_corner(
     }
 
     // Calculate the nearest legal pin exit point to p_from_point
-    const geometry::planar::IntPoint pin_center = center_;
+    const geometry::planar::IntPoint pin_center = get_center();
     double min_exit_corner_distance = std::numeric_limits<double>::max();
     std::optional<geometry::planar::FloatPoint> nearest_exit_corner;
     for (const TraceExitRestriction& current_exit_restriction : trace_exit_restrictions)
@@ -592,7 +592,17 @@ std::unique_ptr<Item> Pin::copy(int p_id_no) const
 
 std::string Pin::to_string() const
 {
-    return "Pin[id=" + std::to_string(id_no_) + ", no=" + std::to_string(pin_no_) + "]";
+    // Port of Java Pin.toString(): "pin #<pinIndex> of component #<componentId>".
+    std::string result = "pin";
+    if (pin_no_ > 0)
+    {
+        result += " #" + std::to_string(pin_no_);
+    }
+    if (get_component_no() > 0)
+    {
+        result += " of component #" + std::to_string(get_component_no());
+    }
+    return result;
 }
 
 bool Pin::is_obstacle(const Item* p_other) const

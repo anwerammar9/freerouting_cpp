@@ -371,6 +371,53 @@ TEST(TileShapeNearestBorderPointTest, FootOnADiagonalBorderIsOnThatBorderLine)
     EXPECT_NE(0, dir.x);
 }
 
+// Java TileShape.nearestRelativeOutsideLocations, values from the 2.1.0 jar. The Java insertion
+// loop copies slot j into every later slot instead of shifting, so later slots repeat a value.
+TEST(TileShapeNearestRelativeOutsideLocationsTest, BoxMatchesJava)
+{
+    const IntBox box(0, 0, 100, 100);
+    const std::vector<FloatPoint> result = box.nearest_relative_outside_locations(IntBox(80, 40, 120, 60), 4);
+    ASSERT_EQ(result.size(), 4u);
+    EXPECT_DOUBLE_EQ(result[0].x, 20.0);
+    EXPECT_DOUBLE_EQ(result[0].y, 0.0);
+    for (size_t i = 1; i < result.size(); ++i)
+    {
+        EXPECT_DOUBLE_EQ(result[i].x, 0.0);
+        EXPECT_DOUBLE_EQ(result[i].y, -60.0);
+    }
+}
+
+TEST(TileShapeNearestRelativeOutsideLocationsTest, OctagonMatchesJava)
+{
+    const IntOctagon oct = IntBox(0, 0, 100, 100).to_IntOctagon().offset(10);
+    const std::vector<FloatPoint> result = oct.nearest_relative_outside_locations(IntBox(80, 40, 120, 60), 3);
+    ASSERT_EQ(result.size(), 3u);
+    EXPECT_NEAR(result[0].x, 30.0, 0.5);
+    EXPECT_NEAR(result[0].y, 0.0, 0.5);
+    EXPECT_NEAR(result[1].x, 47.0, 0.5);
+    EXPECT_NEAR(result[1].y, -47.0, 0.5);
+    EXPECT_NEAR(result[2].x, 47.0, 0.5);
+    EXPECT_NEAR(result[2].y, -47.0, 0.5);
+}
+
+TEST(TileShapeNearestRelativeOutsideLocationsTest, DisjointShapesGiveNothing)
+{
+    EXPECT_TRUE(IntBox(0, 0, 10, 10).nearest_relative_outside_locations(IntBox(20, 20, 30, 30), 4).empty());
+}
+
+// Java's intersection keeps the IntOctagon type for an octagon and a box (cutout and contains
+// dispatch on it again); a box pair stays a box.
+TEST(TileShapeIntersectionByTypeTest, KeepsTheJavaResultType)
+{
+    const IntOctagon oct = IntBox(0, 0, 100, 100).to_IntOctagon();
+    const std::unique_ptr<TileShape> oct_box = TileShape::intersection_by_type(oct, IntBox(50, 50, 150, 150));
+    EXPECT_NE(dynamic_cast<const IntOctagon*>(oct_box.get()), nullptr);
+    EXPECT_EQ(oct_box->bounding_box(), IntBox(50, 50, 100, 100));
+    const std::unique_ptr<TileShape> box_box =
+        TileShape::intersection_by_type(IntBox(0, 0, 100, 100), IntBox(50, 50, 150, 150));
+    EXPECT_NE(dynamic_cast<const IntBox*>(box_box.get()), nullptr);
+}
+
 } // namespace
 } // namespace planar
 } // namespace geometry

@@ -17,6 +17,7 @@
 #include "board/Pin.h"
 #include "board/RoutingBoard.h"
 #include "datastructures/TimeLimit.h"
+#include "logger/FRLogger.h"
 #include "rules/BoardRules.h"
 #include "rules/ViaRule.h"
 #include "settings/RouterSettings.h"

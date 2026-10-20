@@ -119,7 +119,7 @@ TEST(AutorouteEngineTest, RemoveCompleteExpansionRoomCreatesIncompleteNeighbourR
     ASSERT_NE(room, nullptr);
     // The shape is needed after the removal, because the room object itself is
     // owned (and destroyed) by the engine.
-    const fp::Simplex removed_room_shape = room->get_shape_tile();
+    const fp::Simplex removed_room_shape = room->get_shape_tile().to_Simplex();
     ASSERT_EQ(tree->size(), 1);
     ASSERT_EQ(engine.get_first_incomplete_expansion_room(), nullptr);
 
@@ -152,7 +152,7 @@ TEST(AutorouteEngineTest, RemoveCompleteExpansionRoomCreatesIncompleteNeighbourR
 
     // The new incomplete room is a half plane covering the whole removed room,
     // and it overlaps the neighbour only on the common border line.
-    const fp::Simplex new_room_shape = new_room->get_shape_tile();
+    const fp::Simplex new_room_shape = new_room->get_shape_tile().to_Simplex();
     EXPECT_EQ(new_room_shape.dimension(), 2);
     EXPECT_EQ(fp::TileShape::intersection_of(new_room_shape, removed_room_shape)->dimension(), 2);
     EXPECT_EQ(fp::TileShape::intersection_of(new_room_shape, neighbour.get_shape_tile())->dimension(), 1);
@@ -172,7 +172,7 @@ TEST(AutorouteEngineTest, RemoveCompleteExpansionRoomSkipsOverlappingNeighbour)
 
     fr::autoroute::CompleteFreeSpaceExpansionRoom* room = complete_room(engine, fp::IntBox(1000, 1000, 2000, 2000));
     ASSERT_NE(room, nullptr);
-    const fp::Simplex removed_room_shape = room->get_shape_tile();
+    const fp::Simplex removed_room_shape = room->get_shape_tile().to_Simplex();
 
     fr::autoroute::CompleteFreeSpaceExpansionRoom neighbour(0, 999, fp::IntBox(1500, 1000, 3000, 2000));
     auto* door = new fr::autoroute::ExpansionDoor(room, &neighbour, 2);

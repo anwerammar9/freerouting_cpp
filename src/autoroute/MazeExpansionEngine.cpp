@@ -24,6 +24,7 @@
 #include "board/Via.h"
 #include "autoroute/ExpansionCostFactor.h"
 #include "logger/FRLogger.h"
+#include "geometry/planar/ConvexShape.h"
 #include "geometry/planar/Shape.h"
 #include "geometry/planar/TileShape.h"
 #include "rules/ViaInfo.h"
@@ -32,6 +33,29 @@
 namespace freerouting::autoroute {
 
 namespace {
+
+/**
+ * The shape of p_object as Java ExpandableObject.getShape() returns it: exact for doors and drills.
+ * TargetItemExpansionDoor and DrillPage only keep their bounding box in the C++ port.
+ */
+std::unique_ptr<geometry::planar::TileShape> expandable_shape(ExpandableObject* p_object)
+{
+    if (auto* door = dynamic_cast<ExpansionDoor*>(p_object))
+    {
+        return door->get_shape_tile();
+    }
+    if (auto* drill = dynamic_cast<ExpansionDrill*>(p_object))
+    {
+        return drill->get_shape_tile().clone();
+    }
+    return std::make_unique<geometry::planar::IntBox>(p_object->get_shape());
+}
+
+/** Java TileShape.intersects(TileShape): true for touching shapes too. */
+bool shapes_intersect(const geometry::planar::TileShape& p_first, const geometry::planar::TileShape& p_second)
+{
+    return !p_first.to_Simplex().intersection(p_second.to_Simplex()).is_empty();
+}
 
 /**
  * Returns the compensated trace half width of p_layer, or 0 for an
@@ -91,17 +115,12 @@ void MazeExpansionEngine::expand_to_drill(ExpansionDrill* p_drill,
     }
     const int layer = next_room->get_layer();
     const double trace_half_width = compensated_trace_half_width_of(ctrl, layer);
-    // Java calls TileShape.minWidth() on the room shape. The C++ room shape is
-    // an IntBox, whose min_width() is the smaller of the two side lengths.
-    const bool room_shape_is_thin = next_room->get_shape().min_width() < 2 * trace_half_width;
+    const bool room_shape_is_thin = next_room->get_shape_tile().min_width() < 2 * trace_half_width;
 
-    if (room_shape_is_thin)
+    if (room_shape_is_thin
+        && (p_from_element.backtrack_door == nullptr
+            || !shapes_intersect(p_drill->get_shape_tile(), *expandable_shape(p_from_element.backtrack_door))))
     {
-        // Divergence: Java additionally requires that the backtrack door does
-        // not intersect the drill shape in this case, which is only reachable
-        // for a drill expanded from a drill page. The C++ port keeps the thin
-        // room rejection, as the intersection test needs the backtrack door
-        // shape of a page expansion.
         search_->fanout_diagnostics().trace("drill_rejected_thin_room_no_backtrack_intersection",
             "drill=" + MazeSearchAlgo::describe_expandable(p_drill) + ", from_door="
                 + MazeSearchAlgo::describe_expandable(p_from_element.door) + ", backtrack="
@@ -111,8 +130,8 @@ void MazeExpansionEngine::expand_to_drill(ExpansionDrill* p_drill,
     }
 
     const double via_radius = via_radius_of(ctrl, layer);
-    const geometry::planar::IntBox shrinked_drill_shape = p_drill->get_shape().shrink(
-        static_cast<int>(std::ceil(via_radius)));
+    const std::unique_ptr<geometry::planar::TileShape> shrinked_drill_shape =
+        p_drill->get_shape_tile().shrink(via_radius);
     geometry::planar::FloatPoint compare_corner =
         p_from_element.shape_entry.a().middle_point(p_from_element.shape_entry.b());
 
@@ -134,8 +153,9 @@ void MazeExpansionEngine::expand_to_drill(ExpansionDrill* p_drill,
         }
     }
 
+    // Java TileShape.nearestPointApprox; it only returns null for a shape without border lines.
     const geometry::planar::FloatPoint nearest_point =
-        shrinked_drill_shape.nearest_point(compare_corner);
+        shrinked_drill_shape->nearest_point_approx(compare_corner).value_or(compare_corner);
     const geometry::planar::FloatLine shape_entry(nearest_point, nearest_point);
     const int section_index = layer - p_drill->first_layer;
     if (section_index < 0
@@ -360,7 +380,7 @@ void MazeExpansionEngine::expand_to_other_layers(const MazeListElement& p_list_e
                 break;
             }
             const board::ForcedPadAlgo::CheckDrillResult drill_result = check_layer_with_any_matching_via(
-                *current_drill, current_layer, current_room->get_shape(), net_numbers);
+                *current_drill, current_layer, current_room->get_shape_tile(), net_numbers);
             if (drill_result == board::ForcedPadAlgo::CheckDrillResult::NOT_DRILLABLE)
             {
                 via_lower_bound = current_layer + 1;
@@ -404,7 +424,7 @@ void MazeExpansionEngine::expand_to_other_layers(const MazeListElement& p_list_e
                 break;
             }
             const board::ForcedPadAlgo::CheckDrillResult drill_result = check_layer_with_any_matching_via(
-                *current_drill, current_layer, current_room->get_shape(), net_numbers);
+                *current_drill, current_layer, current_room->get_shape_tile(), net_numbers);
             if (drill_result == board::ForcedPadAlgo::CheckDrillResult::NOT_DRILLABLE)
             {
                 via_upper_bound = current_layer - 1;
@@ -510,7 +530,7 @@ void MazeExpansionEngine::expand_to_other_layers(const MazeListElement& p_list_e
 }
 
 board::ForcedPadAlgo::CheckDrillResult MazeExpansionEngine::check_layer_with_any_matching_via(
-    const ExpansionDrill& p_drill, int p_layer, const geometry::planar::IntBox& p_room_shape,
+    const ExpansionDrill& p_drill, int p_layer, const geometry::planar::TileShape& p_room_shape,
     const std::vector<int>& p_net_nos)
 {
     // Port of Java MazeExpansionEngine.checkLayerWithAnyMatchingVia().
@@ -536,8 +556,17 @@ board::ForcedPadAlgo::CheckDrillResult MazeExpansionEngine::check_layer_with_any
             continue;
         }
         const geometry::planar::Shape* via_shape = via_padstack->get_shape(p_layer);
-        const double via_radius =
-            via_shape == nullptr ? 0.0 : 0.5 * via_shape->bounding_box().max_width();
+        // Java ConvexShape.maxWidth() (an octagon's diagonal, a circle's diameter).
+        double via_max_width = 0.0;
+        if (const auto* convex_via_shape = dynamic_cast<const geometry::planar::ConvexShape*>(via_shape))
+        {
+            via_max_width = convex_via_shape->max_width();
+        }
+        else if (via_shape != nullptr)
+        {
+            via_max_width = via_shape->bounding_box().max_width();
+        }
+        const double via_radius = 0.5 * via_max_width;
         const int trace_half_width = trace_half_width_of(ctrl, p_layer);
         const double required_radius = std::max(via_radius, static_cast<double>(trace_half_width));
         board::ForcedPadAlgo::CheckDrillResult result = board::ForcedViaAlgo::check_layer(

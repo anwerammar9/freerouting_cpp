@@ -47,6 +47,11 @@ def parse_records(log_path):
                 records.append({
                     'type': 'pass',
                     'num': int(m.group(1)),
+                    # Normalise away the timestamp/level/thread prefix (C++
+                    # "[<ts>] DEBUG: Pass #1: ..." vs Java
+                    # "<ts> DEBUG [thread] Pass #1: ...") so only the message text
+                    # is compared.
+                    'norm': line[m.start():],
                     'raw': line
                 })
                 continue
@@ -99,7 +104,7 @@ def main():
                 print(">>> DIFF CPP:", c['raw'])
                 return 1
         elif j['type'] == 'pass':
-            if j['num'] != c['num'] or j['raw'] != c['raw']:
+            if j['num'] != c['num'] or j['norm'] != c['norm']:
                 print(f"first divergence at index {i} (pass summary):")
                 start = max(0, i - args.context)
                 print("=== JAVA context ===")

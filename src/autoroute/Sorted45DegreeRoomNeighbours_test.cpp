@@ -195,9 +195,9 @@ TEST(Sorted45DegreeRoomNeighboursTest, LeftNeighbourTouchesTheLeftSideOnly)
     ASSERT_EQ(completed_room->get_doors().size(), 1u);
     auto* door = completed_room->get_doors().front();
     EXPECT_EQ(door->get_dimension(), 1);
-    // The C++ ExpansionDoor has no own door shape, so the door shape is the
-    // intersection of the bounding boxes of the 2 door rooms.
-    EXPECT_EQ(door->get_shape(), fp::IntBox(0, 0, 0, 100));
+    // Java ExpansionDoor.getShape(): the intersection of the exact (octagon) room
+    // shapes, i.e. the shared edge x == 0 between the 45 degree cuts.
+    EXPECT_EQ(door->get_shape(), fp::IntBox(0, 30, 0, 70));
     EXPECT_EQ(door->other_room(completed_room), room_2.get());
 }
 
@@ -218,8 +218,9 @@ TEST(Sorted45DegreeRoomNeighboursTest, ContainedNeighbourIsNotSorted)
     auto* completed_room = neighbours->get_completed_room();
     ASSERT_NE(completed_room, nullptr);
     ASSERT_EQ(completed_room->get_doors().size(), 1u);
-    // All doors between 2 free space rooms are created with dimension 1.
-    EXPECT_EQ(completed_room->get_doors().front()->get_dimension(), 1);
+    // Java new ExpansionDoor(completedRoom, neighbourRoom): the dimension of the
+    // room shape intersection, 2 for a containing room.
+    EXPECT_EQ(completed_room->get_doors().front()->get_dimension(), 2);
 }
 
 TEST(Sorted45DegreeRoomNeighboursTest, NonOverlappingNeighbourIsSkipped)
@@ -298,7 +299,7 @@ TEST(Sorted45DegreeRoomNeighboursTest, TryRemoveEdgeLineEnlargesOpenDiagonalSide
     // The 4 diagonal sides have no touching neighbour, so they are removed from
     // the room shape, which grows to the full square of the room bounding box.
     EXPECT_TRUE(neighbours->try_remove_edge_line(1, &tree));
-    const fp::Simplex enlarged_shape = room->get_shape_tile();
+    const fp::TileShape& enlarged_shape = room->get_shape_tile();
     EXPECT_EQ(enlarged_shape.bounding_box(), fp::IntBox(0, 0, 100, 100));
     EXPECT_EQ(enlarged_shape.area(), static_cast<double>(100 * 100));
     // The 4 axis sides are still blocked by the neighbour rooms.
@@ -320,7 +321,7 @@ TEST(Sorted45DegreeRoomNeighboursTest, TryRemoveEdgeLineIsSkippedForCompleteFrom
     // first enlargement the enlarged shape is not an IntOctagon anymore for a
     // board with a smaller bounding box, so the second call is rejected.
     ASSERT_TRUE(neighbours->try_remove_edge_line(1, &tree));
-    const fp::Simplex enlarged_shape = room->get_shape_tile();
+    const fp::TileShape& enlarged_shape = room->get_shape_tile();
     if (enlarged_shape.is_IntOctagon())
     {
         // The area can only grow, so a second enlargement with the same result
