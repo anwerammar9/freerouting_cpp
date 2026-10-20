@@ -1,4 +1,5 @@
 #include "autoroute/DrillPage.h"
+#include "geometry/planar/IntOctagon.h" // DBGDP
 
 #include <optional>
 #include <utility>
@@ -245,6 +246,8 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
 
     std::vector<std::unique_ptr<TileShape>> drill_shapes =
         split_to_convex_with_holes(shape, cutout_shapes);
+    const bool dbg = shape.ll.x == 708334 && shape.ll.y == 2793672; // DBGDP
+    if (dbg) { for (auto& h : cutout_shapes) logger::FRLogger::instance().info(std::string("DBGDP hole ") + (dynamic_cast<IntBox*>(h.get()) ? "B " : dynamic_cast<geometry::planar::IntOctagon*>(h.get()) ? "O " : "S ") + h->bounding_octagon().to_string()); for (auto& d : drill_shapes) logger::FRLogger::instance().info(std::string("DBGDP piece ") + (dynamic_cast<IntBox*>(d.get()) ? "B " : dynamic_cast<geometry::planar::IntOctagon*>(d.get()) ? "O " : "S ") + d->bounding_octagon().to_string() + " cog=" + d->centre_of_gravity().to_string()); } // DBGDP
 
     const int drill_first_layer = 0;
     const int drill_last_layer = board_->get_layer_count() - 1;

@@ -317,7 +317,21 @@ bool FoundConnectionLocator::initialize(const MazeSearchAlgo::Result& p_maze_res
             // current_to_door_index_, so abort the connection like Java does.
             if (!current_target_shape_ || current_target_shape_->is_empty())
             {
-                logger::FRLogger::instance().warn("FoundConnectionLocator: empty target shape at the start item");
+                const geometry::planar::IntBox conn_bounds = target_shape->bounding_box();
+                const geometry::planar::IntBox room_bounds =
+                    start_door_->get_complete_room()->get_shape_tile().bounding_box();
+                logger::FRLogger::instance().warn(
+                    "FoundConnectionLocator: empty target shape at the start item (item="
+                    + std::to_string(start_item != nullptr ? start_item->get_id() : 0)
+                    + ", net=" + std::to_string(ctrl_->net_no)
+                    + ", tree_entry=" + std::to_string(start_door_->tree_entry_no)
+                    + ", connection_bounds=[(" + std::to_string(conn_bounds.ll.x) + ","
+                    + std::to_string(conn_bounds.ll.y) + ")..(" + std::to_string(conn_bounds.ur.x) + ","
+                    + std::to_string(conn_bounds.ur.y) + ")]/dim=" + std::to_string(target_shape->dimension())
+                    + ", room_bounds=[(" + std::to_string(room_bounds.ll.x) + ","
+                    + std::to_string(room_bounds.ll.y) + ")..(" + std::to_string(room_bounds.ur.x) + ","
+                    + std::to_string(room_bounds.ur.y) + ")]/dim="
+                    + std::to_string(start_door_->get_complete_room()->get_shape_tile().dimension()) + ")");
                 return false;
             }
             if (current_target_shape_->dimension() >= 2)

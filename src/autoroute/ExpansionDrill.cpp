@@ -5,6 +5,7 @@
 #include "logger/FRLogger.h"
 
 #include <set>
+#include <typeinfo>
 
 namespace freerouting::autoroute {
 
