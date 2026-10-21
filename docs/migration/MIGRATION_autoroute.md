@@ -1001,3 +1001,12 @@ that Java does not have at that point.
 
 ## T611f (2026-10-21)
 Partial: located first trace divergence (Issue143 record 2449) - Java completes a layer-1 room at drill (1061400,3106842), C++ skips it; fanout oracle counts still off. No code change. Build/test green.
+
+## T611f (2026-10-21 session 2)
+Partial: re-ran trace diff; first divergence still record 2449 (Java completes a layer-1 room at drill
+(1061400,3106842), C++ skips). Confirmed complete_neighbour_rooms port matches Java. Enabled
+BatchFanoutOracleTest briefly to capture exact per-board mismatches (Issue143 traces 9 vs 11;
+Issue026 traces 69 vs 86; Issue558 passes 4 vs 6 / escaped 97 vs 95 / vias 50 vs 48 / traces 115 vs 151;
+Issue508 escaped 119 vs 120; Issue034 passes 10 vs 7 / escaped 110 vs 109 / vias 70 vs 69 / traces 162 vs 176).
+Reverted test to DISABLED to keep ctest green. Root cause (DrillPage split / complete_expansion_room for
+the drill point) not yet fixed. Build/test green (1315 passed).
