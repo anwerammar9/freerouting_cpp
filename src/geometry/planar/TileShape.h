@@ -279,6 +279,14 @@ public:
      */
     bool is_contained_in(const IntBox& p_box) const;
 
+    /**
+     * Returns true, if this shape and p_other have a common point (touching
+     * shapes count as intersecting). Port of Java Shape.intersects(Shape), which
+     * TileShape inherits: the double dispatch reduces to the regular-shape test
+     * for two IntBox/IntOctagon operands and to the Simplex test otherwise.
+     */
+    bool intersects(const TileShape& p_other) const;
+
     // ---- static factories ----------------------------------------------------
 
     /**

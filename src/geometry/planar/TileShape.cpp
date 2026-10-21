@@ -1355,6 +1355,28 @@ bool TileShape::is_contained_in(const IntBox& p_box) const
     return false;
 }
 
+bool TileShape::intersects(const TileShape& p_other) const
+{
+    // Java parity: Shape.intersects(Shape) is resolved by double dispatch on the concrete
+    // operand types (Shape.intersects(IntBox|IntOctagon|Simplex|Circle)). Both a box and an
+    // octagon are regular tile shapes with 4 or 8 axis parallel or 45 degree border lines, so
+    // their intersection test reduces to the regular test; any pair involving a Simplex (which
+    // may have arbitrary border directions) falls back to the Simplex intersection test.
+    const auto* self_box = dynamic_cast<const IntBox*>(this);
+    const auto* other_box = dynamic_cast<const IntBox*>(&p_other);
+    const bool self_is_regular = self_box != nullptr || dynamic_cast<const IntOctagon*>(this) != nullptr;
+    const bool other_is_regular = other_box != nullptr || dynamic_cast<const IntOctagon*>(&p_other) != nullptr;
+    if (self_is_regular && other_is_regular)
+    {
+        if (self_box != nullptr && other_box != nullptr)
+        {
+            return self_box->intersects(*other_box);
+        }
+        return bounding_octagon().intersects(p_other.bounding_octagon());
+    }
+    return !to_Simplex().intersection(p_other.to_Simplex()).is_empty();
+}
+
 std::unique_ptr<TileShape> TileShape::get_instance(const Line& p_line)
 {
     std::vector<Line> lines{p_line};

@@ -916,7 +916,7 @@ inverting its expectation (+1 element) → **ctest 755/755** + run_tests PASSED.
   `borderLineCount() == 0`), which aborts the connection; the C++ `nearest_point_approx` returns `nullopt` instead, so
   the corner loop of `calculate_next_trace` kept calling `calculate_next_trace_corners` without ever advancing
   `current_to_door_index_` — Issue107 span forever (16.7M warnings, OOM-killed) once pins stopped being routable.
-  Why the intersection is empty at all is open as **T611c**.
+  Why the intersection is empty at all is open as **T611c**. **T611c (2026-10-21):** Fixed. `CompleteFreeSpaceExpansionRoom::calculate_target_doors` used `get_shape()` (bounding box) to test intersection with the target item's trace connection shape; Java uses the exact room shape (`this.getShape()`). A pin centre can be inside the bbox but outside the exact room (cut by a 45° border) → a bogus target door was created whose room did not contain the pin centre, so `FoundConnectionLocator` saw an empty intersection with that start room. Added `TileShape::intersects(const TileShape&)` (regular double-dispatch for IntBox/IntOctagon, else Simplex fallback) and switched to `get_shape_tile().intersects(*connection_shape)`. Issue026 (`-mp 5 -mt 1`) now routes with no "empty target shape at the start item" warnings; ctest and `run_tests` remain green.
 - **2026-10-18 (T611 shakedown, 5th divergence — T611a)**: the trace connection shape used by `MazeSearchAlgo` and
   `FoundConnectionLocator` is now Java's segment centre line instead of the clearance-compensated tree shape (the
   blocker was an inverted `LineSegment::to_simplex`, see MIGRATION_geometry.md), and the ForcedPadAlgo from-side check

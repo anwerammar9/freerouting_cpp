@@ -234,18 +234,20 @@ void CompleteFreeSpaceExpansionRoom::calculate_target_doors(
     // Java parity: CompleteFreeSpaceExpansionRoom.calculateTargetDoors() tests the item's
     // *trace connection shape* (getTraceConnectionShape), not its clearance compensated tree
     // shape. For a DrillItem the connection shape is the degenerate box at its centre, so a
-    // target door is meant to exist only for a room that really overlaps the drill centre;
-    // the tree shape is ~clearance wider and also matched rooms that merely touch the
-    // clearance region, which produced bogus destination doors (the starting point then
-    // rounded to (0,0)). The room shape is still the C++ bounding-box approximation here:
-    // Java intersects with the exact room TileShape (see T611f).
+    // target door exists only for a room whose exact TileShape really intersects the drill
+    // centre. Java intersects the exact room shape here (`this.getShape()`, a TileShape), so the
+    // C++ must use get_shape_tile() and NOT the IntBox bounding box of get_shape(): a pin centre
+    // can lie inside the bounding box but outside the room (e.g. cut off by a 45-degree border),
+    // and the bounding-box test then creates a bogus target door whose room does not contain the
+    // centre -- FoundConnectionLocator then reports an empty target shape and aborts the
+    // connection (T611c).
     const std::shared_ptr<geometry::planar::TileShape> connection_shape =
         current_item->get_trace_connection_shape(*p_autoroute_tree, p_own_net_object.shape_index_in_object);
     if (connection_shape == nullptr)
     {
         return;
     }
-    if (!get_shape().intersects(connection_shape->to_Simplex()))
+    if (!get_shape_tile().intersects(*connection_shape))
     {
         return;
     }

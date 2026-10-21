@@ -715,7 +715,8 @@ stacking the rest of the pipeline on top.
     board is already empty), so it is latent until the router gets far enough to trigger a restore.
   - done when: a gtest shows a board swapped inside the loop/optimizer is the one the manager writes; the CLI SES
     reflects a post-restore board.
-- [ ] T611c | deps: - | Empty target shape in FoundConnectionLocator (why `intersection_of` is empty)
+- [x] T611c | deps: - | Empty target shape in FoundConnectionLocator (why `intersection_of` is empty)
+  - result: calculate_target_doors tested room bbox (get_shape()); Java uses exact room TileShape. Added TileShape::intersects (Java double-dispatch/regular tests or Simplex fallback), use get_shape_tile().intersects(connection_shape). Issue026 -mp 5 -mt 1 routes with 0 unrouted and no "empty target shape at the start item" warning; ctest --test-dir build -j12 --output-on-failure green; ./build/tests/data/run_tests green.
   - progress (2026-10-18): unblocked (the `[!]` was an endpoint outage). After T611a, Issue107 and Issue034 no
     longer emit the warning, but Issue026 now emits it twice. Both hits are a **Pin** start item (entry 0,
     connection shape = the pin centre point (1084100,-845500)) whose start room (dim 2, bbox
