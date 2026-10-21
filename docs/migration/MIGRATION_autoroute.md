@@ -1002,6 +1002,15 @@ that Java does not have at that point.
 ## T611f (2026-10-21)
 Partial: located first trace divergence (Issue143 record 2449) - Java completes a layer-1 room at drill (1061400,3106842), C++ skips it; fanout oracle counts still off. No code change. Build/test green.
 
+## T611f (2026-10-21 session 3)
+
+Re-enabled the oracle test to confirm the current mismatches (Issue143 traces 11 vs 9, etc.) and
+re-ran the maze trace diff; first divergence is still record 2449 (Java completes a layer-1
+start room at drill (1061400,3106842), C++ pops DrillPage elements instead). Investigated
+complete_neighbour_rooms, remove_complete_expansion_room and DrillPage::get_drills; no minimal
+fix found within session. Reverted the test to DISABLED to keep ctest green. Root cause
+(drill page / room registration for that contained point) still open.
+
 ## T611f (2026-10-21 session 2)
 Partial: re-ran trace diff; first divergence still record 2449 (Java completes a layer-1 room at drill
 (1061400,3106842), C++ skips). Confirmed complete_neighbour_rooms port matches Java. Enabled
