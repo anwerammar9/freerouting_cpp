@@ -1,5 +1,6 @@
 #include "autoroute/DrillPage.h"
 
+#include <cstdio>
 #include <optional>
 #include <utility>
 

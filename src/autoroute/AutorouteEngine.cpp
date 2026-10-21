@@ -1,4 +1,5 @@
 #include "autoroute/AutorouteEngine.h"
+#include <cstdio>
 #include "autoroute/MazeSearchAlgo.h"
 #include "autoroute/LocateFoundConnectionAlgo.h"
 #include "autoroute/FoundConnectionInserter.h"
