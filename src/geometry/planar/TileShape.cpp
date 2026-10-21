@@ -763,6 +763,7 @@ Side TileShape::side_of(const Line& p_line) const
 
 std::vector<std::unique_ptr<TileShape>> TileShape::split_to_convex() const
 {
+    // Java default: the shape itself is the only convex piece.
     std::vector<std::unique_ptr<TileShape>> result;
     result.emplace_back(clone());
     return result;

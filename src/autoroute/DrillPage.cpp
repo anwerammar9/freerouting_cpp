@@ -1,5 +1,4 @@
 #include "autoroute/DrillPage.h"
-#include "geometry/planar/IntOctagon.h" // DBGDP
 
 #include <optional>
 #include <utility>
@@ -49,8 +48,9 @@ bool tile_contains(const TileShape& p_outer, const TileShape& p_inner)
  * Splits the convex base shape into convex pieces with the holes cut out.
  * Replicates the C++ PolylineArea::split_to_convex() algorithm, which is itself
  * a faithful port of the Java PolylineArea.splitToConvex() used by
- * DrillPage.getDrills(). Holes that cover a whole piece remove it (dimension < 2
- * pieces are dropped).
+ * DrillPage.getDrills(). The border is split first, then each (already
+ * convexified) hole piece is cut out of every remaining piece; pieces of
+ * dimension < 2 are dropped.
  */
 std::vector<std::unique_ptr<TileShape>> split_to_convex_with_holes(
     const TileShape& p_base, const std::vector<std::unique_ptr<TileShape>>& p_holes)
@@ -244,10 +244,15 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
         prev_obstacle_shape = current_obstacle_shape->clone();
     }
 
+    // Java DrillPage.getDrills():
+    //   PolylineArea shapeWithHoles = new PolylineArea(this.shape, holes);
+    //   TileShape[] drillShapes = shapeWithHoles.splitToConvex(...);
+    // The C++ TileShape hierarchy is separate from PolylineShape, so the
+    // equivalent PolylineArea split is reproduced by split_to_convex_with_holes
+    // (same border-first, then per hole piece cutout sequence as Java
+    // PolylineArea.splitToConvex()).
     std::vector<std::unique_ptr<TileShape>> drill_shapes =
         split_to_convex_with_holes(shape, cutout_shapes);
-    const bool dbg = shape.ll.x == 708334 && shape.ll.y == 2793672; // DBGDP
-    if (dbg) { for (auto& h : cutout_shapes) logger::FRLogger::instance().info(std::string("DBGDP hole ") + (dynamic_cast<IntBox*>(h.get()) ? "B " : dynamic_cast<geometry::planar::IntOctagon*>(h.get()) ? "O " : "S ") + h->bounding_octagon().to_string()); for (auto& d : drill_shapes) logger::FRLogger::instance().info(std::string("DBGDP piece ") + (dynamic_cast<IntBox*>(d.get()) ? "B " : dynamic_cast<geometry::planar::IntOctagon*>(d.get()) ? "O " : "S ") + d->bounding_octagon().to_string() + " cog=" + d->centre_of_gravity().to_string()); } // DBGDP
 
     const int drill_first_layer = 0;
     const int drill_last_layer = board_->get_layer_count() - 1;

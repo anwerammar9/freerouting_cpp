@@ -511,6 +511,26 @@ PolygonArea::PolygonArea(const std::vector<IntPoint>& p_corners)
 {
 }
 
+// Java PolygonArea is copied by reference, so a copy starts with an uncalculated
+// convex split (the Java precalculatedConvexPieces is transient and null after a
+// copy). Declared explicitly because the unique_ptr member deletes the implicit
+// copy constructor.
+PolygonArea::PolygonArea(const PolygonArea& p_other)
+    : corners(p_other.corners)
+{
+}
+
+PolygonArea& PolygonArea::operator=(const PolygonArea& p_other)
+{
+    if (this != &p_other)
+    {
+        corners = p_other.corners;
+        precalculated_convex_pieces_.reset();
+        split_failed_ = false;
+    }
+    return *this;
+}
+
 IntBox PolygonArea::bounding_box() const
 {
     if (corners.empty())
@@ -644,17 +664,32 @@ const std::vector<std::unique_ptr<TileShape>>& PolygonArea::split_to_convex() co
 {
     if (!precalculated_convex_pieces_)
     {
-        const PolygonShape polygon_shape(corners);
-        const auto& pieces = polygon_shape.split_to_convex();
-        auto result = std::make_shared<std::vector<std::unique_ptr<TileShape>>>();
-        result->reserve(pieces.size());
-        for (const auto& piece : pieces)
+        std::vector<std::unique_ptr<TileShape>>* result = split_to_convex_or_null();
+        if (result == nullptr)
         {
-            result->push_back(piece->clone());
+            // Java PolygonShape.splitToConvex returns null when the recursion
+            // fails (self-intersecting polygon); the C++ Area interface returns
+            // a reference, so record the failure as an empty cache.
+            split_failed_ = true;
         }
-        precalculated_convex_pieces_ = std::move(result);
     }
     return *precalculated_convex_pieces_;
+}
+
+std::vector<std::unique_ptr<TileShape>>* PolygonArea::split_to_convex_or_null() const
+{
+    if (!precalculated_convex_pieces_)
+    {
+        precalculated_convex_pieces_ = std::make_unique<std::vector<std::unique_ptr<TileShape>>>();
+        const PolygonShape polygon_shape(corners);
+        const auto& pieces = polygon_shape.split_to_convex();
+        precalculated_convex_pieces_->reserve(pieces.size());
+        for (const auto& piece : pieces)
+        {
+            precalculated_convex_pieces_->push_back(piece->clone());
+        }
+    }
+    return split_failed_ ? nullptr : precalculated_convex_pieces_.get();
 }
 
 std::unique_ptr<Area> PolygonArea::turn_90_degree(int p_factor, const IntPoint& p_pole) const

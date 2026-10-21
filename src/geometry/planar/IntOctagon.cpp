@@ -9,6 +9,7 @@
 #include <cmath>
 #include <sstream>
 #include <stdexcept>
+#include <vector>
 
 namespace freerouting {
 namespace geometry {
@@ -179,6 +180,16 @@ std::unique_ptr<TileShape> IntOctagon::simplify() const
 std::unique_ptr<TileShape> IntOctagon::clone() const
 {
     return std::make_unique<IntOctagon>(*this);
+}
+
+std::vector<std::unique_ptr<TileShape>> IntOctagon::split_to_convex() const
+{
+    // Port of Java IntOctagon.splitToConvex (through RegularTileShape): its own
+    // single convex piece, kept as an IntOctagon (the dynamic type Java
+    // dispatches on in cutout/dimension, see T611f).
+    std::vector<std::unique_ptr<TileShape>> result;
+    result.emplace_back(std::make_unique<IntOctagon>(*this));
+    return result;
 }
 
 int64_t IntOctagon::corner_x(int p_no) const

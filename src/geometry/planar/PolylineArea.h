@@ -23,6 +23,11 @@ class PolylineArea : public Area
 public:
     PolylineArea(std::shared_ptr<PolylineShape> p_border_shape,
                  std::vector<std::shared_ptr<PolylineShape>> p_hole_arr = {});
+    PolylineArea(const PolylineArea& p_other);
+    PolylineArea& operator=(const PolylineArea& p_other);
+    PolylineArea(PolylineArea&&) = default;
+    PolylineArea& operator=(PolylineArea&&) = default;
+    ~PolylineArea() override = default;
 
     // ---- Shape / Area interface overrides ----
     IntBox bounding_box() const override;
@@ -43,6 +48,7 @@ public:
     std::optional<FloatPoint> nearest_point_approx(const FloatPoint& p_from_point) const override;
     std::vector<FloatPoint> corner_approx_arr() const override;
     const std::vector<std::unique_ptr<TileShape>>& split_to_convex() const override;
+    std::vector<std::unique_ptr<TileShape>>* split_to_convex_or_null() const;
     std::unique_ptr<Area> translate_by(const Vector& p_vector) const override;
     std::unique_ptr<Area> turn_90_degree(int p_factor, const IntPoint& p_pole) const override;
     std::unique_ptr<Area> rotate_approx(double p_angle, const FloatPoint& p_pole) const override;
@@ -56,7 +62,9 @@ private:
 
     std::shared_ptr<PolylineShape> border_shape_;
     std::vector<std::shared_ptr<PolylineShape>> hole_arr_;
-    mutable std::shared_ptr<std::vector<std::unique_ptr<TileShape>>> precalculated_convex_pieces_;
+    mutable std::unique_ptr<std::vector<std::unique_ptr<TileShape>>> precalculated_convex_pieces_;
+    /** Java `splitToConvex()` returned null (a hole could not be split). */
+    mutable bool split_failed_ = false;
 };
 
 } // namespace planar

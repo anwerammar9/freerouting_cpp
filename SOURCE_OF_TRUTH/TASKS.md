@@ -764,12 +764,13 @@ stacking the rest of the pipeline on top.
     make both C++-only overloads consistent, and drop the `point_side_of` workaround in LineSegment.cpp.
   - done when: gtests pin both forms for all three point types; DsnReaderJavaOracle and ctest green; shakedown
     board numbers (T611) unchanged or closer to Java.
-- [ ] T611f | deps: - | Exact fanout parity: enable BatchFanoutOracleTest.MatchesTheJavaOutcomeExactly
+- [~] T611f | deps: - | Exact fanout parity: enable BatchFanoutOracleTest.MatchesTheJavaOutcomeExactly
   - what: continue the trace-diff loop of T611 (`tools/java_ref/maze_trace.sh tests/data/Issue143-rpi_splitter.dsn
     <dir> -mp 1`, then `tools/route_trace_diff.py`). On 2026-10-21 the first divergence is record 2449: during net 1
     the C++ pops two DrillPage elements (sv 4161405, 4163864) where Java completes a layer-1 room at drill
     (1061400,3106842). The fanout oracle (5 boards) is close but not exact (Issue143 vias 9 = 9, traces 11 vs 9).
   - done when: the oracle test is enabled and passes on all 5 boards; ctest green.
+  - progress: 2026-10-21 first trace divergence located (Issue143 record 2449): Java completes a layer-1 room at drill (1061400,3106842) while C++ skips it (no drill generated at that point); fanout oracle counts still off (Issue143 traces 9 vs 11, Issue558 escaped 97 vs 95 / passes 4 vs 6, Issue034 traces 162 vs 176, etc.). Root cause not yet fixed; needs iterative trace-diff fixes (DrillPage split / complete_expansion_room). Build/test green.
 - [ ] T611g | deps: - | Remaining bounding-box stand-ins for exact Java shapes in the maze search
   - what: Java uses `door.getShape()` (exact TileShape) where the C++ still uses the IntBox `get_shape()`:
     `TargetItemExpansionDoor` stores only a box (Java: target tree shape intersected with the room),

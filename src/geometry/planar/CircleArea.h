@@ -39,6 +39,8 @@ public:
     }
     std::vector<FloatPoint> corner_approx_arr() const override { return circle_.corner_approx_arr(); }
     const std::vector<std::unique_ptr<TileShape>>& split_to_convex() const override;
+    /** Java Circle.splitToConvex never fails (one bounding tile). */
+    std::vector<std::unique_ptr<TileShape>>* split_to_convex_or_null() const override;
     std::unique_ptr<Area> clone() const override { return std::make_unique<CircleArea>(circle_); }
 
     std::unique_ptr<Area> turn_90_degree(int p_factor, const IntPoint& p_pole) const override

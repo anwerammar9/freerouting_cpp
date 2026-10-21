@@ -77,6 +77,7 @@ bool ExpansionDrill::calculate_expansion_rooms(AutorouteEngine* p_autoroute_engi
     std::set<board::SearchTreeObject*, board::TreeStorableLess> overlaps =
         search_tree->overlapping_objects(search_shape, -1);
 
+
     for (int i = first_layer; i <= last_layer; ++i)
     {
         int idx = i - first_layer;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 
 #include "geometry/planar/TileShape.h"
 
@@ -25,6 +26,13 @@ class RegularTileShape : public TileShape
 {
 public:
     ~RegularTileShape() override = default;
+
+    /**
+     * Java RegularTileShape overrides TileShape.splitToConvex() and returns
+     * this shape itself as the single convex piece (both IntBox and IntOctagon
+     * are convex). Port of Java RegularTileShape.splitToConvex().
+     */
+    std::vector<std::unique_ptr<TileShape>> split_to_convex() const override;
 
     // Keep the base contains() overloads visible next to the overloads below.
     using TileShape::contains;
@@ -62,6 +70,19 @@ public:
     virtual bool is_contained_in(const IntBox& p_other) const = 0;
     virtual bool is_contained_in(const IntOctagon& p_other) const = 0;
 };
+
+/**
+ * Java RegularTileShape.splitToConvex() (IntBox and IntOctagon are regular and
+ * convex, so the shape itself is its only convex piece). Defined in
+ * RegularTileShape.cpp; IntBox/IntOctagon override it to keep their dynamic
+ * type (the type Java dispatches on in cutout/dimension, see T611f).
+ */
+inline std::vector<std::unique_ptr<TileShape>> RegularTileShape::split_to_convex() const
+{
+    std::vector<std::unique_ptr<TileShape>> result;
+    result.emplace_back(clone());
+    return result;
+}
 
 } // namespace planar
 } // namespace geometry

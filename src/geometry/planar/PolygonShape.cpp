@@ -862,7 +862,13 @@ std::vector<std::unique_ptr<TileShape>> PolygonShape::split_to_convex_recu() con
     std::vector<std::unique_ptr<TileShape>> result;
     if (concave_corner_no < 0)
     {
-        result.push_back(TileShape::get_instance(corners));
+        // Java PolygonShape.splitToConvex(): the convex polygon is converted to
+        // a TileShape via TileShape.getInstance(corners).
+        std::unique_ptr<TileShape> tile = convex_tile();
+        if (tile != nullptr)
+        {
+            result.push_back(std::move(tile));
+        }
         return result;
     }
 
@@ -915,6 +921,21 @@ std::vector<std::unique_ptr<TileShape>> PolygonShape::split_to_convex_recu() con
     for (auto& p : c1) result.push_back(std::move(p));
     for (auto& p : c2) result.push_back(std::move(p));
     return result;
+}
+
+std::unique_ptr<TileShape> PolygonShape::convex_tile() const
+{
+    // Java PolygonShape.splitToConvex() ends with
+    // `TileShape.getInstance(currentPiece.corners)`, which builds the Simplex
+    // from the directed corner lines: every corner must be convex (all other
+    // points of the shape on the right of the directed line to the next corner).
+    // This port asks is_convex() instead of reproducing the degenerate lines
+    // Java produces for a concave piece.
+    if (corners.size() < 3 || !is_convex())
+    {
+        return nullptr;
+    }
+    return TileShape::get_instance(corners);
 }
 
 // --------------------------------------------------------------------------

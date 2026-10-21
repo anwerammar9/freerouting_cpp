@@ -13,6 +13,7 @@
 #include <optional>
 #include <sstream>
 #include <stdexcept>
+#include <vector>
 
 namespace freerouting {
 namespace geometry {
@@ -198,6 +199,15 @@ std::unique_ptr<TileShape> Simplex::simplify() const
 std::unique_ptr<TileShape> Simplex::clone() const
 {
     return std::make_unique<Simplex>(*this);
+}
+
+std::vector<std::unique_ptr<TileShape>> Simplex::split_to_convex() const
+{
+    // Port of Java Simplex.splitToConvex(): a Simplex is convex, so it is its
+    // own single convex piece.
+    std::vector<std::unique_ptr<TileShape>> result;
+    result.emplace_back(clone());
+    return result;
 }
 
 bool Simplex::is_IntBox() const

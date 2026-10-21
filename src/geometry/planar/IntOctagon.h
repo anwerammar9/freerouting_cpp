@@ -57,6 +57,12 @@ public:
     std::unique_ptr<TileShape> simplify() const override;
     std::unique_ptr<TileShape> clone() const override;
 
+    /**
+     * Java IntOctagon.splitToConvex (RegularTileShape): this octagon is its own
+     * (and only) convex piece, keeping the IntOctagon dynamic type.
+     */
+    std::vector<std::unique_ptr<TileShape>> split_to_convex() const override;
+
     // ---- TileShape derived queries -----------------------------------------
 
     using TileShape::contains;

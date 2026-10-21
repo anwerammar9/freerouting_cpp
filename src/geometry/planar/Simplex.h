@@ -43,6 +43,12 @@ public:
     std::unique_ptr<TileShape> simplify() const override;
     std::unique_ptr<TileShape> clone() const override;
 
+    /**
+     * Java Simplex.splitToConvex() returns this Simplex as the single convex
+     * piece. Port of Java Simplex.splitToConvex().
+     */
+    std::vector<std::unique_ptr<TileShape>> split_to_convex() const override;
+
     bool is_IntBox() const override;
     bool is_IntOctagon() const override;
     IntBox bounding_box() const override;

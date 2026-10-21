@@ -157,7 +157,18 @@ public:
     double length() const;
     Side side_of(const Line& p_line) const;
     double distance_to_the_left(const Line& p_line) const;
-    std::vector<std::unique_ptr<TileShape>> split_to_convex() const;
+
+    /**
+     * Java TileShape.splitToConvex() is a default implementation living on the
+     * TileShape base class: it returns this shape as the only convex piece, but
+     * the concrete Java types override it (RegularTileShape via IntBox/IntOctagon
+     * and Simplex). Dispatching to the concrete override here is behaviour, not
+     * an optimization: Java PolylineArea.splitToConvex() splits its border shape
+     * into convex pieces *before* cutting the holes out, so a non-convex border
+     * polygon yields several page pieces where this base method yields one.
+     * Port of Java TileShape.splitToConvex().
+     */
+    virtual std::vector<std::unique_ptr<TileShape>> split_to_convex() const;
 
     /**
      * Checks, if p_line_segment has a common point with the interior of this

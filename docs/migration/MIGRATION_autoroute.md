@@ -998,3 +998,6 @@ Issue107 45 -> **4** (Java 5), Issue034 ~107 -> **6** (Java 2; time-limit sensit
 `BatchFanoutOracleTest.MatchesTheJavaOutcomeExactly` is much closer but not exact yet (Issue143: vias equal, traces 11
 vs 9), so it stays disabled. Next divergence on Issue143 (`-mp 1`): record 2449, net 1 pops two DrillPage elements
 that Java does not have at that point.
+
+## T611f (2026-10-21)
+Partial: located first trace divergence (Issue143 record 2449) - Java completes a layer-1 room at drill (1061400,3106842), C++ skips it; fanout oracle counts still off. No code change. Build/test green.

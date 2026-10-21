@@ -47,6 +47,12 @@ public:
     std::unique_ptr<TileShape> simplify() const override;
     std::unique_ptr<TileShape> clone() const override;
 
+    /**
+     * Java IntBox.splitToConvex (RegularTileShape): this box is its own (and
+     * only) convex piece, keeping the IntBox dynamic type.
+     */
+    std::vector<std::unique_ptr<TileShape>> split_to_convex() const override;
+
     // ---- TileShape derived queries -----------------------------------------
 
     using TileShape::contains;
