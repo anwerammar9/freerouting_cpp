@@ -1011,6 +1011,15 @@ complete_neighbour_rooms, remove_complete_expansion_room and DrillPage::get_dril
 fix found within session. Reverted the test to DISABLED to keep ctest green. Root cause
 (drill page / room registration for that contained point) still open.
 
+## T611f (2026-10-21 session 4)
+
+Re-ran maze trace diff (first divergence still record 2449). Instrumented DrillPage (drill
+location + shape), MazeSearchAlgo (start items), AutorouteEngine (add_incomplete). Java creates
+an incomplete (whole-plane) room at (1061400,3106842) during completeNeighbourRooms of the big
+room; no C++ add_incomplete or start item at that center. Fixed DrillPage::tile_contains to
+check all corners (Java TileShape.contains parity) instead of skipping unbounded Simplex
+corners. Reverted test to DISABLED. Build/test green (1315/1315).
+
 ## T611f (2026-10-21 session 2)
 Partial: re-ran trace diff; first divergence still record 2449 (Java completes a layer-1 room at drill
 (1061400,3106842), C++ skips). Confirmed complete_neighbour_rooms port matches Java. Enabled

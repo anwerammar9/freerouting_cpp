@@ -32,10 +32,10 @@ bool tile_contains(const TileShape& p_outer, const TileShape& p_inner)
     int corner_count = p_inner.border_line_count();
     for (int i = 0; i < corner_count; ++i)
     {
-        if (!p_inner.corner_is_bounded(i))
-        {
-            continue;
-        }
+        // Java TileShape.contains(TileShape) checks EVERY corner, including
+        // unbounded ones (whose coordinates are huge) -- do not skip unbounded
+        // corners, otherwise a Simplex obstacle with an unbounded corner is
+        // treated as contained and its cutout is wrongly skipped.
         if (!p_outer.contains(p_inner.corner(i)))
         {
             return false;
