@@ -93,6 +93,43 @@ public:
 
     void remove(Item* p_item);
 
+    /**
+     * The tree shapes of the lines p_from_no + 1 .. p_to_no - 1 of p_polyline. Port of Java
+     * ShapeSearchTree.offsetShapes (Java overwrites it only in the 90 degree tree, T506b).
+     */
+    std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> offset_shapes(
+        const ::freerouting::geometry::planar::Polyline& p_polyline, int p_half_width, int p_from_no, int p_to_no) const;
+
+    /**
+     * Changes the tree entries of p_obj to the shapes of p_new_polyline and reuses the leaves of
+     * the first p_keep_at_start_count and the last p_keep_at_end_count shapes. Port of Java
+     * ShapeSearchTree.changeEntries. Reusing the leaves keeps their position in the tree, which
+     * decides the visiting order of every later tree search.
+     */
+    void change_entries(PolylineTrace& p_obj, const ::freerouting::geometry::planar::Polyline& p_new_polyline,
+        int p_keep_at_start_count, int p_keep_at_end_count);
+
+    /**
+     * Moves the tree entries of p_from_trace in front of the entries of p_to_trace, which gets the
+     * joined polyline. Port of Java ShapeSearchTree.mergeEntriesInFront.
+     */
+    void merge_entries_in_front(PolylineTrace& p_from_trace, PolylineTrace& p_to_trace,
+        const ::freerouting::geometry::planar::Polyline& p_joined_polyline, int p_from_entry_no, int p_to_entry_no);
+
+    /**
+     * Moves the tree entries of p_from_trace to the end of the entries of p_to_trace, which gets the
+     * joined polyline. Port of Java ShapeSearchTree.mergeEntriesAtEnd.
+     */
+    void merge_entries_at_end(PolylineTrace& p_from_trace, PolylineTrace& p_to_trace,
+        const ::freerouting::geometry::planar::Polyline& p_joined_polyline, int p_from_entry_no, int p_to_entry_no);
+
+    /**
+     * Transfers the tree entries of p_from_trace to p_start_piece and p_end_piece after a middle
+     * piece was cut out. The entries of the middle piece stay with p_from_trace. Port of Java
+     * ShapeSearchTree.reuseEntriesAfterCutout.
+     */
+    void reuse_entries_after_cutout(PolylineTrace& p_from_trace, PolylineTrace& p_start_piece, PolylineTrace& p_end_piece);
+
     std::vector<Item*> find_nearby(const ::freerouting::geometry::planar::IntBox& p_box, int p_layer, int p_from_x, int p_from_y);
     std::set<Leaf*, LeafLess> overlaps(const ::freerouting::geometry::planar::IntBox& p_box);
     std::set<Leaf*, LeafLess> overlaps(const ::freerouting::geometry::planar::IntOctagon& p_oct);

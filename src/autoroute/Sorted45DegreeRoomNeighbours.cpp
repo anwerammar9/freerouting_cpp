@@ -20,32 +20,9 @@ namespace fp = geometry::planar;
 
 namespace {
 
-/**
- * Java IntOctagon.isEmpty() is an identity check against the canonical EMPTY
- * octagon, while the C++ IntOctagon::is_empty() reports every 1- or
- * 0-dimensional octagon as empty. Java dimension() of an octagon is derived
- * from the 8 border values only, so the two Java methods are reproduced here to
- * keep the neighbour calculation of the 45 degree rooms identical to Java.
- */
-bool java_is_empty(const fp::IntOctagon& p_oct)
-{
-    return p_oct == fp::IntOctagon::EMPTY;
-}
-
-/** Port of Java IntOctagon.dimension(). */
-int java_dimension(const fp::IntOctagon& p_oct)
-{
-    if (p_oct.right > p_oct.left && p_oct.top > p_oct.bottom && p_oct.right_bottom > p_oct.left_top
-        && p_oct.right_top > p_oct.left_bottom)
-    {
-        return 2;
-    }
-    if (p_oct.right == p_oct.left && p_oct.top == p_oct.bottom)
-    {
-        return 0;
-    }
-    return 1;
-}
+// Java IntOctagon.isEmpty() / dimension() semantics (gotcha 15).
+using fp::java_dimension;
+using fp::java_is_empty;
 
 /** Human readable description of a bounding box, used in the trace messages. */
 std::string describe_bounds(const fp::IntBox& p_bounds)

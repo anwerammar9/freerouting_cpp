@@ -15,10 +15,13 @@ namespace freerouting {
 namespace geometry {
 namespace planar {
 
+// Java parity: Java IntOctagon.EMPTY spans the inverted critical range, so it is the neutral element
+// of union(): EMPTY.union(x) == x. The C++ used (0,0,-1,-1,...) before, which stretched every union
+// started from EMPTY to the origin (T611f: ShapeSearchTree45Degree.complete_shape lost its pruning
+// bounding shape and restrained rooms by obstacles Java never reaches).
 const IntOctagon IntOctagon::EMPTY(
-    0, 0, -1, -1,   // left, bottom, right, top (degenerate box)
-    0, -1, 0, -1     // diagonals (degenerate)
-);
+    Limits::CRIT_INT, Limits::CRIT_INT, -Limits::CRIT_INT, -Limits::CRIT_INT,
+    Limits::CRIT_INT, -Limits::CRIT_INT, Limits::CRIT_INT, -Limits::CRIT_INT);
 
 IntOctagon::IntOctagon()
     : left(0), bottom(0), right(-1), top(-1),
@@ -599,11 +602,48 @@ IntPoint IntOctagon::border_point(const IntPoint& p_point, FortyfiveDegreeDirect
     return IntPoint(result_x, result_y);
 }
 
+// Java parity (gotcha 15): Java IntOctagon.isEmpty() is `this == EMPTY` and Java dimension()
+// returns 0/1 for degenerate octagons, while the members is_empty()/dimension() treat every
+// degenerate octagon as empty. Code ported from Java branches on these instead (T611e decides
+// whether the members change).
+bool java_is_empty(const IntOctagon& p_oct)
+{
+    return p_oct == IntOctagon::EMPTY;
+}
+
+bool java_is_empty(const TileShape& p_shape)
+{
+    if (const auto* octagon = dynamic_cast<const IntOctagon*>(&p_shape))
+    {
+        return java_is_empty(*octagon);
+    }
+    return p_shape.is_empty();
+}
+
+int java_dimension(const IntOctagon& p_oct)
+{
+    if (java_is_empty(p_oct))
+    {
+        return -1;
+    }
+    if (p_oct.right > p_oct.left && p_oct.top > p_oct.bottom && p_oct.right_bottom > p_oct.left_top
+        && p_oct.right_top > p_oct.left_bottom)
+    {
+        return 2;
+    }
+    if (p_oct.right == p_oct.left && p_oct.top == p_oct.bottom)
+    {
+        return 0;
+    }
+    return 1;
+}
+
+
 std::vector<IntOctagon> IntOctagon::cutout_from(const IntOctagon& p_d) const
 {
     IntOctagon c = intersection(p_d);
 
-    if (is_empty() || c.dimension() < dimension())
+    if (java_is_empty(*this) || java_dimension(c) < java_dimension(*this))
     {
         // there is only an overlap at the border
         return {p_d};
@@ -655,7 +695,7 @@ std::vector<IntOctagon> IntOctagon::cutout_from(const IntOctagon& p_d) const
     curr_1 = result[0];
     curr_2 = result[7];
 
-    if (!(curr_1.is_empty() || curr_2.is_empty()) &&
+    if (!(java_is_empty(curr_1) || java_is_empty(curr_2)) &&
         curr_1.right - curr_1.left_x_value(curr_1.top) > curr_2.upper_y_value(curr_1.right) - curr_2.bottom)
     {
         // switch the horizontal upper left divide line to vertical
@@ -668,7 +708,7 @@ std::vector<IntOctagon> IntOctagon::cutout_from(const IntOctagon& p_d) const
     }
     curr_1 = result[7];
     curr_2 = result[6];
-    if (!(curr_1.is_empty() || curr_2.is_empty()) &&
+    if (!(java_is_empty(curr_1) || java_is_empty(curr_2)) &&
         curr_2.upper_y_value(curr_1.right) - curr_2.bottom > curr_1.right - curr_1.left_x_value(curr_2.bottom))
     {
         // switch the vertical upper left divide line to horizontal
@@ -681,7 +721,7 @@ std::vector<IntOctagon> IntOctagon::cutout_from(const IntOctagon& p_d) const
     }
     curr_1 = result[6];
     curr_2 = result[5];
-    if (!(curr_1.is_empty() || curr_2.is_empty()) &&
+    if (!(java_is_empty(curr_1) || java_is_empty(curr_2)) &&
         curr_2.upper_y_value(curr_1.right) - curr_1.bottom > curr_2.right_x_value(curr_1.bottom) - curr_2.left)
     {
         // switch the vertical upper right divide line to horizontal
@@ -694,7 +734,7 @@ std::vector<IntOctagon> IntOctagon::cutout_from(const IntOctagon& p_d) const
     }
     curr_1 = result[5];
     curr_2 = result[4];
-    if (!(curr_1.is_empty() || curr_2.is_empty()) &&
+    if (!(java_is_empty(curr_1) || java_is_empty(curr_2)) &&
         curr_2.right_x_value(curr_2.top) - curr_2.left > curr_1.upper_y_value(curr_2.left) - curr_2.top)
     {
         // switch the horizontal upper right divide line to vertical
@@ -707,7 +747,7 @@ std::vector<IntOctagon> IntOctagon::cutout_from(const IntOctagon& p_d) const
     }
     curr_1 = result[4];
     curr_2 = result[3];
-    if (!(curr_1.is_empty() || curr_2.is_empty()) &&
+    if (!(java_is_empty(curr_1) || java_is_empty(curr_2)) &&
         curr_1.right_x_value(curr_1.bottom) - curr_1.left > curr_1.bottom - curr_2.lower_y_value(curr_1.left))
     {
         // switch the horizontal lower right divide line to vertical
@@ -720,7 +760,7 @@ std::vector<IntOctagon> IntOctagon::cutout_from(const IntOctagon& p_d) const
     }
     curr_1 = result[3];
     curr_2 = result[2];
-    if (!(curr_1.is_empty() || curr_2.is_empty()) &&
+    if (!(java_is_empty(curr_1) || java_is_empty(curr_2)) &&
         curr_2.top - curr_2.lower_y_value(curr_2.right) > curr_1.right_x_value(curr_2.top) - curr_2.right)
     {
         // switch the vertical lower right divide line to horizontal
@@ -733,7 +773,7 @@ std::vector<IntOctagon> IntOctagon::cutout_from(const IntOctagon& p_d) const
     }
     curr_1 = result[2];
     curr_2 = result[1];
-    if (!(curr_1.is_empty() || curr_2.is_empty()) &&
+    if (!(java_is_empty(curr_1) || java_is_empty(curr_2)) &&
         curr_1.top - curr_1.lower_y_value(curr_1.left) > curr_1.left - curr_2.left_x_value(curr_1.top))
     {
         // switch the vertical lower left divide line to horizontal
@@ -746,7 +786,7 @@ std::vector<IntOctagon> IntOctagon::cutout_from(const IntOctagon& p_d) const
     }
     curr_1 = result[1];
     curr_2 = result[0];
-    if (!(curr_1.is_empty() || curr_2.is_empty()) &&
+    if (!(java_is_empty(curr_1) || java_is_empty(curr_2)) &&
         curr_2.right - curr_2.left_x_value(curr_2.bottom) > curr_2.bottom - curr_1.lower_y_value(curr_2.right))
     {
         // switch the horizontal lower left divide line to vertical
@@ -770,7 +810,7 @@ std::vector<IntOctagon> IntOctagon::cutout_from(const IntBox& p_d) const
 {
     IntOctagon c = intersection(p_d);
 
-    if (is_empty() || c.dimension() < dimension())
+    if (java_is_empty(*this) || java_dimension(c) < java_dimension(*this))
     {
         // there is only an overlap at the border
         return {p_d.to_IntOctagon()};

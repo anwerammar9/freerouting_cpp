@@ -51,10 +51,15 @@ std::unique_ptr<geometry::planar::TileShape> expandable_shape(ExpandableObject* 
     return std::make_unique<geometry::planar::IntBox>(p_object->get_shape());
 }
 
-/** Java TileShape.intersects(TileShape): true for touching shapes too. */
+/**
+ * Java TileShape.intersects(TileShape): true for touching shapes too. Java dispatches on the concrete
+ * types, so two IntBox/IntOctagon shapes use the closed octagon test. Going through to_Simplex() here
+ * lost every 1-dimensional door: C++ IntOctagon::to_Simplex() is EMPTY for a degenerate octagon
+ * (gotcha 15), so a drill crossing such a backtrack door was rejected (T611f).
+ */
 bool shapes_intersect(const geometry::planar::TileShape& p_first, const geometry::planar::TileShape& p_second)
 {
-    return !p_first.to_Simplex().intersection(p_second.to_Simplex()).is_empty();
+    return p_first.intersects(p_second);
 }
 
 /**

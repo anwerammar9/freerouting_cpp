@@ -507,28 +507,24 @@ bool ShoveTraceAlgo::insert(const geometry::planar::TileShape& p_trace_shape,
         {
             board_->join_changed_area(current_substitute_trace->polyline().corner_approx(i), p_layer);
         }
-        PolylineTrace* inserted_trace =
-            board_->insert_trace_without_cleaning(std::make_shared<geometry::planar::Polyline>(
-                                                     current_substitute_trace->polyline()),
-                                                 p_layer, current_substitute_trace->get_half_width(),
-                                                 current_net_nos, current_substitute_trace->get_clearance_class(),
-                                                 FixedState::NOT_FIXED);
-        if (inserted_trace != nullptr)
+        // Java: board.insertItem(currentSubstituteTrace) inserts the piece itself, which keeps the
+        // id drawn when the piece was created.
+        // Java Point[] endCorners = { firstCorner, lastCorner }, taken before the insertion,
+        // because normalize() may change or remove the piece.
+        const geometry::planar::IntPoint end_corners[2] = {current_substitute_trace->polyline().first_corner(),
+                                                          current_substitute_trace->polyline().last_corner()};
+        PolylineTrace* inserted_trace = current_substitute_trace.release();
+        board_->insert_item(inserted_trace);
+        if (const ChangedArea* changed_area = board_->changed_area())
         {
-            if (const ChangedArea* changed_area = board_->changed_area())
-            {
-                geometry::planar::IntOctagon changed_area_layer = changed_area->get_area(p_layer);
-                inserted_trace->normalize(&changed_area_layer);
-            }
+            geometry::planar::IntOctagon changed_area_layer = changed_area->get_area(p_layer);
+            inserted_trace->normalize(&changed_area_layer);
         }
         if (!tails_exist_before)
         {
-            // Java Point[] endCorners = { firstCorner, lastCorner }
-            const geometry::planar::Point* end_corners[2] = {&current_substitute_trace->first_corner(),
-                                                            &current_substitute_trace->last_corner()};
             for (int i = 0; i < 2; ++i)
             {
-                Trace* tail = board_->get_trace_tail(*end_corners[i], p_layer, current_net_nos);
+                Trace* tail = board_->get_trace_tail(end_corners[i], p_layer, current_net_nos);
                 if (tail != nullptr)
                 {
                     remove_items_from_board(
@@ -896,7 +892,9 @@ std::optional<geometry::planar::Polyline> ShoveTraceAlgo::spring_over_obstacles(
     SpringOverResult counter_clock_wise_result =
         spring_over(p_polyline, p_half_width, p_layer, p_net_no_arr, p_cl_type, true,
                     MAX_SPRING_OVER_RECURSION_DEPTH, p_contact_pins);
-    if (!counter_clock_wise_result.changed)
+    // Java: `counterClockWiseResult == polyline`. A failed spring over (null) is not the input
+    // polyline, so it goes on with the clockwise try; `changed` alone is false for a failure too.
+    if (counter_clock_wise_result.polyline.has_value() && !counter_clock_wise_result.changed)
     {
         return p_polyline; // no obstacle
     }

@@ -202,6 +202,25 @@ TEST(ShoveTraceAlgoSpringOverTest, SpringOverObstaclesWithoutObstacleReturnsTheI
     EXPECT_EQ(result->length_approx(), polyline.length_approx());
 }
 
+TEST(ShoveTraceAlgoSpringOverTest, SpringOverObstaclesFailsWhenBothDirectionsFail)
+{
+    // Two overlapping pads of another net, neither containing the other: Java springOver returns
+    // null in both directions, so springOverObstacles returns null. The C++ took the failed
+    // counter clockwise try (changed == false) for "no obstacle" and returned the input
+    // (Issue508 net 43, T611f).
+    auto board = make_routing_board();
+    ASSERT_NE(insert_smd_pin(board.get(), IntPoint(5000, 5000), {3}, 100), nullptr);
+    ASSERT_NE(insert_smd_pin(board.get(), IntPoint(5150, 5050), {3}, 100), nullptr);
+    ShoveTraceAlgo algo(board.get());
+    const Polyline polyline = Polyline::from_corners({IntPoint(3000, 5000), IntPoint(7000, 5000)});
+
+    const ShoveTraceAlgo::SpringOverResult counter_clock_wise =
+        algo.spring_over(polyline, 50, 0, {1}, 1, true, 20, nullptr);
+    ASSERT_FALSE(counter_clock_wise.polyline.has_value());
+
+    EXPECT_FALSE(algo.spring_over_obstacles(polyline, 50, 0, {1}, 1, nullptr).has_value());
+}
+
 TEST(ShoveTraceAlgoSpringOverTest, TiePinContactsAreReturnedAsIgnoreItems)
 {
     auto board = make_routing_board();
@@ -457,6 +476,25 @@ TEST(ShapeTraceEntriesCutoutTest, CutoutOfATraceOutsideTheShapeKeepsTheTrace)
 }
 
 /**
+ * Java storeTrace offsets the shape with board.clearanceValue(), which includes the clearance
+ * safety margin 16: the offset is 50 + 10 + 16 + 1 = 77. A trace 70 away from the shape is
+ * therefore inside the offset shape and has to be shoved (T611h; the C++ used the plain
+ * clearance and missed it).
+ */
+TEST(ShapeTraceEntriesPieceTest, StoreTraceOffsetIncludesTheClearanceSafetyMargin)
+{
+    auto board = make_routing_board();
+    PolylineTrace* obstacle =
+        insert_trace(board.get(), {IntPoint(7070, 2000), IntPoint(7070, 8000)}, {2}, 50);
+    ASSERT_NE(obstacle, nullptr);
+    const geometry::planar::IntBox trace_shape(3000, 4000, 7000, 6000);
+    ShapeTraceEntries entries(trace_shape, 0, {1}, 1, nullptr, board.get());
+
+    ASSERT_TRUE(entries.store_items({static_cast<Item*>(obstacle)}, false, true));
+    EXPECT_EQ(entries.substitute_trace_count(), 1);
+}
+
+/**
  * The substitute trace piece wraps around the new trace shape along the border
  * of its offset shape, so its first corner is the entry point (4000, 6077) and
  * its last corner is (4000, 3923). The offset is the trace half width 50 plus
@@ -623,6 +661,81 @@ TEST(ShoveTraceAlgoInsertTest, InsertWithAShoveFixedObstacleFails)
     ShoveTraceAlgo algo(board.get());
 
     EXPECT_FALSE(algo.insert(trace_shape, &from_side, 0, {1}, 1, {}, 10, 0, 0));
+}
+
+/**
+ * Java ShapeTraceEntries.nextSubstituteTracePiece creates the piece with id 0 and the board, so the
+ * Item constructor draws a fresh item id. Item ids order every TreeSet of items, so the C++ keeps
+ * the id sequence identical (T611f).
+ */
+TEST(ShapeTraceEntriesPieceTest, SubstitutePieceDrawsAFreshItemId)
+{
+    auto board = make_routing_board();
+    PolylineTrace* obstacle =
+        insert_trace(board.get(), {IntPoint(4000, 2000), IntPoint(4000, 8000)}, {2}, 50);
+    ASSERT_NE(obstacle, nullptr);
+    const geometry::planar::IntBox trace_shape(3000, 4000, 7000, 6000);
+    ShapeTraceEntries entries(trace_shape, 0, {1}, 1, nullptr, board.get());
+    ASSERT_TRUE(entries.store_items({static_cast<Item*>(obstacle)}, false, true));
+
+    const int id_before = board->get_max_generated_id();
+    std::unique_ptr<PolylineTrace> piece(entries.next_substitute_trace_piece());
+
+    ASSERT_NE(piece, nullptr);
+    EXPECT_EQ(board->get_max_generated_id(), id_before + 1);
+    EXPECT_EQ(piece->get_id(), id_before + 1);
+}
+
+/** Java TraceShover.check draws an item id for every substitute piece it only inspects (T611f). */
+TEST(ShoveTraceAlgoCheckTest, CheckDrawsAnItemIdForTheSubstitutePiece)
+{
+    auto board = make_routing_board();
+    PolylineTrace* obstacle =
+        insert_trace(board.get(), {IntPoint(4000, 2000), IntPoint(4000, 8000)}, {2}, 50);
+    ASSERT_NE(obstacle, nullptr);
+    ShoveTraceAlgo algo(board.get());
+    const geometry::planar::IntBox trace_shape(3000, 4000, 7000, 6000);
+    CalcFromSide from_side(0, geometry::planar::FloatPoint(3000.0, 4000.0));
+
+    const int id_before = board->get_max_generated_id();
+    EXPECT_TRUE(algo.check(trace_shape, &from_side, nullptr, 0, {1}, 1, 10, 0, 0, nullptr));
+    EXPECT_EQ(board->get_max_generated_id(), id_before + 1);
+}
+
+/**
+ * Java ShapeTraceEntries.fastCutoutTrace hands the tree entries of the cut trace to the two pieces
+ * (ShapeSearchTree.reuseEntriesAfterCutout), so the leaves of the untouched segments keep their
+ * tree positions, which decide the visiting order of later tree searches (T611f).
+ */
+TEST(ShapeTraceEntriesCutoutTest, CutoutReusesTheTreeEntriesOfTheUntouchedSegments)
+{
+    auto board = make_routing_board();
+    PolylineTrace* obstacle = insert_trace(
+        board.get(), {IntPoint(3000, 1000), IntPoint(4000, 2000), IntPoint(4000, 8000), IntPoint(5000, 9000)}, {2}, 50);
+    ASSERT_NE(obstacle, nullptr);
+    ShapeSearchTree* tree = board->get_search_tree_manager()->get_default_tree();
+    const std::vector<datastructures::ShapeTree::Leaf*> obstacle_leaves = obstacle->get_search_tree_entries(*tree);
+    ASSERT_EQ(obstacle_leaves.size(), 3u);
+
+    const geometry::planar::IntBox trace_shape(3000, 4000, 7000, 6000);
+    ShapeTraceEntries entries(trace_shape, 0, {1}, 1, nullptr, board.get());
+    ASSERT_TRUE(entries.store_items({static_cast<Item*>(obstacle)}, false, true));
+    entries.cutout_traces({static_cast<Item*>(obstacle)});
+
+    // The first segment of the start piece and the last segment of the end piece are the leaves of
+    // the cut trace itself (fresh leaves would be allocated while the old ones were still alive).
+    std::vector<PolylineTrace*> pieces = board_traces(board.get());
+    ASSERT_EQ(pieces.size(), 2u);
+    PolylineTrace* start_piece = pieces[0]->polyline().first_corner() == IntPoint(3000, 1000) ? pieces[0] : pieces[1];
+    PolylineTrace* end_piece = start_piece == pieces[0] ? pieces[1] : pieces[0];
+    const std::vector<datastructures::ShapeTree::Leaf*> start_leaves = start_piece->get_search_tree_entries(*tree);
+    const std::vector<datastructures::ShapeTree::Leaf*> end_leaves = end_piece->get_search_tree_entries(*tree);
+    ASSERT_EQ(start_leaves.size(), 2u);
+    ASSERT_EQ(end_leaves.size(), 2u);
+    EXPECT_EQ(start_leaves[0], obstacle_leaves[0]);
+    EXPECT_EQ(end_leaves[1], obstacle_leaves[2]);
+    EXPECT_EQ(start_leaves[0]->object, start_piece);
+    EXPECT_EQ(end_leaves[1]->shape_index_in_object, 1);
 }
 
 } // namespace

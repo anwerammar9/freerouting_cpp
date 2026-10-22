@@ -1118,25 +1118,6 @@ ShapeSearchTree45Degree::ShapeSearchTree45Degree(BasicBoard* p_board, int p_comp
 
 namespace {
 
-/** Java IntOctagon.dimension(): identity with EMPTY gives -1 (01_MEMORY gotcha 15). */
-int java_octagon_dimension(const fp::IntOctagon& p_oct)
-{
-    if (p_oct == fp::IntOctagon::EMPTY)
-    {
-        return -1;
-    }
-    if (p_oct.right > p_oct.left && p_oct.top > p_oct.bottom && p_oct.right_bottom > p_oct.left_top
-        && p_oct.right_top > p_oct.left_bottom)
-    {
-        return 2;
-    }
-    if (p_oct.right == p_oct.left && p_oct.top == p_oct.bottom)
-    {
-        return 0;
-    }
-    return 1;
-}
-
 /**
  * Java TileShape.isEmpty: an IntOctagon is empty only if it is IntOctagon.EMPTY (the C++
  * IntOctagon::is_empty also treats degenerate octagons as empty, 01_MEMORY gotcha 15).
@@ -1340,7 +1321,7 @@ void ShapeSearchTree45Degree::restrain_shape_45(
 
     // There is no cut line, so that all of the shape to be contained is completely on the right
     // side of that line. Search a cut line, so that at least part of it is on the right side.
-    if (java_octagon_dimension(shape_to_be_contained) < 1)
+    if (fp::java_dimension(shape_to_be_contained) < 1)
     {
         // There is already a completed expansion room around the shape to be contained.
         return;
@@ -1366,10 +1347,10 @@ void ShapeSearchTree45Degree::restrain_shape_45(
     }
     const fp::IntOctagon restrained_shape =
         calc_outside_restrained_shape(p_obstacle_shape, restraining_line_no, room_shape);
-    if (java_octagon_dimension(restrained_shape) == 2)
+    if (fp::java_dimension(restrained_shape) == 2)
     {
         const fp::IntOctagon new_shape_to_be_contained = shape_to_be_contained.intersection(restrained_shape);
-        if (java_octagon_dimension(new_shape_to_be_contained) > 0)
+        if (fp::java_dimension(new_shape_to_be_contained) > 0)
         {
             CompleteShapePiece piece;
             piece.shape = std::make_unique<fp::IntOctagon>(restrained_shape);
@@ -1378,10 +1359,10 @@ void ShapeSearchTree45Degree::restrain_shape_45(
         }
     }
     const fp::IntOctagon rest_piece = calc_inside_restrained_shape(p_obstacle_shape, restraining_line_no, room_shape);
-    if (java_octagon_dimension(rest_piece) >= 2)
+    if (fp::java_dimension(rest_piece) >= 2)
     {
         const fp::IntOctagon rest_shape_to_be_contained = shape_to_be_contained.intersection(rest_piece);
-        if (java_octagon_dimension(rest_shape_to_be_contained) >= 0)
+        if (fp::java_dimension(rest_shape_to_be_contained) >= 0)
         {
             CompleteShapePiece rest_room;
             rest_room.shape = std::make_unique<fp::IntOctagon>(rest_piece);
@@ -1645,3 +1626,242 @@ std::unique_ptr<fp::TileShape> ShapeSearchTree::offset_shape(const fp::Polyline&
 
 } // namespace freerouting::board
 
+
+namespace freerouting::board {
+
+namespace {
+
+/** The current tree shapes of p_item in p_tree (Java item.getTreeShape(tree, i) for every i). */
+std::vector<std::shared_ptr<fp::TileShape>> tree_shapes_of(const Item& p_item, const ShapeSearchTree& p_tree)
+{
+    // tree_shape_count() calculates the shapes, if they are not precalculated yet.
+    if (p_item.tree_shape_count(p_tree) <= 0)
+    {
+        return {};
+    }
+    const auto* shapes = p_item.get_precalculated_tree_shapes(p_tree);
+    return shapes != nullptr ? *shapes : std::vector<std::shared_ptr<fp::TileShape>>{};
+}
+
+/** Moves the tree entries of p_item out of it, one slot per tree shape (missing leaves are null). */
+std::vector<std::unique_ptr<datastructures::ShapeTree::Leaf>> take_entries(Item& p_item, ShapeSearchTree& p_tree,
+                                                                         std::size_t p_shape_count)
+{
+    std::vector<std::unique_ptr<datastructures::ShapeTree::Leaf>> result = p_item.take_search_tree_entries(p_tree);
+    if (result.size() < p_shape_count)
+    {
+        result.resize(p_shape_count);
+    }
+    return result;
+}
+
+void move_leaf(std::unique_ptr<datastructures::ShapeTree::Leaf>& p_target,
+               std::unique_ptr<datastructures::ShapeTree::Leaf>& p_source, PolylineTrace& p_new_object, int p_index)
+{
+    p_target = std::move(p_source);
+    if (p_target != nullptr)
+    {
+        p_target->object = &p_new_object;
+        p_target->shape_index_in_object = p_index;
+    }
+}
+
+} // namespace
+
+std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree::offset_shapes(const fp::Polyline& p_polyline,
+                                                                           int p_half_width, int p_from_no,
+                                                                           int p_to_no) const
+{
+    std::vector<std::shared_ptr<fp::TileShape>> result;
+    for (std::unique_ptr<fp::TileShape>& shape : p_polyline.offset_shapes(p_half_width, p_from_no, p_to_no))
+    {
+        result.emplace_back(std::move(shape));
+    }
+    return result;
+}
+
+void ShapeSearchTree::change_entries(PolylineTrace& p_obj, const fp::Polyline& p_new_polyline,
+                                     int p_keep_at_start_count, int p_keep_at_end_count)
+{
+    // Port of Java ShapeSearchTree.changeEntries.
+    // calculate the shapes of p_new_polyline from p_keep_at_start_count to
+    // new_shape_count - p_keep_at_end_count - 1
+    const int compensated_half_width =
+        p_obj.get_half_width() + clearance_compensation_value(p_obj.get_clearance_class(), p_obj.get_layer());
+    std::vector<std::shared_ptr<fp::TileShape>> changed_shapes =
+        offset_shapes(p_new_polyline, compensated_half_width, p_keep_at_start_count,
+                      static_cast<int>(p_new_polyline.arr.size()) - 1 - p_keep_at_end_count);
+    const std::vector<std::shared_ptr<fp::TileShape>> old_tree_shapes = tree_shapes_of(p_obj, *this);
+    const int old_shape_count = static_cast<int>(old_tree_shapes.size());
+    const int new_shape_count = static_cast<int>(changed_shapes.size()) + p_keep_at_start_count + p_keep_at_end_count;
+    std::vector<std::unique_ptr<Leaf>> old_entries = take_entries(p_obj, *this, old_tree_shapes.size());
+    std::vector<std::unique_ptr<Leaf>> new_leaf_arr(static_cast<std::size_t>(new_shape_count));
+    std::vector<std::shared_ptr<fp::TileShape>> new_precalculated_tree_shapes(static_cast<std::size_t>(new_shape_count));
+    for (int i = 0; i < p_keep_at_start_count; ++i)
+    {
+        new_leaf_arr[i] = std::move(old_entries[i]);
+        new_precalculated_tree_shapes[i] = old_tree_shapes[i];
+    }
+    for (int i = p_keep_at_start_count; i < old_shape_count - p_keep_at_end_count; ++i)
+    {
+        remove_leaf(old_entries[i].get());
+    }
+    for (int i = 0; i < p_keep_at_end_count; ++i)
+    {
+        const int new_index = new_shape_count - p_keep_at_end_count + i;
+        const int old_index = old_shape_count - p_keep_at_end_count + i;
+        move_leaf(new_leaf_arr[new_index], old_entries[old_index], p_obj, new_index);
+        new_precalculated_tree_shapes[new_index] = old_tree_shapes[old_index];
+    }
+    // correct the precalculated tree shapes first, because they are used in insert
+    for (std::size_t i = 0; i < changed_shapes.size(); ++i)
+    {
+        new_precalculated_tree_shapes[p_keep_at_start_count + i] = changed_shapes[i];
+    }
+    p_obj.set_precalculated_tree_shapes(std::move(new_precalculated_tree_shapes), *this);
+    for (int i = p_keep_at_start_count; i < new_shape_count - p_keep_at_end_count; ++i)
+    {
+        new_leaf_arr[i] = datastructures::ShapeTree::insert(p_obj, i);
+    }
+    p_obj.set_search_tree_entries(std::move(new_leaf_arr), *this);
+}
+
+void ShapeSearchTree::merge_entries_in_front(PolylineTrace& p_from_trace, PolylineTrace& p_to_trace,
+                                             const fp::Polyline& p_joined_polyline, int p_from_entry_no,
+                                             int p_to_entry_no)
+{
+    // Port of Java ShapeSearchTree.mergeEntriesInFront.
+    const bool change_order = p_from_trace.polyline().first_corner() == p_to_trace.polyline().first_corner();
+    const std::vector<std::shared_ptr<fp::TileShape>> from_tree_shapes = tree_shapes_of(p_from_trace, *this);
+    const std::vector<std::shared_ptr<fp::TileShape>> to_tree_shapes = tree_shapes_of(p_to_trace, *this);
+    std::vector<std::unique_ptr<Leaf>> from_trace_entries = take_entries(p_from_trace, *this, from_tree_shapes.size());
+    std::vector<std::unique_ptr<Leaf>> to_trace_entries = take_entries(p_to_trace, *this, to_tree_shapes.size());
+    // remove the last or first tree entry from p_from_trace and the first tree entry from
+    // p_to_trace, because they will be replaced by the new link entries.
+    const int from_shape_count_minus_1 = p_from_trace.tile_shape_count() - 1;
+    const int remove_no = change_order ? 0 : from_shape_count_minus_1;
+    remove_leaf(from_trace_entries[remove_no].get());
+    remove_leaf(to_trace_entries[0].get());
+    const std::vector<std::shared_ptr<fp::TileShape>> link_shapes = offset_shapes(
+        p_joined_polyline,
+        p_to_trace.get_half_width() + clearance_compensation_value(p_to_trace.get_clearance_class(), p_to_trace.get_layer()),
+        p_from_entry_no, p_to_entry_no);
+    const int link_count = static_cast<int>(link_shapes.size());
+    const int new_shape_count =
+        static_cast<int>(from_trace_entries.size()) + link_count + static_cast<int>(to_trace_entries.size()) - 2;
+    std::vector<std::unique_ptr<Leaf>> new_leaf_arr(static_cast<std::size_t>(new_shape_count));
+    const int old_to_shape_count = static_cast<int>(to_trace_entries.size());
+    std::vector<std::shared_ptr<fp::TileShape>> new_precalculated_tree_shapes(static_cast<std::size_t>(new_shape_count));
+    // transfer the tree entries except the last or first from p_from_trace to p_to_trace
+    for (int i = 0; i < from_shape_count_minus_1; ++i)
+    {
+        const int from_no = change_order ? from_shape_count_minus_1 - i : i;
+        new_precalculated_tree_shapes[i] = from_tree_shapes[from_no];
+        move_leaf(new_leaf_arr[i], from_trace_entries[from_no], p_to_trace, i);
+    }
+    for (int i = 1; i < old_to_shape_count; ++i)
+    {
+        const int curr_ind = from_shape_count_minus_1 + link_count + i - 1;
+        new_precalculated_tree_shapes[curr_ind] = to_tree_shapes[i];
+        move_leaf(new_leaf_arr[curr_ind], to_trace_entries[i], p_to_trace, curr_ind);
+    }
+    // correct the precalculated tree shapes first, because they are used in insert
+    for (int i = 0; i < link_count; ++i)
+    {
+        new_precalculated_tree_shapes[from_shape_count_minus_1 + i] = link_shapes[i];
+    }
+    p_to_trace.set_precalculated_tree_shapes(std::move(new_precalculated_tree_shapes), *this);
+    // create the new link entries
+    for (int i = 0; i < link_count; ++i)
+    {
+        const int curr_ind = from_shape_count_minus_1 + i;
+        new_leaf_arr[curr_ind] = datastructures::ShapeTree::insert(p_to_trace, curr_ind);
+    }
+    p_to_trace.set_search_tree_entries(std::move(new_leaf_arr), *this);
+}
+
+void ShapeSearchTree::merge_entries_at_end(PolylineTrace& p_from_trace, PolylineTrace& p_to_trace,
+                                           const fp::Polyline& p_joined_polyline, int p_from_entry_no,
+                                           int p_to_entry_no)
+{
+    // Port of Java ShapeSearchTree.mergeEntriesAtEnd.
+    const bool change_order = p_from_trace.polyline().last_corner() == p_to_trace.polyline().last_corner();
+    const std::vector<std::shared_ptr<fp::TileShape>> from_tree_shapes = tree_shapes_of(p_from_trace, *this);
+    const std::vector<std::shared_ptr<fp::TileShape>> to_tree_shapes = tree_shapes_of(p_to_trace, *this);
+    std::vector<std::unique_ptr<Leaf>> from_trace_entries = take_entries(p_from_trace, *this, from_tree_shapes.size());
+    std::vector<std::unique_ptr<Leaf>> to_trace_entries = take_entries(p_to_trace, *this, to_tree_shapes.size());
+    // remove the last or first tree entry from p_from_trace and the last tree entry from
+    // p_to_trace, because they will be replaced by the new link entries.
+    const int to_shape_count_minus_1 = p_to_trace.tile_shape_count() - 1;
+    remove_leaf(to_trace_entries[to_shape_count_minus_1].get());
+    const int remove_no = change_order ? p_from_trace.tile_shape_count() - 1 : 0;
+    remove_leaf(from_trace_entries[remove_no].get());
+    const std::vector<std::shared_ptr<fp::TileShape>> link_shapes = offset_shapes(
+        p_joined_polyline,
+        p_to_trace.get_half_width() + clearance_compensation_value(p_to_trace.get_clearance_class(), p_to_trace.get_layer()),
+        p_from_entry_no, p_to_entry_no);
+    const int link_count = static_cast<int>(link_shapes.size());
+    const int from_entry_count = static_cast<int>(from_trace_entries.size());
+    const int new_shape_count = from_entry_count + link_count + static_cast<int>(to_trace_entries.size()) - 2;
+    std::vector<std::unique_ptr<Leaf>> new_leaf_arr(static_cast<std::size_t>(new_shape_count));
+    std::vector<std::shared_ptr<fp::TileShape>> new_precalculated_tree_shapes(static_cast<std::size_t>(new_shape_count));
+    // transfer the tree entries except the last from the old shapes of p_to_trace to the new shapes
+    for (int i = 0; i < to_shape_count_minus_1; ++i)
+    {
+        new_precalculated_tree_shapes[i] = to_tree_shapes[i];
+        new_leaf_arr[i] = std::move(to_trace_entries[i]);
+    }
+    for (int i = 1; i < from_entry_count; ++i)
+    {
+        const int curr_ind = to_shape_count_minus_1 + link_count + i - 1;
+        const int from_no = change_order ? from_entry_count - i - 1 : i;
+        new_precalculated_tree_shapes[curr_ind] = from_tree_shapes[from_no];
+        move_leaf(new_leaf_arr[curr_ind], from_trace_entries[from_no], p_to_trace, curr_ind);
+    }
+    // correct the precalculated tree shapes first, because they are used in insert
+    for (int i = 0; i < link_count; ++i)
+    {
+        new_precalculated_tree_shapes[to_shape_count_minus_1 + i] = link_shapes[i];
+    }
+    p_to_trace.set_precalculated_tree_shapes(std::move(new_precalculated_tree_shapes), *this);
+    // create the new link entries
+    for (int i = 0; i < link_count; ++i)
+    {
+        const int curr_ind = to_shape_count_minus_1 + i;
+        new_leaf_arr[curr_ind] = datastructures::ShapeTree::insert(p_to_trace, curr_ind);
+    }
+    p_to_trace.set_search_tree_entries(std::move(new_leaf_arr), *this);
+}
+
+void ShapeSearchTree::reuse_entries_after_cutout(PolylineTrace& p_from_trace, PolylineTrace& p_start_piece,
+                                                 PolylineTrace& p_end_piece)
+{
+    // Port of Java ShapeSearchTree.reuseEntriesAfterCutout.
+    const std::size_t from_shape_count = tree_shapes_of(p_from_trace, *this).size();
+    std::vector<std::unique_ptr<Leaf>> from_trace_entries = take_entries(p_from_trace, *this, from_shape_count);
+    const int start_leaf_count = static_cast<int>(p_start_piece.polyline().arr.size()) - 2;
+    std::vector<std::unique_ptr<Leaf>> start_piece_leaf_arr(static_cast<std::size_t>(start_leaf_count));
+    // transfer the entries at the start of p_from_trace to p_start_piece.
+    for (int i = 0; i < start_leaf_count - 1; ++i)
+    {
+        move_leaf(start_piece_leaf_arr[i], from_trace_entries[i], p_start_piece, i);
+    }
+    // create the last tree entry of the start piece.
+    start_piece_leaf_arr[start_leaf_count - 1] = datastructures::ShapeTree::insert(p_start_piece, start_leaf_count - 1);
+
+    const int end_leaf_count = static_cast<int>(p_end_piece.polyline().arr.size()) - 2;
+    std::vector<std::unique_ptr<Leaf>> end_piece_leaf_arr(static_cast<std::size_t>(end_leaf_count));
+    // create the first tree entry of the end piece.
+    end_piece_leaf_arr[0] = datastructures::ShapeTree::insert(p_end_piece, 0);
+    for (int i = 1; i < end_leaf_count; ++i)
+    {
+        const int from_index = static_cast<int>(from_trace_entries.size()) - end_leaf_count + i;
+        move_leaf(end_piece_leaf_arr[i], from_trace_entries[from_index], p_end_piece, i);
+    }
+    p_start_piece.set_search_tree_entries(std::move(start_piece_leaf_arr), *this);
+    p_end_piece.set_search_tree_entries(std::move(end_piece_leaf_arr), *this);
+    // The middle entries stay with p_from_trace, so that removing it from the board unlinks them.
+    p_from_trace.set_search_tree_entries(std::move(from_trace_entries), *this);
+}
+
+} // namespace freerouting::board

@@ -579,8 +579,10 @@ std::vector<int> LineSegment::border_intersections(const TileShape& p_shape) con
     Line curr_line = p_shape.border_line(0);
     std::vector<int> result;
     std::vector<std::unique_ptr<Point>> intersection_pts;
-    IntPoint line_start = start_point();
-    IntPoint line_end = end_point();
+    // Java parity: the exact end points (IntPoint or RationalPoint), not the rounded ones; a
+    // rounded end point can fall on the other side of a short border line (T611h).
+    const Point& line_start = start_point_exact();
+    const Point& line_end = end_point_exact();
 
     for (int edge_line_no = 0; edge_line_no < edge_count; ++edge_line_no)
     {
@@ -663,8 +665,17 @@ std::vector<int> LineSegment::border_intersections(const TileShape& p_shape) con
                     }
                     if (!intersection_already_handled)
                     {
-                        result.push_back(edge_line_no);
-                        intersection_pts.push_back(std::move(is));
+                        if (result.size() < 2)
+                        {
+                            // a new intersection is found
+                            result.push_back(edge_line_no);
+                            intersection_pts.push_back(std::move(is));
+                        }
+                        else
+                        {
+                            logger::FRLogger::instance().warn("border_intersections: intersection_count ("
+                                + std::to_string(result.size()) + ") is too big!");
+                        }
                     }
                 }
             }

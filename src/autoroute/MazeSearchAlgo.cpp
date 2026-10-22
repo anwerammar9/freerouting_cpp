@@ -1,5 +1,7 @@
 #include "autoroute/MazeSearchAlgo.h"
 
+#include <charconv>
+
 #include <cstdio>
 #include "settings/RouterSettings.h"
 #include "autoroute/MazeExpansionEngine.h"
@@ -38,6 +40,70 @@
 #include <sstream>
 
 namespace freerouting::autoroute {
+
+namespace {
+
+/**
+ * Java String.format(Locale.ROOT, "%.1f", value): Java rounds the shortest decimal representation of
+ * the double half-up, printf rounds the exact binary value (247204.55 prints as 247204.6 in Java but
+ * 247204.5 with printf). Only used for the MAZE_POP trace records, which tools/route_trace_diff.py
+ * compares with the Java log.
+ */
+std::string java_format_one_decimal(double p_value)
+{
+    char buffer[64];
+    const std::to_chars_result conversion =
+        std::to_chars(buffer, buffer + sizeof(buffer), p_value, std::chars_format::fixed);
+    std::string digits(buffer, conversion.ptr);
+    const bool negative = !digits.empty() && digits[0] == '-';
+    if (negative)
+    {
+        digits.erase(0, 1);
+    }
+    std::size_t point = digits.find('.');
+    if (point == std::string::npos)
+    {
+        digits += ".0";
+        point = digits.size() - 2;
+    }
+    std::string result = digits.substr(0, point + 2);
+    if (result.size() < point + 2)
+    {
+        result += '0';
+    }
+    if (digits.size() > point + 2 && digits[point + 2] >= '5')
+    {
+        // half up: increment the last kept digit and carry
+        int i = static_cast<int>(result.size()) - 1;
+        while (i >= 0)
+        {
+            if (result[i] == '.')
+            {
+                --i;
+                continue;
+            }
+            if (result[i] == '9')
+            {
+                result[i] = '0';
+                --i;
+                continue;
+            }
+            ++result[i];
+            break;
+        }
+        if (i < 0)
+        {
+            result.insert(result.begin(), '1');
+        }
+    }
+    if (negative && result.find_first_not_of("0.") != std::string::npos)
+    {
+        result.insert(result.begin(), '-');
+    }
+    return result;
+}
+
+} // namespace
 
 using geometry::planar::FloatLine;
 using geometry::planar::FloatPoint;
@@ -359,15 +425,19 @@ bool MazeSearchAlgo::init(const board::ItemSet& p_start_items,
             {
                 continue;
             }
-            // Divergence: the C++ rooms are IntBox based, so the connection
-            // shape is intersected with the room bounding box instead of the
-            // exact Simplex room shape.
-            IntBox connection_box = connection_shape->bounding_box().intersection(current_room->get_shape());
-            if (connection_box.is_empty())
+            // Java: connectionShape.intersection(currentDoor.room.getShape()).centreOfGravity() on the
+            // exact shapes (T611f: the bounding box intersection moved the start point of a diagonal
+            // trace segment off the segment).
+            const std::unique_ptr<TileShape> connection_part =
+                TileShape::intersection_by_type(*connection_shape, current_room->get_shape_tile());
+            const auto* connection_octagon = dynamic_cast<const geometry::planar::IntOctagon*>(connection_part.get());
+            if (connection_part == nullptr
+                || (connection_octagon != nullptr ? *connection_octagon == geometry::planar::IntOctagon::EMPTY
+                                                  : connection_part->is_empty()))
             {
                 continue;
             }
-            FloatPoint current_center = connection_box.centre_of_gravity();
+            FloatPoint current_center = connection_part->centre_of_gravity();
             FloatLine shape_entry(current_center, current_center);
             double sorting_value = destination_distance_->calculate(current_center, current_room->get_layer());
             MazeListElement new_list_element(current_door, 0, nullptr, 0, 0, sorting_value, current_room,
@@ -443,9 +513,8 @@ bool MazeSearchAlgo::occupy_next_element()
 
         if (FRLogger::instance().is_enabled() && FRLogger::instance().current_level() == logger::LogLevel::Trace)
         {
-            char values[96];
-            std::snprintf(values, sizeof(values), "sv=%.1f, ev=%.1f", list_element->sorting_value,
-                          list_element->expansion_value);
+            const std::string values = "sv=" + java_format_one_decimal(list_element->sorting_value)
+                + ", ev=" + java_format_one_decimal(list_element->expansion_value);
             FRLogger::instance().trace("MAZE_POP net=" + std::to_string(control_.net_no) + ", " + values
                                        + ", sec=" + std::to_string(current_section_no) + ", occ="
                                        + (current_door_section->is_occupied ? "true" : "false") + ", door="
@@ -910,15 +979,21 @@ bool MazeSearchAlgo::expand_to_target_doors(const MazeListElement& p_list_elemen
         if (!p_next_room_is_thick)
         {
             // check the line from shapeEntryMiddle to the nearest point.
-            // Divergence: Java RoutingBoard.check_forced_trace_polyline() is
-            // not ported yet, so the line is not verified here.
             geometry::planar::IntPoint check_point_0 = p_shape_entry_middle.round();
             geometry::planar::IntPoint check_point_1 = connection_point->round();
             if (!(check_point_0 == check_point_1))
             {
-                FRLogger::instance().trace("MazeSearchAlgo.expand_to_target_doors: forced trace polyline check"
-                                           " is not ported yet, the check is skipped, net="
-                                               + std::to_string(control_.net_no));
+                const int current_layer = next_room->get_layer();
+                const geometry::planar::Polyline check_polyline =
+                    geometry::planar::Polyline::from_corners({check_point_0, check_point_1});
+                const bool check_ok = board_->check_forced_trace_polyline(check_polyline,
+                    control_.trace_half_width[static_cast<std::size_t>(current_layer)], current_layer,
+                    {control_.net_no}, control_.trace_clearance_class_no, control_.max_shove_trace_recursion_depth,
+                    control_.max_shove_via_recursion_depth, control_.max_spring_over_recursion_depth);
+                if (!check_ok)
+                {
+                    continue;
+                }
             }
         }
 

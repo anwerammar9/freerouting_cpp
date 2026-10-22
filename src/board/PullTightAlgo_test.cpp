@@ -1,4 +1,5 @@
 #include <memory>
+#include <set>
 #include <vector>
 
 #include "board/ChangedArea.h"
@@ -8,6 +9,10 @@
 #include "board/PullTightAlgo90.h"
 #include "board/PullTightAlgoAnyAngle.h"
 #include "board/RoutingBoard.h"
+#include "geometry/planar/PolygonShape.h"
+#include "board/SearchTreeManager.h"
+#include "board/Padstack.h"
+#include "board/Pin.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/Point.h"
@@ -100,6 +105,29 @@ TEST(PullTightAlgo90Test, RightAngleJogIsTightened)
     EXPECT_EQ(result.last_corner(), dogleg.last_corner());
 }
 
+TEST(PullTightAlgo45Test, ARationalCornerStopsTheCornerReduction)
+{
+    namespace gp = geometry::planar;
+    auto board = make_routing_board();
+    auto algo = PullTightAlgo::get_instance(board.get(), {}, nullptr, 100, nullptr, -1, nullptr, -1);
+    ASSERT_NE(dynamic_cast<PullTightAlgo45*>(algo.get()), nullptr);
+    // A jog (100,0) (200,100) whose start corner is the rational point (0.5, 0). Java
+    // TraceTightener45.reduceCorners returns the polyline unchanged as soon as one of the corners
+    // it looks at is not an IntPoint (T611h); the C++ rounded the corner and removed the jog.
+    const gp::Polyline jog({gp::Line(gp::IntPoint(0, -1), gp::IntPoint(1, 1)), gp::Line(gp::IntPoint(0, 0), gp::IntPoint(1, 0)),
+                            gp::Line(gp::IntPoint(100, 0), gp::IntPoint(200, 100)),
+                            gp::Line(gp::IntPoint(200, 100), gp::IntPoint(300, 100)),
+                            gp::Line(gp::IntPoint(300, 100), gp::IntPoint(300, 101))});
+    ASSERT_FALSE(jog.corner_is_int_point(0));
+    ASSERT_EQ(4, jog.corner_count());
+    const gp::Polyline result = algo->pull_tight(jog, 0, 10, {1}, 1, {});
+    ASSERT_EQ(result.arr.size(), jog.arr.size());
+    for (size_t i = 0; i < jog.arr.size(); ++i)
+    {
+        EXPECT_TRUE(result.arr[i].is_equal_or_opposite(jog.arr[i])) << "line " << i;
+    }
+}
+
 TEST(PullTightAlgoAnyAngleTest, CollinearCornerIsRemoved)
 {
     auto board = make_routing_board();
@@ -149,6 +177,104 @@ TEST(ChangedAreaTest, GetAndSetEmptyRoundtrip)
     // Out-of-range layers yield empty shapes without crashing.
     EXPECT_TRUE(area.get_area(-1).is_empty());
     EXPECT_TRUE(area.get_area(99).is_empty());
+}
+
+TEST(ChangedAreaTest, AStraightTraceMarksANonEmptyArea)
+{
+    // Java ChangedArea keeps an octagon with double coordinates; a vertical trace marks a
+    // 1-dimensional area, which Java does not treat as empty (only IntOctagon.EMPTY is empty).
+    ChangedArea area(1);
+    area.join(geometry::planar::FloatPoint(1275650, -831250), 0);
+    area.join(geometry::planar::FloatPoint(1275650, -823250), 0);
+    const geometry::planar::IntOctagon marked = area.get_area(0);
+    EXPECT_FALSE(marked == geometry::planar::IntOctagon::EMPTY);
+    EXPECT_EQ(marked.left, 1275650);
+    EXPECT_EQ(marked.right, 1275650);
+    EXPECT_EQ(marked.bottom, -831250);
+    EXPECT_EQ(marked.top, -823250);
+    EXPECT_FALSE(area.is_empty());
+}
+
+TEST(ChangedAreaTest, TheAreaIsTheOctagonHullOfTheJoinedPoints)
+{
+    // The diagonals come from the points (x - y and x + y), not from the bounding box, and the
+    // float coordinates are rounded outwards.
+    ChangedArea area(1);
+    area.join(geometry::planar::FloatPoint(0, 0), 0);
+    area.join(geometry::planar::FloatPoint(100.5, 100.5), 0);
+    const geometry::planar::IntOctagon marked = area.get_area(0);
+    EXPECT_EQ(marked.left, 0);
+    EXPECT_EQ(marked.right, 101);
+    EXPECT_EQ(marked.top, 101);
+    EXPECT_EQ(marked.left_top, 0);     // x - y is 0 at both points
+    EXPECT_EQ(marked.right_bottom, 0);
+    EXPECT_EQ(marked.left_bottom, 0);
+    EXPECT_EQ(marked.right_top, 201);
+    EXPECT_EQ(area.surrounding_box(), geometry::planar::IntBox(0, 0, 101, 101));
+}
+
+// Java TraceTightener keeps contactPins as a (possibly empty) set while pulling a trace tight; with a
+// non-null set every overlapping pin is an obstacle (to avoid acid traps), also one of the own net.
+// The C++ mapped an empty set to "no pin rule" and pulled the trace straight through the pad
+// (T611f, Issue558).
+TEST(PullTightAlgoTest, AnEmptyContactPinSetKeepsPinsAsObstacles)
+{
+    namespace fp = geometry::planar;
+    auto board = make_routing_board();
+    auto* pin = new Pin(7, 1, {1}, 1, board->generate_item_id(), FixedState::NOT_FIXED, board.get());
+    pin->set_center(fp::IntPoint(1000, 1000));
+    auto* padstack = new Padstack("p1");
+    padstack->set_from_layer(0);
+    padstack->set_to_layer(0);
+    padstack->add_shape(0, new fp::PolygonShape(std::vector<fp::IntPoint>{{-150, -150}, {150, -150}, {150, 150}, {-150, 150}}));
+    pin->set_padstack(padstack);
+    pin->set_bounding_box(fp::IntBox(850, 850, 1150, 1150));
+    board->get_search_tree_manager()->insert(pin);
+    board->add_item(pin);
+
+    auto algo = PullTightAlgo::get_instance(board.get(), {1}, nullptr, 100, nullptr, -1, nullptr, -1);
+    ASSERT_NE(algo, nullptr);
+    const fp::Polyline polyline = fp::Polyline::from_corners({fp::IntPoint(0, 0), fp::IntPoint(2000, 0), fp::IntPoint(2000, 2000)});
+    const fp::Polyline result = algo->pull_tight(polyline, 0, 50, {1}, 1, std::set<Pin*>{});
+
+    const fp::IntBox pad(850, 850, 1150, 1150);
+    for (int i = 0; i + 1 < result.corner_count(); ++i)
+    {
+        std::unique_ptr<fp::TileShape> segment = result.offset_shape(50, i);
+        ASSERT_NE(segment, nullptr);
+        EXPECT_FALSE(segment->intersects(pad)) << "segment " << i << " crosses the pin";
+    }
+}
+
+// Java TraceTightener.optChangedArea calls smoothenEndCornersAtTrace, which skips traces outside
+// the nets to optimize. The C++ called the inner function directly and smoothened traces of every
+// net (T611f, Issue034).
+TEST(PullTightAlgoTest, SmoothenEndCornersOnlyTouchesTheNetsToOptimize)
+{
+    namespace fp = geometry::planar;
+    for (const int only_net : {2, 1})
+    {
+        auto board = make_routing_board();
+        auto insert = [&](std::vector<fp::IntPoint> p_corners) {
+            return board->insert_trace_without_cleaning(
+                std::make_shared<fp::Polyline>(fp::Polyline::from_corners(p_corners)), 0, 50, {2}, 1,
+                FixedState::NOT_FIXED);
+        };
+        PolylineTrace* first = insert({fp::IntPoint(1000, 1000), fp::IntPoint(5000, 1000)});
+        PolylineTrace* second = insert({fp::IntPoint(5000, 1000), fp::IntPoint(1000, 1600)});
+        ASSERT_NE(first, nullptr);
+        ASSERT_NE(second, nullptr);
+        auto algo = PullTightAlgo::get_instance(board.get(), {only_net}, nullptr, 100, nullptr, -1, nullptr, -1);
+        const bool changed = algo->smoothen_end_corners_at_trace(second);
+        if (only_net == 2)
+        {
+            EXPECT_TRUE(changed) << "the acute angle of the net 2 traces is smoothened";
+        }
+        else
+        {
+            EXPECT_FALSE(changed) << "net 2 traces are not optimized for net 1";
+        }
+    }
 }
 
 } // namespace

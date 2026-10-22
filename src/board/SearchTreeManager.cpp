@@ -227,3 +227,45 @@ void SearchTreeManager::insert_all_board_items()
 }
 
 } // namespace freerouting::board
+
+namespace freerouting::board {
+
+void SearchTreeManager::change_entries(PolylineTrace& p_obj, const geometry::planar::Polyline& p_new_polyline,
+                                       int p_keep_at_start_count, int p_keep_at_end_count)
+{
+    for (auto curr_tree : compensated_search_trees_)
+    {
+        curr_tree->change_entries(p_obj, p_new_polyline, p_keep_at_start_count, p_keep_at_end_count);
+    }
+}
+
+void SearchTreeManager::merge_entries_in_front(PolylineTrace& p_from_trace, PolylineTrace& p_to_trace,
+                                               const geometry::planar::Polyline& p_joined_polyline,
+                                               int p_from_entry_no, int p_to_entry_no)
+{
+    for (auto curr_tree : compensated_search_trees_)
+    {
+        curr_tree->merge_entries_in_front(p_from_trace, p_to_trace, p_joined_polyline, p_from_entry_no, p_to_entry_no);
+    }
+}
+
+void SearchTreeManager::merge_entries_at_end(PolylineTrace& p_from_trace, PolylineTrace& p_to_trace,
+                                             const geometry::planar::Polyline& p_joined_polyline,
+                                             int p_from_entry_no, int p_to_entry_no)
+{
+    for (auto curr_tree : compensated_search_trees_)
+    {
+        curr_tree->merge_entries_at_end(p_from_trace, p_to_trace, p_joined_polyline, p_from_entry_no, p_to_entry_no);
+    }
+}
+
+void SearchTreeManager::reuse_entries_after_cutout(PolylineTrace& p_from_trace, PolylineTrace& p_start_piece,
+                                                   PolylineTrace& p_end_piece)
+{
+    for (auto curr_tree : compensated_search_trees_)
+    {
+        curr_tree->reuse_entries_after_cutout(p_from_trace, p_start_piece, p_end_piece);
+    }
+}
+
+} // namespace freerouting::board

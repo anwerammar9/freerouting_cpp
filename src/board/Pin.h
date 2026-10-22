@@ -126,6 +126,14 @@ public:
     std::optional<geometry::planar::FloatPoint> nearest_trace_exit_corner(
         const geometry::planar::FloatPoint& p_from_point, int p_trace_half_width, int p_layer) const;
 
+    /**
+     * Calculates the pin exit direction nearest to the entry of p_trace_polyline into this pin,
+     * or nothing, if the pin has no trace exit restriction on p_layer or the turn distance of the
+     * board rules is negative. Port of Java Pin.calcNearestExitRestrictionDirection().
+     */
+    std::optional<geometry::planar::IntDirection> calc_nearest_exit_restriction_direction(
+        const geometry::planar::Polyline& p_trace_polyline, int p_trace_half_width, int p_layer) const;
+
     std::string to_string() const override;
 
     /**

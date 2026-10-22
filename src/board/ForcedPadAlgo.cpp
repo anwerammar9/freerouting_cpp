@@ -1,3 +1,5 @@
+#include <optional>
+#include "board/ChangedArea.h"
 #include "board/ForcedPadAlgo.h"
 #include "board/ShapeTraceEntries.h"
 #include "board/ShoveTraceAlgo.h"
@@ -300,18 +302,21 @@ bool ForcedPadAlgo::forced_pad(const geometry::planar::TileShape& p_pad_shape,
             board_->join_changed_area(curr_substitute_trace->polyline().corner_approx(i), p_layer);
         }
 
-        const geometry::planar::Point* end_corners[2] = {nullptr, nullptr};
-        if (!tails_exist_before)
+        // Java Point[] endCorners: copied, because normalize() may change or remove the piece.
+        const geometry::planar::IntPoint end_corners[2] = {curr_substitute_trace->polyline().first_corner(),
+                                                          curr_substitute_trace->polyline().last_corner()};
+
+        // Java board.insertItem(): the item list and the search trees (T611f: the piece was only put
+        // into the item list, so later tree searches never saw it).
+        board_->insert_item(curr_substitute_trace);
+
+        // Java: optArea = board.changedArea.getArea(layer), if there is a changed area.
+        std::optional<geometry::planar::IntOctagon> changed_area_layer;
+        if (const ChangedArea* changed_area = board_->changed_area())
         {
-            end_corners[0] = &curr_substitute_trace->first_corner();
-            end_corners[1] = &curr_substitute_trace->last_corner();
+            changed_area_layer = changed_area->get_area(p_layer);
         }
-
-        board_->add_item(curr_substitute_trace);
-
-        // TODO: pass the changed-area clip shape once ChangedArea exposes a
-        // per-layer shape (Java: board.changed_area.get_area(p_layer)).
-        const geometry::planar::IntOctagon* opt_area = nullptr;
+        const geometry::planar::IntOctagon* opt_area = changed_area_layer ? &*changed_area_layer : nullptr;
 
         try
         {
@@ -326,9 +331,8 @@ bool ForcedPadAlgo::forced_pad(const geometry::planar::TileShape& p_pad_shape,
         {
             for (int i = 0; i < 2; ++i)
             {
-                if (end_corners[i] != nullptr)
                 {
-                    Trace* tail = board_->get_trace_tail(*end_corners[i], p_layer, curr_net_no_arr);
+                    Trace* tail = board_->get_trace_tail(end_corners[i], p_layer, curr_net_no_arr);
                     if (tail != nullptr)
                     {
                         std::vector<Item*> connection_items = tail->get_connection_items(Item::StopConnectionOption::VIA);

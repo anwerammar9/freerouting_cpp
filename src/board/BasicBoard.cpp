@@ -238,8 +238,11 @@ bool BasicBoard::check_polyline_trace(const geometry::planar::Polyline& p_polyli
     // Port of Java BasicBoard.checkPolylineTrace(): a temporary trace is built
     // from the polyline to determine the pins at its end corners, which are the
     // contact pins exempted from the clearance check.
+    // Java passes id 0 together with the board, so the temporary trace draws a
+    // fresh item id; keep the id sequence identical to Java (T611f).
     PolylineTrace tmp_trace(std::make_shared<geometry::planar::Polyline>(p_polyline), p_layer,
-                            p_pen_half_width, p_net_no_arr, p_clearance_class, 0, 0,
+                            p_pen_half_width, p_net_no_arr, p_clearance_class,
+                            const_cast<BasicBoard*>(this)->generate_item_id(), 0,
                             FixedState::NOT_FIXED);
     // Java passes the board to the temporary trace, so getTileShape() yields its exact tree shapes.
     tmp_trace.set_board(const_cast<BasicBoard*>(this));

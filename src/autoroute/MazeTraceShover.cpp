@@ -89,8 +89,10 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
     }
     const double compensated_trace_half_width =
         trace_half_width_or(p_ctrl.compensated_trace_half_width, trace_layer, 0.0);
-    const IntBox from_door_shape = from_door->get_shape();
-    if (from_door_shape.max_width() < 2 * compensated_trace_half_width)
+    // Java fromDoor.getShape() is the exact door shape; the IntBox get_shape() is only its bounding
+    // box (T611f: Issue026, a 2-dim octagon door was reported wide enough to shove).
+    const std::unique_ptr<TileShape> from_door_shape = from_door->get_shape_tile();
+    if (from_door_shape->max_width() < 2 * compensated_trace_half_width)
     {
         return true;
     }
@@ -129,7 +131,7 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
         {
             return false;
         }
-        FloatPoint door_center = from_door_shape.centre_of_gravity();
+        FloatPoint door_center = from_door_shape->centre_of_gravity();
         FloatPoint corner1 = trace_polyline.corner_approx(trace_corner_no);
         FloatPoint corner2 = trace_polyline.corner_approx(trace_corner_no + 1);
         if (corner1.distance_square(corner2) < 1)
@@ -154,9 +156,9 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
         {
             return true;
         }
-        FloatPoint from_point = from_room->get_shape().centre_of_gravity();
+        FloatPoint from_point = from_room->get_shape_tile().centre_of_gravity();
         Line shove_trace_line = trace_polyline.arr[trace_corner_no + 1];
-        std::optional<FloatLine> door_line_segment = from_door_shape.diagonal_corner_segment();
+        std::optional<FloatLine> door_line_segment = from_door_shape->diagonal_corner_segment();
         if (!door_line_segment.has_value())
         {
             // Divergence: Java dereferences the null result of
@@ -169,7 +171,7 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
         }
         Side side_of_trace_line = shove_trace_line.side_of(door_line_segment->a(), 0.0);
 
-        std::optional<FloatLine> polar_line_segment = from_door_shape.polar_line_segment(from_point);
+        std::optional<FloatLine> polar_line_segment = from_door_shape->polar_line_segment(from_point);
         if (!polar_line_segment.has_value())
         {
             return true;
@@ -299,7 +301,7 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
     }
     else
     {
-        from_door_compare_distance = to_corner.distance_square(from_door_shape.corner(0).to_float());
+        from_door_compare_distance = to_corner.distance_square(from_door_shape->corner_approx(0));
     }
 
     for (ExpansionDoor* current_door : room_doors)
@@ -322,10 +324,10 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
                 }
             }
         }
-        IntBox current_door_shape = current_door->get_shape();
+        const std::unique_ptr<TileShape> current_door_shape = current_door->get_shape_tile();
         if (current_door->get_dimension() == 2 && shove_width >= no_conflict)
         {
-            bool add_link_door = current_door_shape.contains(to_corner);
+            bool add_link_door = current_door_shape->contains(to_corner);
             if (add_link_door)
             {
                 std::vector<FloatLine> line_sections =
@@ -341,7 +343,7 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
         {
             // Now current_door is 1-dimensional.
             // Check, that current_door is on the same border line as from_door.
-            std::optional<FloatLine> current_door_segment = current_door_shape.diagonal_corner_segment();
+            std::optional<FloatLine> current_door_segment = current_door_shape->diagonal_corner_segment();
             if (!current_door_segment.has_value())
             {
                 FRLogger::instance().trace(
@@ -366,7 +368,7 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
                     continue;
                 }
             }
-            std::optional<FloatLine> current_door_line = current_door_shape.polar_line_segment(from_corner);
+            std::optional<FloatLine> current_door_line = current_door_shape->polar_line_segment(from_corner);
             if (!current_door_line.has_value())
             {
                 continue;

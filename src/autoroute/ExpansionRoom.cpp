@@ -369,7 +369,7 @@ int64_t ExpansionDoor::get_id() const
     // min/max ensures order-independence.
     const int64_t id1 = first_room_ != nullptr ? first_room_->get_room_id() : 0;
     const int64_t id2 = second_room_ != nullptr ? second_room_->get_room_id() : 0;
-    return std::min(id1, id2) * 31 + std::max(id1, id2);
+    return geometry::planar::to_java_int(std::min(id1, id2) * 31 + std::max(id1, id2));
 }
 
 void ExpansionDoor::allocate_sections(int p_count)
@@ -382,21 +382,6 @@ void ExpansionDoor::allocate_sections(int p_count)
     }
     section_arr_.assign(static_cast<size_t>(p_count), MazeSearchElement());
 }
-
-namespace {
-
-// Java TileShape.isEmpty(): an IntOctagon is empty only as the EMPTY instance (a degenerate
-// octagon is a 1-dimensional door), see 01_MEMORY gotcha 15.
-bool java_is_empty(const geometry::planar::TileShape& p_shape)
-{
-    if (const auto* oct = dynamic_cast<const geometry::planar::IntOctagon*>(&p_shape))
-    {
-        return *oct == geometry::planar::IntOctagon::EMPTY;
-    }
-    return p_shape.is_empty();
-}
-
-} // namespace
 
 std::optional<geometry::planar::FloatLine> ExpansionDoor::calc_door_line_segment(
     const geometry::planar::TileShape& p_door_shape) const
@@ -442,7 +427,8 @@ std::vector<geometry::planar::FloatLine> ExpansionDoor::get_section_segments(dou
         return {};
     }
     const std::unique_ptr<fp::TileShape> door_shape = get_shape_tile();
-    if (java_is_empty(*door_shape))
+    // Java TileShape.isEmpty(): a degenerate octagon is a 1-dimensional door (gotcha 15).
+    if (geometry::planar::java_is_empty(*door_shape))
     {
         return {};
     }
@@ -624,7 +610,7 @@ int64_t TargetItemExpansionDoor::get_id() const
     // room id.
     const int64_t item_id = item != nullptr ? item->get_id() : 0;
     const int room_id = room_ != nullptr ? room_->get_room_id() : 0;
-    return 31 * item_id + room_id;
+    return geometry::planar::to_java_int(31 * item_id + room_id);
 }
 
 bool TargetItemExpansionDoor::is_destination_door() const

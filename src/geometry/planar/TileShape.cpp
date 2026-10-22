@@ -638,7 +638,12 @@ int TileShape::index_of_right_most_corner(const FloatPoint& p_from_point) const
 
 std::optional<FloatLine> TileShape::diagonal_corner_segment() const
 {
-    if (this->is_empty())
+    // Java parity (gotcha 15): Java TileShape.isEmpty() is identity with IntOctagon.EMPTY for an
+    // octagon, so a degenerate (1-dimensional) octagon door still has a corner segment. The C++
+    // IntOctagon::is_empty() is true for it (T611f: Issue026, horizontal door in the 45 degree
+    // connection locator).
+    const auto* octagon = dynamic_cast<const IntOctagon*>(this);
+    if (octagon != nullptr ? *octagon == IntOctagon::EMPTY : this->is_empty())
     {
         return std::nullopt;
     }
@@ -649,7 +654,9 @@ std::optional<FloatLine> TileShape::diagonal_corner_segment() const
 
 std::optional<FloatLine> TileShape::polar_line_segment(const FloatPoint& p_from_point) const
 {
-    if (this->is_empty())
+    // Java parity (gotcha 15): only IntOctagon.EMPTY is empty, a 1-dimensional door has a segment.
+    const auto* octagon = dynamic_cast<const IntOctagon*>(this);
+    if (octagon != nullptr ? *octagon == IntOctagon::EMPTY : this->is_empty())
     {
         logger::FRLogger::instance().warn("TileShape.polar_line_segment: shape is empty");
         return std::nullopt;

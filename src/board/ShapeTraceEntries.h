@@ -22,10 +22,10 @@ class Item;
  * Auxiliary class used by the shove functions (headless).
  * Mirrors Java ShapeTraceEntries.java (806 lines). Ported: store_items,
  * next_substitute_trace_piece, stack levels, entrance points, cutout_trace
- * and cutout_traces. The GUI/server methods of the Java class are not
- * ported, and the Java search tree entry reuse after a cutout
- * (SearchTreeManager.reuseEntriesAfterCutout) is skipped, because it only
- * saves allocations - the inserted pieces get freshly calculated entries.
+ * and cutout_traces, including the search tree entry reuse after a cutout
+ * (SearchTreeManager.reuseEntriesAfterCutout), which keeps the tree order of
+ * the untouched segments. The GUI/server methods of the Java class are not
+ * ported.
  */
 class ShapeTraceEntries
 {

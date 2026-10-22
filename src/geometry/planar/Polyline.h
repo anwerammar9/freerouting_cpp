@@ -52,6 +52,15 @@ public:
     FloatPoint corner_approx(int p_no) const;
     IntPoint corner(int p_no) const;
 
+    /**
+     * The exact corner p_no like Java Polyline.corner(int): the intersection of the lines p_no and
+     * p_no + 1, an IntPoint if it is integral, else a RationalPoint. corner() rounds it (T611h).
+     */
+    std::unique_ptr<Point> corner_exact(int p_no) const;
+
+    /** True, if Java Polyline.corner(p_no) is an IntPoint (the lines meet at an integer point). */
+    bool corner_is_int_point(int p_no) const;
+
     Polyline reverse() const;
     
     double length_approx(int p_from_corner, int p_to_corner) const;

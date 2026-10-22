@@ -128,19 +128,23 @@ void ShapeTraceEntries::fast_cutout_trace(PolylineTrace* p_trace,
     // (ShapeTraceEntries.java:110-151).
     auto* board = dynamic_cast<RoutingBoard*>(p_trace->get_board());
     if (board == nullptr) return;
-    board->insert_trace_without_cleaning(
-        std::make_shared<geometry::planar::Polyline>(p_start_piece), p_trace->get_layer(),
-        p_trace->get_half_width(), p_trace->get_net_nos(), p_trace->get_clearance_class(),
-        FixedState::NOT_FIXED);
-    board->insert_trace_without_cleaning(
-        std::make_shared<geometry::planar::Polyline>(p_end_piece), p_trace->get_layer(),
-        p_trace->get_half_width(), p_trace->get_net_nos(), p_trace->get_clearance_class(),
-        FixedState::NOT_FIXED);
-    // Java board.searchTreeManager.reuseEntriesAfterCutout(trace, start, end)
-    // transfers the precalculated tree entries of the cut-out trace to the two
-    // pieces. That is a pure allocation optimisation - the resulting tree
-    // contents are the same as with freshly inserted entries, which is what
-    // insert_trace_without_cleaning() has done above.
+    board->additional_update_after_change(p_trace);
+    // Java creates both pieces (drawing their ids) and puts them into the item list only; their
+    // tree entries are taken over from the cut out trace, so the reused leaves keep their tree
+    // positions (T611f: the tree positions decide the visiting order of later tree searches).
+    PolylineTrace* pieces[2] = {nullptr, nullptr};
+    const geometry::planar::Polyline* piece_polylines[2] = {&p_start_piece, &p_end_piece};
+    for (int i = 0; i < 2; ++i)
+    {
+        pieces[i] = new PolylineTrace(std::make_shared<geometry::planar::Polyline>(*piece_polylines[i]),
+                                      p_trace->get_layer(), p_trace->get_half_width(), p_trace->get_net_nos(),
+                                      p_trace->get_clearance_class(), board->generate_item_id(), 0,
+                                      FixedState::NOT_FIXED);
+        pieces[i]->set_board(board);
+        board->add_item(pieces[i]);
+        pieces[i]->set_on_board(true);
+    }
+    board->get_search_tree_manager()->reuse_entries_after_cutout(*p_trace, *pieces[0], *pieces[1]);
     remove_trace_from_board(board, p_trace);
 }
 
@@ -227,15 +231,9 @@ bool ShapeTraceEntries::store_trace(PolylineTrace* p_trace)
     }
     else
     {
-        // enlarge in 2 steps for symmetry
-        // clearance_value fallback – use BoardRules matrix if available
-        int cl_offset = 0;
-        if (board_)
-        {
-            const auto& cm = board_->get_rules().get_clearance_matrix();
-            // get_value needs p_layer; use stored layer_ for trace vs own
-            cl_offset = cm.get_value(p_trace->get_clearance_class(), cl_class_, p_trace->get_layer());
-        }
+        // enlarge the shape in 2 steps for symmetry reasons. Java uses board.clearanceValue(),
+        // which includes the clearance safety margin.
+        const int cl_offset = board_->clearance_value(p_trace->get_clearance_class(), cl_class_, p_trace->get_layer());
         auto step1 = shape_->offset(p_trace->get_half_width());
         offset_shape = step1->offset(cl_offset + c_offset_add);
     }
@@ -690,13 +688,16 @@ PolylineTrace* ShapeTraceEntries::next_substitute_trace_piece()
     auto poly = std::make_shared<geometry::planar::Polyline>(piece_lines);
     if (poly->is_empty()) return next_substitute_trace_piece();
 
-    // Create PolylineTrace - Java allocates it with id 0 and hands it to the
-    // board only after the recursion loop of TraceShover.insert() has
-    // finished, so the piece stays off the board while its segments are
-    // inserted (otherwise it would obstruct its own segments).
+    // Create PolylineTrace - Java hands it to the board only after the
+    // recursion loop of TraceShover.insert() has finished, so the piece stays
+    // off the board while its segments are inserted (otherwise it would
+    // obstruct its own segments). Java passes id 0 together with the board, so
+    // the Item constructor draws a fresh id here, also for the pieces that
+    // TraceShover.check() only inspects (T611f: item id parity).
     auto* result = new PolylineTrace(poly, layer_, cur_trace->get_half_width(),
-                                     cur_trace->get_net_nos(), cur_trace->get_clearance_class(), 0,
-                                     0, FixedState::NOT_FIXED);
+                                     cur_trace->get_net_nos(), cur_trace->get_clearance_class(),
+                                     board_ != nullptr ? board_->generate_item_id() : 0, 0,
+                                     FixedState::NOT_FIXED);
     result->set_board(board_);
     return result;
 }

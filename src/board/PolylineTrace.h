@@ -19,6 +19,10 @@ class Line;
 class Point;
 } // namespace geometry::planar
 
+namespace rules {
+enum class AngleRestriction;
+} // namespace rules
+
 namespace board {
 
 class PullTightAlgo;
@@ -98,11 +102,44 @@ public:
     /**
      * Tries to shorten this trace with p_pull_tight_algo. Returns true if the
      * trace was changed. Mirrors Java PolylineTrace.pull_tight(PullTightAlgo).
-     * The pin-connection swap is a TODO.
      */
     bool pull_tight(PullTightAlgo* p_pull_tight_algo);
 
+    /**
+     * Checks that the connection restrictions to the contact pins are satisfied. If p_at_start,
+     * the start of this trace is checked, else the end. Returns false if a pin is at that end and
+     * the connection is not ok. Mirrors Java PolylineTrace.checkConnectionToPin().
+     */
+    bool check_connection_to_pin(bool p_at_start) const;
+
+    /**
+     * Tries to correct a connection restriction of this trace. If p_at_start, the start of the
+     * trace polygon is corrected, else the end. Returns true, if this trace was changed. Mirrors
+     * Java PolylineTrace.correctConnectionToPin().
+     */
+    bool correct_connection_to_pin(bool p_at_start, rules::AngleRestriction p_angle_restriction);
+
+    /**
+     * Looks, if another pin connection restriction fits better than the current connection
+     * restriction and changes this trace in this case. Returns true, if this trace was changed.
+     * Mirrors Java PolylineTrace.swapConnectionToPin().
+     */
+    bool swap_connection_to_pin(bool p_at_start);
+
 private:
+    /**
+     * Replaces the polyline through the full remove / reinsert path of all search trees. Port of
+     * Java PolylineTraceSearchTreeAdapter.replaceGeometry.
+     */
+    void replace_geometry(const geometry::planar::Polyline& p_new_polyline);
+
+    /**
+     * Sets the polyline after the search tree entries were already moved to it (Java assigns
+     * `lines` after mergeEntriesInFront / mergeEntriesAtEnd / changeEntries). The precalculated
+     * tree shapes stay, they were updated together with the entries.
+     */
+    void set_polyline_keeping_tree_entries(const geometry::planar::Polyline& p_new_polyline);
+
     /**
      * Splits this trace at line p_line_no by inserting p_new_end_line as the
      * concluding line of the first piece and the start line of the second.
@@ -138,11 +175,11 @@ private:
     void ensure_corners() const;
 
     /**
-     * Returns an owned copy of the corner at p_index (-1 = last corner), like
-     * the Java code, which copies the result of firstCorner()/lastCorner()
-     * instead of keeping a reference to the cached corner.
+     * Returns a shared handle on the exact corner at p_index (-1 = last corner), which
+     * stays alive when the corner cache is cleared, like the Java code, which keeps the
+     * result of firstCorner()/lastCorner() instead of a reference to the cache.
      */
-    geometry::planar::IntPoint own_corner(int p_index) const;
+    std::shared_ptr<geometry::planar::Point> own_corner(int p_index) const;
 
     std::shared_ptr<geometry::planar::Polyline> polyline_;
     mutable std::vector<std::shared_ptr<geometry::planar::Point>> corner_points_;

@@ -187,6 +187,17 @@ TEST(PointProjectionTest, BoardSizedCoordinatesDoNotOverflow)
     EXPECT_NEAR(0.0, f.y, 1.0);
 }
 
+TEST(JavaDoubleToIntTest, SaturatesLikeAJavaIntCast)
+{
+    EXPECT_EQ(java_double_to_int(12.9), 12);
+    EXPECT_EQ(java_double_to_int(-12.9), -12);
+    EXPECT_EQ(java_double_to_int(2.5e9), 2147483647);
+    EXPECT_EQ(java_double_to_int(-2.5e9), -2147483647 - 1);
+    EXPECT_EQ(java_double_to_int(INFINITY), 2147483647);
+    EXPECT_EQ(java_double_to_int(-INFINITY), -2147483647 - 1);
+    EXPECT_EQ(java_double_to_int(NAN), 0);
+}
+
 } // namespace
 } // namespace planar
 } // namespace geometry

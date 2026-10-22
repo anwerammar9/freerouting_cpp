@@ -1,57 +1,98 @@
 #include "board/ChangedArea.h"
 
-#include <cstdint>
-
-#include "geometry/planar/TileShape.h"
+#include <algorithm>
+#include <climits>
+#include <cmath>
 
 namespace freerouting::board {
 
+void ChangedArea::MutableOctagon::set_empty()
+{
+    lx = INT_MAX;
+    ly = INT_MAX;
+    rx = INT_MIN;
+    uy = INT_MIN;
+    ulx = INT_MAX;
+    lrx = INT_MIN;
+    llx = INT_MAX;
+    urx = INT_MIN;
+}
+
+geometry::planar::IntOctagon ChangedArea::MutableOctagon::to_int() const
+{
+    // Java MutableOctagon.toInt(): the smallest IntOctagon containing this octagon. A degenerate
+    // (1-dimensional) octagon is not empty.
+    if (rx < lx || uy < ly || lrx < ulx || urx < llx)
+    {
+        return geometry::planar::IntOctagon::EMPTY;
+    }
+    return geometry::planar::IntOctagon(static_cast<int>(std::floor(lx)), static_cast<int>(std::floor(ly)),
+                                        static_cast<int>(std::ceil(rx)), static_cast<int>(std::ceil(uy)),
+                                        static_cast<int>(std::floor(ulx)), static_cast<int>(std::ceil(lrx)),
+                                        static_cast<int>(std::floor(llx)), static_cast<int>(std::ceil(urx)));
+}
+
 ChangedArea::ChangedArea(int p_layer_count)
     : layer_count_(p_layer_count)
-    , right_(p_layer_count, 0)
-    , top_(p_layer_count, 0)
-    , left_(p_layer_count, INT64_MAX)
-    , bottom_(p_layer_count, INT64_MAX)
+    , arr_(static_cast<std::size_t>(std::max(p_layer_count, 0)))
 {
+    for (MutableOctagon& octagon : arr_)
+    {
+        octagon.set_empty();
+    }
+}
+
+void ChangedArea::join(const geometry::planar::FloatPoint& p_point, int p_layer)
+{
+    if (p_layer < 0 || p_layer >= layer_count_)
+    {
+        return;
+    }
+    MutableOctagon& current = arr_[static_cast<std::size_t>(p_layer)];
+    current.lx = std::min(p_point.x, current.lx);
+    current.ly = std::min(p_point.y, current.ly);
+    current.rx = std::max(current.rx, p_point.x);
+    current.uy = std::max(current.uy, p_point.y);
+
+    double tmp = p_point.x - p_point.y;
+    current.ulx = std::min(current.ulx, tmp);
+    current.lrx = std::max(current.lrx, tmp);
+
+    tmp = p_point.x + p_point.y;
+    current.llx = std::min(current.llx, tmp);
+    current.urx = std::max(current.urx, tmp);
 }
 
 void ChangedArea::join(int64_t p_x, int64_t p_y, int p_layer)
 {
-    if (p_layer < 0 || p_layer >= layer_count_)
-        return;
-    
-    right_[p_layer] = std::max(right_[p_layer], p_x);
-    top_[p_layer] = std::max(top_[p_layer], p_y);
-    left_[p_layer] = std::min(left_[p_layer], p_x);
-    bottom_[p_layer] = std::min(bottom_[p_layer], p_y);
+    join(geometry::planar::FloatPoint(static_cast<double>(p_x), static_cast<double>(p_y)), p_layer);
 }
 
 void ChangedArea::join(int64_t p_right, int64_t p_top, int64_t p_left, int64_t p_bottom, int p_layer)
 {
-    if (p_layer < 0 || p_layer >= layer_count_)
-        return;
-    
-    right_[p_layer] = std::max(right_[p_layer], p_right);
-    top_[p_layer] = std::max(top_[p_layer], p_top);
-    left_[p_layer] = std::min(left_[p_layer], p_left);
-    bottom_[p_layer] = std::min(bottom_[p_layer], p_bottom);
+    join(p_left, p_bottom, p_layer);
+    join(p_right, p_bottom, p_layer);
+    join(p_right, p_top, p_layer);
+    join(p_left, p_top, p_layer);
 }
 
 bool ChangedArea::is_empty() const
 {
-    for (int i = 0; i < layer_count_; ++i)
+    for (const MutableOctagon& octagon : arr_)
     {
-        if (right_[i] > left_[i] && top_[i] > bottom_[i])
+        if (!(octagon.to_int() == geometry::planar::IntOctagon::EMPTY))
+        {
             return false;
+        }
     }
     return true;
 }
 
 void ChangedArea::clear()
 {
-    for (int i = 0; i < layer_count_; ++i)
+    for (MutableOctagon& octagon : arr_)
     {
-        set_empty(i);
+        octagon.set_empty();
     }
 }
 
@@ -61,20 +102,7 @@ geometry::planar::IntOctagon ChangedArea::get_area(int p_layer) const
     {
         return geometry::planar::IntOctagon::EMPTY;
     }
-    if (right_[p_layer] <= left_[p_layer] || top_[p_layer] <= bottom_[p_layer])
-    {
-        return geometry::planar::IntOctagon::EMPTY;
-    }
-    const int64_t lx = left_[p_layer];
-    const int64_t ly = bottom_[p_layer];
-    const int64_t rx = right_[p_layer];
-    const int64_t uy = top_[p_layer];
-    // Box corners expressed as an octagon: ulx = lx - uy, lrx = rx - ly,
-    // llx = lx + ly, urx = rx + uy.
-    return geometry::planar::TileShape::get_instance(
-        static_cast<int>(lx), static_cast<int>(ly), static_cast<int>(rx), static_cast<int>(uy),
-        static_cast<int>(lx - uy), static_cast<int>(rx - ly), static_cast<int>(lx + ly),
-        static_cast<int>(rx + uy));
+    return arr_[static_cast<std::size_t>(p_layer)].to_int();
 }
 
 void ChangedArea::set_empty(int p_layer)
@@ -83,36 +111,27 @@ void ChangedArea::set_empty(int p_layer)
     {
         return;
     }
-    right_[p_layer] = 0;
-    top_[p_layer] = 0;
-    left_[p_layer] = INT64_MAX;
-    bottom_[p_layer] = INT64_MAX;
+    arr_[static_cast<std::size_t>(p_layer)].set_empty();
 }
 
 geometry::planar::IntBox ChangedArea::surrounding_box() const
 {
-    int64_t min_x = INT64_MAX;
-    int64_t min_y = INT64_MAX;
-    int64_t max_x = INT64_MIN;
-    int64_t max_y = INT64_MIN;
-
-    for (int i = 0; i < layer_count_; ++i)
+    int llx = INT_MAX;
+    int lly = INT_MAX;
+    int urx = INT_MIN;
+    int ury = INT_MIN;
+    for (const MutableOctagon& current : arr_)
     {
-        if (right_[i] > left_[i] && top_[i] > bottom_[i])
-        {
-            min_x = std::min(min_x, left_[i]);
-            min_y = std::min(min_y, bottom_[i]);
-            max_x = std::max(max_x, right_[i]);
-            max_y = std::max(max_y, top_[i]);
-        }
+        llx = std::min(llx, static_cast<int>(std::floor(current.lx)));
+        lly = std::min(lly, static_cast<int>(std::floor(current.ly)));
+        urx = std::max(urx, static_cast<int>(std::ceil(current.rx)));
+        ury = std::max(ury, static_cast<int>(std::ceil(current.uy)));
     }
-
-    if (min_x == INT64_MAX || max_x == INT64_MIN)
+    if (llx > urx || lly > ury)
     {
         return geometry::planar::IntBox::EMPTY;
     }
-
-    return geometry::planar::IntBox(min_x, min_y, max_x, max_y);
+    return geometry::planar::IntBox(llx, lly, urx, ury);
 }
 
 } // namespace freerouting::board

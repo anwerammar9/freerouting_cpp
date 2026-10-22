@@ -5,6 +5,7 @@
 #include <string>
 #include <tuple>
 
+#include "geometry/planar/FloatLine.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/Point.h"
@@ -416,6 +417,38 @@ TEST(TileShapeIntersectionByTypeTest, KeepsTheJavaResultType)
     const std::unique_ptr<TileShape> box_box =
         TileShape::intersection_by_type(IntBox(0, 0, 100, 100), IntBox(50, 50, 150, 150));
     EXPECT_NE(dynamic_cast<const IntBox*>(box_box.get()), nullptr);
+}
+
+TEST(TileShapeDiagonalCornerSegmentTest, DegenerateOctagonDoorHasACornerSegment)
+{
+    // A horizontal 1-dimensional expansion door as an octagon (Issue026, T611f). Java
+    // TileShape.isEmpty() is only true for IntOctagon.EMPTY, so the 45 degree connection locator
+    // gets the door segment and decides "about horizontal".
+    const IntOctagon door = IntBox(1310751, -913312, 1528751, -913312).to_IntOctagon();
+    ASSERT_TRUE(door.is_empty()); // C++ semantics, gotcha 15
+    const std::optional<FloatLine> segment = static_cast<const TileShape&>(door).diagonal_corner_segment();
+    ASSERT_TRUE(segment.has_value());
+    EXPECT_EQ(segment->a().y, -913312.0);
+    EXPECT_EQ(segment->b().y, -913312.0);
+    EXPECT_NE(segment->a().x, segment->b().x);
+}
+
+TEST(TileShapePolarLineSegmentTest, DegenerateOctagonDoorHasAPolarSegment)
+{
+    // Java TileShape.polarLineSegment only rejects IntOctagon.EMPTY, so the shove check of the maze
+    // search gets the segment of a 1-dimensional door (T611f, Issue026).
+    const IntOctagon door = IntBox(1000, 500, 3000, 500).to_IntOctagon();
+    const std::optional<FloatLine> segment =
+        static_cast<const TileShape&>(door).polar_line_segment(FloatPoint(2000, 0));
+    ASSERT_TRUE(segment.has_value());
+    EXPECT_EQ(segment->a().y, 500.0);
+    EXPECT_EQ(segment->b().y, 500.0);
+    EXPECT_NE(segment->a().x, segment->b().x);
+}
+
+TEST(TileShapeDiagonalCornerSegmentTest, EmptyOctagonHasNoCornerSegment)
+{
+    EXPECT_FALSE(static_cast<const TileShape&>(IntOctagon::EMPTY).diagonal_corner_segment().has_value());
 }
 
 } // namespace

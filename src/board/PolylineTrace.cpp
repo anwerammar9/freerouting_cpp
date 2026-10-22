@@ -8,6 +8,10 @@
 #include "board/ShapeSearchTree.h"
 #include "board/Via.h"
 #include "geometry/planar/Direction.h"
+#include "rules/BoardRules.h"
+#include "datastructures/Signum.h"
+#include "geometry/planar/IntBox.h"
+#include "geometry/planar/ConvexTileShape.h"
 #include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/LineSegment.h"
 #include "geometry/planar/Simplex.h"
@@ -16,6 +20,7 @@
 #include "rules/NetClass.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace freerouting {
 namespace board {
@@ -44,11 +49,13 @@ void PolylineTrace::ensure_corners() const
     {
         return;
     }
-    const std::vector<geometry::planar::IntPoint> corners = polyline_->corner_arr();
-    corner_points_.reserve(corners.size());
-    for (const geometry::planar::IntPoint& curr_corner : corners)
+    // Java parity: Polyline.corner() returns the exact intersection of the adjacent lines, an
+    // IntPoint or a RationalPoint. Pieces whose rational end corners are equal must combine (T611h).
+    const int count = polyline_->corner_count();
+    corner_points_.reserve(static_cast<size_t>(std::max(count, 0)));
+    for (int i = 0; i < count; ++i)
     {
-        corner_points_.push_back(std::make_shared<geometry::planar::IntPoint>(curr_corner));
+        corner_points_.push_back(std::shared_ptr<geometry::planar::Point>(polyline_->corner_exact(i)));
     }
 }
 
@@ -63,19 +70,14 @@ const geometry::planar::Point& PolylineTrace::first_corner() const
     return *corner_points_.front();
 }
 
-geometry::planar::IntPoint PolylineTrace::own_corner(int p_index) const
+std::shared_ptr<geometry::planar::Point> PolylineTrace::own_corner(int p_index) const
 {
     ensure_corners();
     if (corner_points_.empty())
     {
-        return geometry::planar::IntPoint(0, 0);
+        return std::make_shared<geometry::planar::IntPoint>(0, 0);
     }
-    const geometry::planar::Point& corner = (p_index < 0)
-                                               ? *corner_points_.back()
-                                               : *corner_points_[static_cast<size_t>(p_index)];
-    // corner_points_ caches IntPoint instances, see ensure_corners().
-    const auto* int_corner = dynamic_cast<const geometry::planar::IntPoint*>(&corner);
-    return (int_corner != nullptr) ? *int_corner : geometry::planar::IntPoint(0, 0);
+    return (p_index < 0) ? corner_points_.back() : corner_points_[static_cast<size_t>(p_index)];
 }
 
 const geometry::planar::Point& PolylineTrace::last_corner() const
@@ -173,6 +175,48 @@ void PolylineTrace::clear_derived_data()
     Item::clear_derived_data();
 }
 
+namespace {
+
+/** Java PolylineTraceSearchTreeAdapter.hasDefaultEntries. */
+bool has_default_tree_entries(const PolylineTrace& p_first, const PolylineTrace& p_second)
+{
+    BasicBoard* board = p_first.get_board();
+    if (board == nullptr || board->get_search_tree_manager() == nullptr)
+    {
+        return false;
+    }
+    const ShapeSearchTree* default_tree = board->get_search_tree_manager()->get_default_tree();
+    return default_tree != nullptr && !p_first.get_search_tree_entries(*default_tree).empty()
+        && !p_second.get_search_tree_entries(*default_tree).empty();
+}
+
+} // namespace
+
+void PolylineTrace::replace_geometry(const geometry::planar::Polyline& p_new_polyline)
+{
+    // The old entries are removed before the geometry and the derived data are changed, and the
+    // new geometry is inserted only after both changes are complete.
+    SearchTreeManager* manager = get_board() != nullptr ? get_board()->get_search_tree_manager() : nullptr;
+    if (manager != nullptr)
+    {
+        manager->remove(this);
+    }
+    polyline_ = std::make_shared<geometry::planar::Polyline>(p_new_polyline);
+    clear_derived_data();
+    set_bounding_box(polyline_->bounding_box().offset(get_half_width()));
+    if (manager != nullptr)
+    {
+        manager->insert(this);
+    }
+}
+
+void PolylineTrace::set_polyline_keeping_tree_entries(const geometry::planar::Polyline& p_new_polyline)
+{
+    polyline_ = std::make_shared<geometry::planar::Polyline>(p_new_polyline);
+    corner_points_.clear();
+    set_bounding_box(polyline_->bounding_box().offset(get_half_width()));
+}
+
 void PolylineTrace::change(const std::shared_ptr<geometry::planar::Polyline>& p_new_polyline)
 {
     if (p_new_polyline == nullptr)
@@ -232,29 +276,20 @@ void PolylineTrace::change(const std::shared_ptr<geometry::planar::Polyline>& p_
         return; // both polylines are equal, no change necessary
     }
 
-    // Java hands keepAtStartCount / keepAtEndCount to
-    // ShapeSearchTree.changeEntries, which reuses the leaves outside the
-    // changed range for performance. The C++ port uses the slow
-    // remove / reassign / reinsert path instead, exactly like
-    // combine_at_start() / combine_at_end(): the resulting leaf shapes are
-    // recomputed from the new polyline either way, so only the leaf identities
-    // differ. What must not be skipped is the update itself - leaving the
-    // search tree and the precalculated tree shapes of the old polyline in
-    // place makes every later get_tree_shape() / TreeEntry.shape_index_in_object
-    // of this trace refer to a segment that no longer exists.
+    // Java ShapeSearchTree.changeEntries reuses the leaves outside the changed range, so they keep
+    // their tree positions, which decide the visiting order of later tree searches (T611f). The
+    // precalculated tree shapes must not be cleared here, change_entries updates them.
+    const int keep_at_start_count = std::max(index_of_first_different_line - 2, 0);
+    const int keep_at_end_count =
+        std::max(static_cast<int>(new_arr.size()) - index_of_last_different_line - 3, 0);
     SearchTreeManager* manager = board != nullptr ? board->get_search_tree_manager() : nullptr;
     if (manager != nullptr)
     {
-        manager->remove(this);
+        manager->change_entries(*this, *p_new_polyline, keep_at_start_count, keep_at_end_count);
     }
     polyline_ = p_new_polyline;
     corner_points_.clear();
-    clear_derived_data();
     set_bounding_box(polyline_->bounding_box().offset(get_half_width()));
-    if (manager != nullptr)
-    {
-        manager->insert(this);
-    }
 
     std::unique_ptr<geometry::planar::IntOctagon> clip_shape;
     if (routing_board != nullptr && routing_board->changed_area() != nullptr)
@@ -338,8 +373,360 @@ bool PolylineTrace::pull_tight(PullTightAlgo* p_pull_tight_algo)
         change(std::make_shared<geometry::planar::Polyline>(new_lines));
         return true;
     }
-    // TODO: swap_connection_to_pin(true/false) once ported (Java lines 707-727).
+    const rules::AngleRestriction angle_restriction = get_board()->get_rules().get_trace_angle_restriction();
+    if (angle_restriction != rules::AngleRestriction::RIGHT
+        && get_board()->get_rules().get_pin_edge_to_turn_dist() > 0)
+    {
+        if (swap_connection_to_pin(true))
+        {
+            pull_tight(p_pull_tight_algo);
+            return true;
+        }
+        if (swap_connection_to_pin(false))
+        {
+            pull_tight(p_pull_tight_algo);
+            return true;
+        }
+        // optimize algorithm could not improve the trace, try to remove acid traps
+        if (correct_connection_to_pin(true, angle_restriction))
+        {
+            pull_tight(p_pull_tight_algo);
+            return true;
+        }
+        if (correct_connection_to_pin(false, angle_restriction))
+        {
+            pull_tight(p_pull_tight_algo);
+            return true;
+        }
+    }
     return false;
+}
+
+namespace {
+
+/** The first Pin in p_contacts, or nullptr. */
+Pin* first_contact_pin(const ItemSet& p_contacts)
+{
+    for (Item* curr_contact : p_contacts)
+    {
+        if (auto* pin = dynamic_cast<Pin*>(curr_contact))
+        {
+            return pin;
+        }
+    }
+    return nullptr;
+}
+
+/** Java Line.direction(): the normalized direction of p_line. */
+std::unique_ptr<geometry::planar::Direction> line_direction(const geometry::planar::Line& p_line)
+{
+    return geometry::planar::Direction::get_instance(p_line.direction());
+}
+
+} // namespace
+
+bool PolylineTrace::check_connection_to_pin(bool p_at_start) const
+{
+    // Port of Java PolylineTrace.checkConnectionToPin().
+    BasicBoard* board = get_board();
+    if (board == nullptr || polyline_ == nullptr)
+    {
+        return true;
+    }
+    if (corner_count() < 2)
+    {
+        return true;
+    }
+    Pin* contact_pin = first_contact_pin(p_at_start ? get_start_contacts() : get_end_contacts());
+    if (contact_pin == nullptr)
+    {
+        return true;
+    }
+    const std::vector<Pin::TraceExitRestriction> trace_exit_restrictions =
+        contact_pin->get_trace_exit_restrictions(get_layer());
+    if (trace_exit_restrictions.empty())
+    {
+        return true;
+    }
+    geometry::planar::IntPoint end_corner;
+    geometry::planar::IntPoint prev_end_corner;
+    if (p_at_start)
+    {
+        end_corner = polyline_->corner(0);
+        prev_end_corner = polyline_->corner(1);
+    }
+    else
+    {
+        end_corner = polyline_->corner(polyline_->corner_count() - 1);
+        prev_end_corner = polyline_->corner(polyline_->corner_count() - 2);
+    }
+    std::unique_ptr<geometry::planar::Direction> trace_end_direction =
+        geometry::planar::Direction::get_instance(end_corner, prev_end_corner);
+    if (trace_end_direction == nullptr)
+    {
+        return true;
+    }
+    const Pin::TraceExitRestriction* matching_exit_restriction = nullptr;
+    for (const Pin::TraceExitRestriction& curr_exit_restriction : trace_exit_restrictions)
+    {
+        if (trace_end_direction->equals(&curr_exit_restriction.direction))
+        {
+            matching_exit_restriction = &curr_exit_restriction;
+            break;
+        }
+    }
+    if (matching_exit_restriction == nullptr)
+    {
+        return false;
+    }
+    const double edge_to_turn_dist = board->get_rules().get_pin_edge_to_turn_dist();
+    if (edge_to_turn_dist < 0)
+    {
+        return false;
+    }
+    const double end_line_length = end_corner.to_float().distance(prev_end_corner.to_float());
+    // Java BasicBoard.clearanceValue() adds the clearance safety margin.
+    const double curr_clearance = board->get_rules().get_clearance_matrix().get_value(
+        get_clearance_class(), contact_pin->get_clearance_class(), get_layer(), true);
+    const double add_width = std::max(edge_to_turn_dist, curr_clearance + 1);
+    const double preserve_length = matching_exit_restriction->min_trace_length + get_half_width() + add_width;
+    return preserve_length <= end_line_length;
+}
+
+bool PolylineTrace::correct_connection_to_pin(bool p_at_start, rules::AngleRestriction p_angle_restriction)
+{
+    // Port of Java PolylineTrace.correctConnectionToPin().
+    namespace fp = geometry::planar;
+    if (check_connection_to_pin(p_at_start))
+    {
+        return false;
+    }
+    BasicBoard* board = get_board();
+    const fp::Polyline trace_polyline = p_at_start ? *polyline_ : polyline_->reverse();
+    Pin* contact_pin = first_contact_pin(p_at_start ? get_start_contacts() : get_end_contacts());
+    if (contact_pin == nullptr)
+    {
+        return false;
+    }
+    const std::vector<Pin::TraceExitRestriction> trace_exit_restrictions =
+        contact_pin->get_trace_exit_restrictions(get_layer());
+    if (trace_exit_restrictions.empty())
+    {
+        return false;
+    }
+    auto* tile_pin_shape =
+        dynamic_cast<const fp::ConvexTileShape*>(contact_pin->get_shape(get_layer() - contact_pin->first_layer()));
+    if (tile_pin_shape == nullptr)
+    {
+        return false;
+    }
+    const double edge_to_turn_dist = board->get_rules().get_pin_edge_to_turn_dist();
+    if (edge_to_turn_dist < 0)
+    {
+        return false;
+    }
+    const double curr_clearance = board->get_rules().get_clearance_matrix().get_value(
+        get_clearance_class(), contact_pin->get_clearance_class(), get_layer(), true);
+    const double add_width = std::max(edge_to_turn_dist, curr_clearance + 1);
+    std::unique_ptr<fp::TileShape> offset_pin_shape = tile_pin_shape->tile().offset(get_half_width() + add_width);
+    if (offset_pin_shape == nullptr)
+    {
+        return false;
+    }
+    if (p_angle_restriction == rules::AngleRestriction::RIGHT || offset_pin_shape->is_IntBox())
+    {
+        offset_pin_shape = std::make_unique<fp::IntBox>(offset_pin_shape->bounding_box());
+    }
+    else if (p_angle_restriction == rules::AngleRestriction::FORTY_FIVE)
+    {
+        offset_pin_shape = std::make_unique<fp::IntOctagon>(offset_pin_shape->bounding_octagon());
+    }
+    const std::vector<std::pair<int, int>> entries = offset_pin_shape->entrance_points(trace_polyline);
+    if (entries.empty())
+    {
+        return false;
+    }
+    const std::pair<int, int> latest_entry_tuple = entries.back();
+    const fp::FloatPoint trace_entry_location_approx =
+        trace_polyline.arr[static_cast<size_t>(latest_entry_tuple.first)].intersection_approx(
+            offset_pin_shape->border_line(latest_entry_tuple.second));
+    // calculate the nearest legal pin exit point to trace_entry_location_approx
+    double min_exit_corner_distance = std::numeric_limits<double>::max();
+    std::optional<fp::Line> nearest_pin_exit_ray;
+    int nearest_border_line_no = -1;
+    std::optional<fp::IntDirection> pin_exit_direction;
+    std::optional<fp::FloatPoint> nearest_exit_corner;
+    constexpr double tolerance = 1;
+    const fp::IntPoint pin_center = contact_pin->get_center();
+    for (const Pin::TraceExitRestriction& curr_exit_restriction : trace_exit_restrictions)
+    {
+        const int curr_intersecting_border_line_no =
+            offset_pin_shape->intersecting_border_line_no(pin_center, curr_exit_restriction.direction);
+        if (curr_intersecting_border_line_no < 0)
+        {
+            continue;
+        }
+        const fp::Line curr_pin_exit_ray = fp::Line::get_instance(pin_center, curr_exit_restriction.direction);
+        const fp::FloatPoint curr_exit_corner =
+            curr_pin_exit_ray.intersection_approx(offset_pin_shape->border_line(curr_intersecting_border_line_no));
+        const double curr_exit_corner_distance = curr_exit_corner.distance_square(trace_entry_location_approx);
+        bool new_nearest_corner_found = false;
+        if (curr_exit_corner_distance + tolerance < min_exit_corner_distance)
+        {
+            new_nearest_corner_found = true;
+        }
+        else if (curr_exit_corner_distance < min_exit_corner_distance + tolerance && nearest_exit_corner.has_value())
+        {
+            // the distances are near equal, compare to the previous corners of trace_polyline
+            for (int i = 1; i < trace_polyline.corner_count(); ++i)
+            {
+                const fp::FloatPoint curr_trace_corner = trace_polyline.corner_approx(i);
+                const double curr_trace_corner_distance = curr_trace_corner.distance_square(curr_exit_corner);
+                const double old_trace_corner_distance = curr_trace_corner.distance_square(*nearest_exit_corner);
+                if (curr_trace_corner_distance + tolerance < old_trace_corner_distance)
+                {
+                    new_nearest_corner_found = true;
+                    break;
+                }
+                if (curr_trace_corner_distance > old_trace_corner_distance + tolerance)
+                {
+                    break;
+                }
+            }
+        }
+        if (new_nearest_corner_found)
+        {
+            min_exit_corner_distance = curr_exit_corner_distance;
+            nearest_pin_exit_ray = curr_pin_exit_ray;
+            nearest_border_line_no = curr_intersecting_border_line_no;
+            pin_exit_direction.emplace(curr_exit_restriction.direction);
+            nearest_exit_corner = curr_exit_corner;
+        }
+    }
+    if (!nearest_pin_exit_ray.has_value())
+    {
+        // Java would fail with a NullPointerException below.
+        return false;
+    }
+
+    // append the polygon piece around the border of the pin shape.
+    const int corner_count = offset_pin_shape->border_line_count();
+    const int clock_wise_side_diff = (nearest_border_line_no - latest_entry_tuple.second + corner_count) % corner_count;
+    const int counter_clock_wise_side_diff =
+        (latest_entry_tuple.second - nearest_border_line_no + corner_count) % corner_count;
+    int curr_border_line_no = nearest_border_line_no;
+    std::vector<fp::Line> curr_lines;
+    curr_lines.push_back(*nearest_pin_exit_ray);
+    if (counter_clock_wise_side_diff <= clock_wise_side_diff)
+    {
+        for (int i = 0; i <= counter_clock_wise_side_diff; ++i)
+        {
+            curr_lines.push_back(offset_pin_shape->border_line(curr_border_line_no));
+            curr_border_line_no = (curr_border_line_no + 1) % corner_count;
+        }
+    }
+    else
+    {
+        for (int i = 0; i <= clock_wise_side_diff; ++i)
+        {
+            curr_lines.push_back(offset_pin_shape->border_line(curr_border_line_no));
+            curr_border_line_no = (curr_border_line_no - 1 + corner_count) % corner_count;
+        }
+    }
+    curr_lines.push_back(trace_polyline.arr[static_cast<size_t>(latest_entry_tuple.first)]);
+
+    const fp::Polyline border_polyline(curr_lines);
+    if (!board->check_polyline_trace(border_polyline, get_layer(), get_half_width(), get_net_nos(),
+                                     get_clearance_class()))
+    {
+        return false;
+    }
+
+    std::vector<fp::Line> cut_lines;
+    cut_lines.push_back(curr_lines[curr_lines.size() - 2]);
+    cut_lines.insert(cut_lines.end(), trace_polyline.arr.begin() + latest_entry_tuple.first, trace_polyline.arr.end());
+    const fp::Polyline cut_polyline(cut_lines);
+    fp::Polyline changed_polyline;
+    if (cut_polyline.first_corner() == cut_polyline.last_corner())
+    {
+        changed_polyline = border_polyline;
+    }
+    else
+    {
+        changed_polyline = *border_polyline.combine(cut_polyline);
+    }
+    if (!p_at_start)
+    {
+        changed_polyline = changed_polyline.reverse();
+    }
+    change(std::make_shared<fp::Polyline>(changed_polyline));
+
+    // create a shove fixed exit line.
+    std::vector<fp::Line> exit_lines;
+    exit_lines.push_back(fp::Line::get_instance(pin_center, pin_exit_direction->turn_45_degree_int(2)));
+    exit_lines.push_back(*nearest_pin_exit_ray);
+    exit_lines.push_back(offset_pin_shape->border_line(nearest_border_line_no));
+    board->insert_trace(std::make_shared<fp::Polyline>(exit_lines), get_layer(), get_half_width(), get_net_nos(),
+                        get_clearance_class(), FixedState::SHOVE_FIXED);
+    return true;
+}
+
+bool PolylineTrace::swap_connection_to_pin(bool p_at_start)
+{
+    // Port of Java PolylineTrace.swapConnectionToPin().
+    namespace fp = geometry::planar;
+    const fp::Polyline trace_polyline = p_at_start ? *polyline_ : polyline_->reverse();
+    const ItemSet contact_list = p_at_start ? get_start_contacts() : get_end_contacts();
+    if (contact_list.size() != 1)
+    {
+        return false;
+    }
+    Item* curr_contact = *contact_list.begin();
+    auto* contact_trace = dynamic_cast<PolylineTrace*>(curr_contact);
+    if (!(curr_contact->get_fixed_state() == FixedState::SHOVE_FIXED && contact_trace != nullptr))
+    {
+        return false;
+    }
+    const fp::Polyline& contact_polyline = contact_trace->polyline();
+    const std::unique_ptr<fp::Direction> contact_last_line_direction =
+        line_direction(contact_polyline.arr[contact_polyline.arr.size() - 2]);
+    // look, if this trace has a sharp angle with the contact trace.
+    const std::unique_ptr<fp::Direction> first_line_direction = line_direction(trace_polyline.arr[1]);
+    // check for sharp angle
+    bool check_swap = contact_last_line_direction->projection(*first_line_direction)
+        == datastructures::Signum::NEGATIVE;
+    if (!check_swap)
+    {
+        const double half_width = get_half_width();
+        if (trace_polyline.arr.size() > 3
+            && trace_polyline.corner_approx(0).distance_square(trace_polyline.corner_approx(1))
+                <= half_width * half_width)
+        {
+            // check also for sharp angle with the second line
+            check_swap = contact_last_line_direction->projection(*line_direction(trace_polyline.arr[2]))
+                == datastructures::Signum::NEGATIVE;
+        }
+    }
+    if (!check_swap)
+    {
+        return false;
+    }
+    Pin* contact_pin = first_contact_pin(contact_trace->get_start_contacts());
+    if (contact_pin == nullptr)
+    {
+        return false;
+    }
+    const std::unique_ptr<fp::Polyline> combined_polyline = contact_polyline.combine(trace_polyline);
+    const std::optional<fp::IntDirection> nearest_pin_exit_direction =
+        contact_pin->calc_nearest_exit_restriction_direction(*combined_polyline, get_half_width(), get_layer());
+    if (!nearest_pin_exit_direction.has_value()
+        || line_direction(contact_polyline.arr[1])->equals(&*nearest_pin_exit_direction))
+    {
+        return false; // direction would not be changed
+    }
+    contact_trace->set_fixed_state(get_fixed_state());
+    combine();
+    return true;
 }
 
 namespace {
@@ -558,8 +945,12 @@ std::vector<PolylineTrace*> PolylineTrace::split(
                             if (found_trace_split)
                             {
                                 // reread the overlapping tree entries because
-                                // the board has changed
-                                overlapping_entries.clear();
+                                // the board has changed. Java parity: Java appends
+                                // to the same list and restarts its iterator, so the
+                                // stale entries (of the removed found trace too) are
+                                // visited again; the own trace may then be split at
+                                // a segment of the removed trace (Issue508, T611f).
+                                // Removed items stay alive, so the entries are safe.
                                 default_tree->overlapping_tree_entries(
                                     *curr_shape, get_layer(), overlapping_entries);
                                 entry_idx = static_cast<size_t>(-1);
@@ -708,8 +1099,8 @@ bool PolylineTrace::combine_at_start(bool p_ignore_areas)
     // Java copies the corner (Point startCorner = firstCorner()). first_corner()
     // returns a reference into corner_points_, which clear_derived_data() below
     // empties, so keep the corner alive with a copy of the cache entry.
-    const geometry::planar::IntPoint start_corner = own_corner(0);
-    ItemSet contacts = get_normal_contacts(start_corner, false);
+    const std::shared_ptr<geometry::planar::Point> start_corner = own_corner(0);
+    ItemSet contacts = get_normal_contacts(*start_corner, false);
     if (p_ignore_areas)
     {
         for (auto it = contacts.begin(); it != contacts.end();)
@@ -743,13 +1134,13 @@ bool PolylineTrace::combine_at_start(bool p_ignore_areas)
             && trace->get_fixed_state() == get_fixed_state() && !trace->is_deletion_forbidden()
             && !is_deletion_forbidden())
         {
-            if (start_corner.to_float() == trace->last_corner().to_float())
+            if (start_corner->equals(&trace->last_corner()))
             {
                 other_trace = trace;
                 trace_found = true;
                 break;
             }
-            if (start_corner.to_float() == trace->first_corner().to_float())
+            if (start_corner->equals(&trace->first_corner()))
             {
                 other_trace = trace;
                 reverse_order = true;
@@ -807,17 +1198,26 @@ bool PolylineTrace::combine_at_start(bool p_ignore_areas)
         return false;
     }
     SearchTreeManager* manager = board->get_search_tree_manager();
-    // Always use the slow path (remove/reassign/reinsert); the fast
-    // merge_entries_in_front optimization is not ported.
-    if (manager != nullptr)
+    const int new_line_count =
+        static_cast<int>(this_lines.size() + other_lines.size()) - 2 - (skip_line ? 1 : 0);
+    if (static_cast<int>(joined_polyline.arr.size()) != new_line_count || !has_default_tree_entries(*this, *other_trace))
     {
-        manager->remove(this);
+        // consecutive parallel lines were skipped at the join location or a trace lacks
+        // search tree entries: combine without performance optimization
+        replace_geometry(joined_polyline);
     }
-    polyline_ = std::make_shared<geometry::planar::Polyline>(joined_polyline);
-    clear_derived_data();
-    if (manager != nullptr)
+    else
     {
-        manager->insert(this);
+        // Java reuses the tree entries; this keeps the leaves at their tree positions, which
+        // decide the visiting order of later tree searches (T611f).
+        int to_no = static_cast<int>(other_lines.size());
+        if (skip_line)
+        {
+            --to_no;
+        }
+        manager->merge_entries_in_front(*other_trace, *this, joined_polyline,
+                                        static_cast<int>(other_lines.size()) - 3, to_no);
+        set_polyline_keeping_tree_entries(joined_polyline);
     }
     auto* routing_board = dynamic_cast<RoutingBoard*>(board);
     if (polyline_->arr.size() < 3)
@@ -841,7 +1241,7 @@ bool PolylineTrace::combine_at_start(bool p_ignore_areas)
     }
     if (routing_board != nullptr)
     {
-        routing_board->join_changed_area(start_corner.to_float(), get_layer());
+        routing_board->join_changed_area(start_corner->to_float(), get_layer());
     }
     return true;
 }
@@ -853,8 +1253,8 @@ bool PolylineTrace::combine_at_end(bool p_ignore_areas)
         return false;
     }
     // Java copies the corner (Point endCorner = lastCorner()), see combine_at_start().
-    const geometry::planar::IntPoint end_corner = own_corner(-1);
-    ItemSet contacts = get_normal_contacts(end_corner, false);
+    const std::shared_ptr<geometry::planar::Point> end_corner = own_corner(-1);
+    ItemSet contacts = get_normal_contacts(*end_corner, false);
     if (p_ignore_areas)
     {
         for (auto it = contacts.begin(); it != contacts.end();)
@@ -888,13 +1288,13 @@ bool PolylineTrace::combine_at_end(bool p_ignore_areas)
             && trace->get_fixed_state() == get_fixed_state() && !trace->is_deletion_forbidden()
             && !is_deletion_forbidden())
         {
-            if (end_corner.to_float() == trace->first_corner().to_float())
+            if (end_corner->equals(&trace->first_corner()))
             {
                 other_trace = trace;
                 trace_found = true;
                 break;
             }
-            if (end_corner.to_float() == trace->last_corner().to_float())
+            if (end_corner->equals(&trace->last_corner()))
             {
                 other_trace = trace;
                 reverse_order = true;
@@ -953,15 +1353,25 @@ bool PolylineTrace::combine_at_end(bool p_ignore_areas)
         return false;
     }
     SearchTreeManager* manager = board->get_search_tree_manager();
-    if (manager != nullptr)
+    const int new_line_count =
+        static_cast<int>(this_lines.size() + other_lines.size()) - 2 - (skip_line ? 1 : 0);
+    if (static_cast<int>(joined_polyline.arr.size()) != new_line_count || !has_default_tree_entries(*this, *other_trace))
     {
-        manager->remove(this);
+        // consecutive parallel lines were skipped at the join location or a trace lacks
+        // search tree entries: combine without performance optimization
+        replace_geometry(joined_polyline);
     }
-    polyline_ = std::make_shared<geometry::planar::Polyline>(joined_polyline);
-    clear_derived_data();
-    if (manager != nullptr)
+    else
     {
-        manager->insert(this);
+        // reuse the tree entries like Java (see combine_at_start)
+        int to_no = static_cast<int>(this_lines.size());
+        if (skip_line)
+        {
+            --to_no;
+        }
+        manager->merge_entries_at_end(*other_trace, *this, joined_polyline,
+                                      static_cast<int>(this_lines.size()) - 3, to_no);
+        set_polyline_keeping_tree_entries(joined_polyline);
     }
     auto* routing_board = dynamic_cast<RoutingBoard*>(board);
     if (polyline_->arr.size() < 3)
@@ -985,7 +1395,7 @@ bool PolylineTrace::combine_at_end(bool p_ignore_areas)
     }
     if (routing_board != nullptr)
     {
-        routing_board->join_changed_area(end_corner.to_float(), get_layer());
+        routing_board->join_changed_area(end_corner->to_float(), get_layer());
     }
     return true;
 }

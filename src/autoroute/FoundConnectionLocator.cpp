@@ -9,6 +9,7 @@
 #include "board/ConductionArea.h"
 #include "board/Item.h"
 #include "board/ShapeSearchTree.h"
+#include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/FloatLine.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Side.h"
@@ -341,7 +342,8 @@ bool FoundConnectionLocator::initialize(const MazeSearchAlgo::Result& p_maze_res
                 double trace_half_width = compensated_trace_half_width(start_door_->get_complete_room()->get_layer());
                 std::unique_ptr<geometry::planar::TileShape> shrinked_shape =
                     current_target_shape_->offset(-trace_half_width);
-                if (shrinked_shape && !shrinked_shape->is_empty())
+                // Java isEmpty(): a degenerate octagon is not empty (gotcha 15).
+                if (shrinked_shape && !geometry::planar::java_is_empty(*shrinked_shape))
                 {
                     current_target_shape_ = std::move(shrinked_shape);
                 }
@@ -649,7 +651,10 @@ FloatPoint FoundConnectionLocator::adjust_start_corner() const
     double trace_half_width = compensated_trace_half_width(current_trace_layer_);
     const geometry::planar::TileShape& room_shape = current_from_info.next_room->get_shape_tile();
     std::unique_ptr<geometry::planar::TileShape> shrinked_room_shape = room_shape.offset(-trace_half_width);
-    if (!shrinked_room_shape || shrinked_room_shape->is_empty() || shrinked_room_shape->contains(current_from_point_))
+    // Java isEmpty(): a room shrinked to a line is not empty, the start corner moves onto that
+    // line (gotcha 15, Issue508 T611f).
+    if (!shrinked_room_shape || geometry::planar::java_is_empty(*shrinked_room_shape)
+        || shrinked_room_shape->contains(current_from_point_))
     {
         return current_from_point_;
     }

@@ -134,6 +134,20 @@ public:
     static const IntOctagon EMPTY;
 };
 
+
+/**
+ * Java IntOctagon.isEmpty(): only IntOctagon::EMPTY is empty. The member is_empty() also treats every
+ * degenerate (1-dimensional or point) octagon as empty (01_MEMORY gotcha 15); use this function where
+ * Java code calls isEmpty() on an octagon.
+ */
+bool java_is_empty(const IntOctagon& p_oct);
+
+/** Java TileShape.isEmpty() for any tile shape: java_is_empty() for an octagon, else is_empty(). */
+bool java_is_empty(const TileShape& p_shape);
+
+/** Java IntOctagon.dimension(): -1 for EMPTY, 0 for a point, 1 for a segment, else 2 (gotcha 15). */
+int java_dimension(const IntOctagon& p_oct);
+
 } // namespace planar
 } // namespace geometry
 } // namespace freerouting

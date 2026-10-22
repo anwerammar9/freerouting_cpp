@@ -332,6 +332,34 @@ TEST(MazeRipupResolverTest, PlainTraceRipupCostMatchesJava) {
     EXPECT_EQ(algo.ripup_resolver()->check_ripup(element, trace, false), 50000);
 }
 
+TEST(MazeRipupResolverTest, AnOverflowingFanoutRipupCostIsCappedLikeJava) {
+    // A trace of length 1 protected as fanout via trace: (50 / 1)^2 * 20000 * 1 * 50 = 2.5e9 does not
+    // fit into an int. Java `(int)` saturates to Integer.MAX_VALUE, so the result is the cap
+    // Integer.MAX_VALUE / 100 (found by the Issue508 trace diff, obstacle trace of length 0).
+    auto board = make_routing_board();
+    board::PolylineTrace* trace = insert_trace(board.get(),
+        {geometry::planar::IntPoint(1000, 1000), geometry::planar::IntPoint(1001, 1000)}, 50, {1});
+    board::PolylineTrace* contact = insert_trace(board.get(),
+        {geometry::planar::IntPoint(0, 1000), geometry::planar::IntPoint(1000, 1000)}, 50, {1},
+        board::FixedState::SHOVE_FIXED);
+    ASSERT_NE(trace, nullptr);
+    ASSERT_NE(contact, nullptr);
+    ASSERT_GT(MazeRipupResolver::calc_fanout_via_ripup_cost_factor(trace), 1e7);
+
+    MazeSearchAlgo algo(board.get(), nullptr);
+    AutorouteControl control = make_control(1, 1);
+    // Fanout protection is on while unconnected vias are kept and the ripup costs are at most
+    // twice the start ripup costs (1 without settings).
+    control.remove_unconnected_vias = false;
+    algo.set_control(control);
+    CompleteFreeSpaceExpansionRoom free_room(0, 1, geometry::planar::IntBox(0, 0, 100, 100));
+    ObstacleExpansionRoom obstacle_room(trace, 0, 0, geometry::planar::IntBox(1000, 900, 1001, 1100));
+    ExpansionDoor door(&free_room, &obstacle_room, 1);
+    MazeListElement element = make_list_element(&door, &obstacle_room);
+
+    EXPECT_EQ(algo.ripup_resolver()->check_ripup(element, trace, false), 2147483647 / 100);
+}
+
 TEST(MazeRipupResolverTest, RipupCostOfAPassWithoutRandomizationIsStable) {
     // ripupPassNo 6 is not randomized (pass % 3 == 0), so the plain cost returns.
     auto board = make_routing_board();

@@ -584,6 +584,17 @@ if(BUILD_TESTS)
     target_compile_definitions(BatchFanout_test PRIVATE FREEROUTING_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
     gtest_discover_tests(BatchFanout_test PROPERTIES TIMEOUT 900)
 
+    # ---- PolylineTrace pin connection restrictions on a real board (T611f) ----
+    add_executable(PolylineTracePinConnection_test ${CMAKE_SOURCE_DIR}/src/board/PolylineTracePinConnection_test.cpp)
+    target_include_directories(PolylineTracePinConnection_test PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(PolylineTracePinConnection_test PRIVATE
+        freerouting_management
+        $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_scoring,freerouting_drc,freerouting_interactive,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
+        GTest::gtest_main
+    )
+    target_compile_definitions(PolylineTracePinConnection_test PRIVATE FREEROUTING_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+    gtest_discover_tests(PolylineTracePinConnection_test)
+
     # ---- HeadlessBoardManager settings overrides after load vs the Java oracle (T124b) ----
     add_executable(HeadlessBoardManagerSettings_test
         ${CMAKE_SOURCE_DIR}/src/management/HeadlessBoardManagerSettings_test.cpp)

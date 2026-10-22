@@ -107,6 +107,12 @@ gp::Polyline PullTightAlgo45::reduce_corners(const gp::Polyline& p_polyline)
     std::array<gp::IntPoint, 4> curr_corner;
     for (int i = 0; i < 4; ++i)
     {
+        // Java: `if (!(currentCorner[i] instanceof IntPoint)) return polyline;` - a rational
+        // corner (non integral line intersection) stops the reduction (T611h).
+        if (!p_polyline.corner_is_int_point(i))
+        {
+            return p_polyline;
+        }
         curr_corner[i] = p_polyline.corner(i);
     }
     std::array<bool, 4> curr_corner_in_clip_shape;
@@ -126,6 +132,10 @@ gp::Polyline PullTightAlgo45::reduce_corners(const gp::Polyline& p_polyline)
     while (corner_no < static_cast<int>(p_polyline.arr.size()) - 1)
     {
         bool corner_removed = false;
+        if (!p_polyline.corner_is_int_point(corner_no))
+        {
+            return p_polyline;
+        }
         curr_corner[3] = p_polyline.corner(corner_no);
         if (curr_corner[1] == curr_corner[2]
             || (corner_no < static_cast<int>(p_polyline.arr.size()) - 2
@@ -138,6 +148,10 @@ gp::Polyline PullTightAlgo45::reduce_corners(const gp::Polyline& p_polyline)
             curr_corner_in_clip_shape[2] = curr_corner_in_clip_shape[3];
             if (corner_no < static_cast<int>(p_polyline.arr.size()) - 1)
             {
+                if (!p_polyline.corner_is_int_point(corner_no))
+                {
+                    return p_polyline;
+                }
                 curr_corner[3] = p_polyline.corner(corner_no);
             }
             polyline_changed = true;

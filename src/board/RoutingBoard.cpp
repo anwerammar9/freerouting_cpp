@@ -102,8 +102,9 @@ void RoutingBoard::opt_changed_area(const std::vector<int>& p_nets_to_optimize,
     {
         return;
     }
-    // Java: `clipShape != IntOctagon.EMPTY`; a null clip shape means no restriction.
-    if (p_tidy_region == nullptr || !p_tidy_region->is_empty())
+    // Java: `clipShape != IntOctagon.EMPTY` (identity, gotcha 15); a null clip shape means no
+    // restriction.
+    if (p_tidy_region == nullptr || !(*p_tidy_region == geometry::planar::IntOctagon::EMPTY))
     {
         auto* stoppable = static_cast<datastructures::Stoppable*>(p_stoppable);
         auto pull_tight_algo = PullTightAlgo::get_instance(
@@ -620,8 +621,8 @@ void RoutingBoard::join_changed_area(const geometry::planar::Point& p_point, int
 {
     if (changed_area_)
     {
-        geometry::planar::FloatPoint fp = p_point.to_float();
-        changed_area_->join(static_cast<int64_t>(fp.x), static_cast<int64_t>(fp.y), p_layer);
+        // Java joins the exact float point; the area is rounded outwards only in get_area().
+        changed_area_->join(p_point.to_float(), p_layer);
     }
 }
 

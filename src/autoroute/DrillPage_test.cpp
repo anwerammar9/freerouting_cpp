@@ -302,3 +302,17 @@ TEST(DrillPageTest, MazeSearchElementsPerLayer)
     EXPECT_NE(page.get_maze_search_element(0), nullptr);
     EXPECT_NE(page.get_maze_search_element(1), nullptr);
 }
+// Java DrillPage.getId and ExpansionDrill.getId are computed in 32-bit int arithmetic, which wraps
+// around for board coordinates. The ids break ties in the maze expansion list, so the C++ has to
+// produce the same wrapped values (T611f, Issue026: equal sorting values popped different pages).
+TEST(DrillPageTest, IdsWrapAroundLikeJavaInt)
+{
+    auto board = make_routing_board();
+    fr::autoroute::DrillPage page(fr::geometry::planar::IntBox(1216750, -948678, 1256075, -912106), board.get());
+    // Java: 31 * shape.getId() + netNumber with netNumber == -1 before getDrills
+    EXPECT_EQ(page.get_id(), -2139373184);
+
+    fr::autoroute::ExpansionDrill drill(fr::geometry::planar::IntBox(1236000, -930500, 1236300, -930300),
+                                       fr::geometry::planar::IntPoint(1236148, -930392), 0, 1);
+    EXPECT_EQ(drill.get_id(), 1572239989);
+}

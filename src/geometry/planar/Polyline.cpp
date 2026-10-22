@@ -141,8 +141,10 @@ Polyline Polyline::from_corners(const std::vector<IntPoint>& p_points)
     {
         result.arr.emplace_back(corners[i - 1], corners[i]);
     }
+    // Java parity: the end line turns the direction from the last to the previous corner, so
+    // it points the other way than a turn of the direction of the last segment would.
     const IntVector last_direction =
-        normalized_direction(corners[corners.size() - 2], corners.back());
+        normalized_direction(corners.back(), corners[corners.size() - 2]);
     result.arr.emplace_back(corners.back(),
         IntPoint(corners.back().x - last_direction.y, corners.back().y + last_direction.x));
     return result;
@@ -236,6 +238,22 @@ IntPoint Polyline::corner(int p_no) const
     const FloatPoint approx = arr[no].intersection_approx(arr[no + 1]);
     return IntPoint(static_cast<int64_t>(std::llround(approx.x)),
                     static_cast<int64_t>(std::llround(approx.y)));
+}
+
+std::unique_ptr<Point> Polyline::corner_exact(int p_no) const
+{
+    if (arr.size() < 2)
+    {
+        return nullptr;
+    }
+    const int no = std::clamp(p_no, 0, static_cast<int>(arr.size()) - 2);
+    return arr[no].intersection(arr[no + 1]);
+}
+
+bool Polyline::corner_is_int_point(int p_no) const
+{
+    const std::unique_ptr<Point> exact = corner_exact(p_no);
+    return exact != nullptr && dynamic_cast<const IntPoint*>(exact.get()) != nullptr;
 }
 
 Polyline Polyline::reverse() const

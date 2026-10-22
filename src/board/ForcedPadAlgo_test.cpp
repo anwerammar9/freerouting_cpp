@@ -6,6 +6,8 @@
 #include "board/Layer.h"
 #include "board/PolylineTrace.h"
 #include "board/RoutingBoard.h"
+#include "board/SearchTreeManager.h"
+#include "board/ShapeSearchTree.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/Point.h"
@@ -82,6 +84,36 @@ TEST(ForcedPadAlgoTest, CalcFromSideChecksTheThinSegmentOfADiagonalSide)
 
     const CalcFromSide result = algo.calc_from_side(pad, kCenter, 0, kOffset, 0);
     EXPECT_EQ(1, result.no);
+}
+
+// Java ForcedPadRouter.forcedPad inserts the substitute trace piece with board.insertItem, i.e. into
+// the item list and the search trees. The C++ only added it to the item list, so later tree searches
+// (room completion, overlap checks) never saw the shoved trace (T611f, Issue026).
+TEST(ForcedPadAlgoTest, ShovedTracePiecesAreInTheSearchTree)
+{
+    auto board = make_routing_board();
+    ASSERT_NE(insert_foreign_trace(board.get(), IntPoint(5000, 3000), IntPoint(5000, 7000)), nullptr);
+    ForcedPadAlgo algo(board.get());
+    const CalcFromSide from_side = algo.calc_from_side(kPad, kCenter, 0, kOffset, 0);
+
+    ASSERT_TRUE(algo.forced_pad(kPad, &from_side, 0, {1}, 0, false, {}, 10, 0));
+
+    ShapeSearchTree* tree = board->get_search_tree_manager()->get_default_tree();
+    int foreign_traces = 0;
+    for (Item* item : board->get_items())
+    {
+        auto* trace = dynamic_cast<PolylineTrace*>(item);
+        if (trace == nullptr || !trace->contains_net(2))
+        {
+            continue;
+        }
+        ++foreign_traces;
+        // the trace was shoved around the pad
+        EXPECT_GT(trace->corner_count(), 2);
+        EXPECT_EQ(static_cast<int>(trace->get_search_tree_entries(*tree).size()), trace->tile_shape_count())
+            << "trace " << trace->get_id();
+    }
+    EXPECT_GE(foreign_traces, 1);
 }
 
 } // namespace

@@ -113,6 +113,20 @@ TEST_F(PolylineTest, FromCornersKeepsASingleSegmentForACollinearRun)
     EXPECT_EQ(IntPoint(200, 0), polyline.corner(1));
 }
 
+// Java Polyline(Polygon) builds the start line from the direction first -> second corner and the
+// end line from the direction last -> previous corner, both turned by 90 degree. The line
+// directions decide the sides of the offset shapes, so the end line has to point the Java way
+// (found by the Issue034 trace diff, T611h).
+TEST_F(PolylineTest, FromCornersEndLinesPointLikeJava)
+{
+    const Polyline polyline = Polyline::from_corners({IntPoint(0, 0), IntPoint(10, 0)});
+    ASSERT_EQ(3u, polyline.arr.size());
+    EXPECT_EQ(IntPoint(0, 0), polyline.arr[0].a);
+    EXPECT_EQ(IntPoint(0, 1), polyline.arr[0].b);
+    EXPECT_EQ(IntPoint(10, 0), polyline.arr[2].a);
+    EXPECT_EQ(IntPoint(10, -1), polyline.arr[2].b);
+}
+
 // Java Polyline(Line[]) ends with a loop that turns the direction of the lines so
 // that they always point from the previous corner to the next corner.
 // offset_shapes() translates every line to its right hand side, so an unturned

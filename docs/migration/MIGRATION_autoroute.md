@@ -1028,3 +1028,109 @@ Issue026 traces 69 vs 86; Issue558 passes 4 vs 6 / escaped 97 vs 95 / vias 50 vs
 Issue508 escaped 119 vs 120; Issue034 passes 10 vs 7 / escaped 110 vs 109 / vias 70 vs 69 / traces 162 vs 176).
 Reverted test to DISABLED to keep ctest green. Root cause (DrillPage split / complete_expansion_room for
 the drill point) not yet fixed. Build/test green (1315 passed).
+
+## T611f (2026-10-21 session 5) — record 2449 fixed
+Cause: the drill *set* of the net 1 page `(708334,2793672)..(1063001,3143006)` differed, not the
+room lookup. Holes were identical on both sides, but `IntOctagon::cutout_from(IntOctagon)` split
+the piece right of x=1060440 into one pentagon where Java gives a triangle + rectangle, so the
+C++ got drill (1061400,2950737) instead of Java's (1061400,3106842) + (1061721,2949777). The cutout
+switch guards `!(curr1.isEmpty() || curr2.isEmpty())` use Java `isEmpty()` (`this == EMPTY`); the
+C++ `is_empty()` is true for every degenerate octagon (gotcha 15), so a switch fired when Java's
+didn't. Fix: local `java_is_empty`/`java_dimension` helpers in `IntOctagon.cpp`, used in the eight
+switch guards and the "overlap only at the border" guard of both `cutout_from(IntOctagon)` and
+`cutout_from(IntBox)`. The shared `is_empty()` is unchanged (that's T611e). Test:
+`IntOctagonTest.CutoutFromOctagonUsesJavaEmptinessForSwitches` (fails without the fix).
+New first divergence: record 2799 (net 1). Java pops `ExpansionDrill (968410,3760141)` (back door
+`(976240,3446240)..(976240,4179740)`, 3 sections) at sv 4992451.2, but the C++ never queues it. The
+drill and its rooms are identical on both sides, so the next lead is the maze expansion into the
+drill through that door (MazeSearchAlgo expand-to-drill / door section handling). Debugging
+tip: patching `ExpansionDrill.java`/`DrillPage.java` into the maze_trace.sh javac step (like
+MazeSearchEngine) and logging per-drill rooms, holes and drill shapes found this in a single run.
+Oracle (Java vs C++): Issue143 vias 9/9, traces 11/9 (unchanged); Issue508 traces 221/176 (was 175);
+other boards unchanged.
+
+## T611f (2026-10-21 session 5, cont.) — Issue143 fanout exact
+- `MazeExpansionEngine::shapes_intersect` used `to_Simplex()` on both shapes; C++ `IntOctagon::to_Simplex()`
+  is EMPTY for a degenerate octagon (gotcha 15), so 1-dim backtrack doors never intersected a drill and
+  `expand_to_drill` dropped drills in thin rooms. Now uses `TileShape::intersects` (Java type dispatch).
+- Ported `PolylineTrace.checkConnectionToPin/correctConnectionToPin/swapConnectionToPin` and
+  `Pin.calcNearestExitRestrictionDirection`. Java `PolylineTrace.pullTight` falls back to them when the
+  pull tight algo cannot shorten a trace and `pinEdgeToTurnDist > 0`: the trace then ends on the offset pad
+  border and a SHOVE_FIXED exit stub runs into the pin. Without it every fanout via was optimised to a
+  different place.
+- Item id parity: Java draws an id in every `Item` constructed with id 0 and a board, including the
+  temporary traces of `BasicBoard.checkPolylineTrace` and `ShapeTraceEntries.nextSubstituteTracePiece` (also
+  for pieces `TraceShover.check` only inspects), and inserts the substitute piece object itself. Ids order
+  every item TreeSet (`Item.compareTo` = descending id), so the C++ now draws them at the same moments.
+  Debugging tip: patch `ItemIdGenerator.newId` in the Java trace run to log id + a short stack trace.
+- Fanout oracle: Issue143 exact; the other four boards are within a few traces/vias (see TASKS T611f).
+
+## T611f (2026-10-21 session 5, part 3) — Issue026 trace diff 1142 -> 8013
+- `IntOctagon::EMPTY` now has Java's values (inverted CRIT_INT range): it must be the neutral element of
+  `union_with`, `ShapeSearchTree45Degree::complete_shape` starts its pruning shape from it.
+- Shape tree leaf parity: `ShapeSearchTree::change_entries / merge_entries_in_front / merge_entries_at_end /
+  reuse_entries_after_cutout` are ported (they were "performance optimisations" replaced by remove+reinsert).
+  Reused leaves keep their tree position; the position decides the obstacle visiting order of every tree
+  search, and `complete_shape` restrains rooms in that order, so this changes routing. Do not reintroduce a
+  remove/reinsert shortcut for traces.
+- 45 degree connection locator: use the exact door shape (`get_shape_tile()`), not the bounding box.
+- Debugging tips that found these: dump the DFS leaf order of the 45 degree tree on both sides at the diverging
+  `complete_shape` call; Java's `ShapeSearchTree45Degree.isCompleteShapeDebugAnchor` logs the visited leaves.
+
+## T611f (2026-10-21 session 5, part 4) — Issue026 trace diff 8013 -> 14182
+- `ChangedArea` is now a faithful port of Java's (MutableOctagon with doubles and diagonals). The old integer
+  box lost the area of straight traces, which skipped their optimisation (pin exit correction).
+- Gotcha 15 hits found in this part: `PullTightAlgo::opt_changed_area`, `RoutingBoard::opt_changed_area`
+  (tidy region) and `TileShape::diagonal_corner_segment`. When a Java `isEmpty()` / `dimension()` on an
+  IntOctagon is ported, compare with `IntOctagon::EMPTY` instead of calling `is_empty()`.
+
+## T611f (2026-10-21 session 5, part 5) — Issue026 trace diff 14182 -> 20374
+- Java `getId()` hashes are 32-bit int arithmetic; use `geometry::planar::to_java_int` on every ported id
+  hash that can exceed int range (board coordinates do). The maze list breaks ties by door id.
+- `MazeTraceShover` now uses exact door/room shapes; with exact (degenerate) octagon doors,
+  `TileShape::polar_line_segment` needed the Java emptiness test as well.
+- `ForcedPadAlgo` inserts the substitute piece with `insert_item` (item list + trees), like Java `insertItem`.
+
+## T611f (2026-10-21 session 5, part 7) — Issue026 fanout oracle exact
+- `MazeSearchAlgo::expand_to_target_doors` now calls `check_forced_trace_polyline` for thin rooms (was a stub).
+- `MazeSearchAlgo::init` start entry = centroid of exact connection shape ∩ exact room shape.
+- `PullTightAlgo` contact pins: null (no pin rule) vs empty set (all pins are obstacles) kept apart like Java (Issue558 exact).
+
+## T611f (2026-10-21 session 5, part 10) — Issue034, rational corners (T611h)
+- `PullTightAlgo::opt_changed_area` now calls `smoothen_end_corners_at_trace` (net filter + per-trace setup).
+- MAZE_POP values are formatted like Java `%.1f` (half up on the shortest decimal), logging only.
+- Blocker found: Java `Polyline.corner()` returns an exact `Point` (RationalPoint for non-integral line
+  intersections); C++ `Polyline::corner()` rounds to IntPoint. Filed T611h.
+
+## T611h (2026-10-21 session 5, part 11) — exact polyline corners; Issue034 exact
+- `Polyline::corner_exact(i)` returns Java's `corner(i)` (IntPoint or rational); `corner_is_int_point(i)` is
+  the Java `instanceof IntPoint` test. `corner(i)` still rounds, as before.
+- `PolylineTrace` caches exact corners: `first_corner()`, `last_corner()` and `corners()` can be rational.
+  `combine_at_start/end` compare them with `Point::equals` (exact, type sensitive like Java `equals`).
+- `PullTightAlgo45::reduce_corners` returns the polyline unchanged at a non IntPoint corner (Java
+  TraceTightener45 `instanceof IntPoint` checks).
+- `LineSegment::border_intersections` uses the exact segment end points and keeps at most two
+  intersections (Java warns and drops the rest).
+- `ShapeTraceEntries::store_trace` offsets the shape by `board.clearance_value()` (includes the
+  clearance safety margin 16), like Java `storeTrace`; the C++ used the plain matrix value.
+- `Polyline::from_corners` end line: Java turns the direction last -> previous corner, so the line points
+  the other way than a turn of the last segment's direction. Line directions decide offset sides.
+- Debug method that found the last two: log `DBG_PTNEW id lines` in both PolylineTrace constructors
+  (Java via the patched PolylineTrace.java) for an id window, and log Java `ItemIdGenerator.newId` /
+  C++ `BasicBoard::generate_item_id` stacks (`backtrace_symbols` + `addr2line -f -C`).
+- Result: Issue034 matches Java exactly in the BatchFanout oracle. Remaining: Issue508.
+
+## T611f (2026-10-22 session 5, part 12) — Issue508 trace diff 1382 -> 6387
+- `check_ripup`: Java `(int) ripupCost` saturates (fanout via factor of a zero length trace is
+  infinite); use `geometry::planar::java_double_to_int`, never `static_cast<int>` on a double that
+  can overflow.
+- `PolylineTrace::split`: after splitting the found trace Java re-reads the overlapping tree entries
+  into the same list (no clear) and restarts the iterator; the stale entries matter. Removed items
+  stay alive in C++, so this is memory safe.
+- `spring_over_obstacles`: "no obstacle" is Java `result == polyline`; a failed try (null) is not.
+- `java_is_empty(const TileShape&)` (IntOctagon.h): Java `isEmpty()` for any tile shape; used by
+  `FoundConnectionLocator::adjust_start_corner`, the target shape shrink and the 45 degree room
+  shrink. A room shrunk to a line moves the start corner onto it in Java.
+- Debug aids used: `DBG_NETTR` dumps of the net's traces at the end of `insert_trace` (Java via
+  patched FoundConnectionInserter), per-segment spring over obstacle logs (patched TraceShover),
+  and the Java FoundConnectionLocator trace records enabled for the net.

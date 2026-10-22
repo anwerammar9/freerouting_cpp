@@ -167,7 +167,9 @@ void PullTightAlgo::opt_changed_area(
         for (int i = 0; i < board_->get_layer_count(); ++i)
         {
             geometry::planar::IntOctagon changed_region = changed_area->get_area(i);
-            if (changed_region.is_empty())
+            // Java parity (gotcha 15): Java IntOctagon.isEmpty() is `== EMPTY`, so the
+            // 1-dimensional area of a straight horizontal or vertical trace is optimized too.
+            if (changed_region == geometry::planar::IntOctagon::EMPTY)
             {
                 continue;
             }
@@ -199,7 +201,9 @@ void PullTightAlgo::opt_changed_area(
                             break;
                         }
                     }
-                    else if (smoothen_end_corners_at_trace_1(curr_trace))
+                    // Java calls the public smoothenEndCornersAtTrace, which filters by the nets to
+                    // optimize and sets the layer, width, nets and clearance class of the trace (T611f).
+                    else if (smoothen_end_corners_at_trace(curr_trace))
                     {
                         something_changed = true;
                         break; // because items may be removed
@@ -516,6 +520,11 @@ bool PullTightAlgo::smoothen_end_corners_at_trace(PolylineTrace* p_trace)
     {
         return false;
     }
+    // Java: if (onlyNetNoArr.length > 0 && !trace.netsEqual(onlyNetNoArr)) return false;
+    if (!only_net_no_arr_.empty() && p_trace->get_net_nos() != only_net_no_arr_)
+    {
+        return false;
+    }
     curr_layer_ = p_trace->get_layer();
     curr_half_width_ = p_trace->get_half_width();
     curr_net_no_arr_ = p_trace->get_net_nos();
@@ -530,10 +539,10 @@ bool PullTightAlgo::smoothen_end_corners_at_trace_1(PolylineTrace* p_trace)
     {
         return false;
     }
-    std::set<Pin*> saved_contact_pins = contact_pins_;
+    std::optional<std::set<Pin*>> saved_contact_pins = contact_pins_;
     // to allow the trace to slide to the end point of a contact trace, if the contact trace ends at
     // a pin.
-    contact_pins_.clear();
+    contact_pins_.reset(); // Java: this.contactPins = null
     bool result = false;
     bool connection_to_trace_improved = true;
     PolylineTrace* curr_trace = p_trace;

@@ -347,6 +347,58 @@ TEST(MazeExpansionEngineTest, ExpandToDrillRejectsThinRoom)
     engine.clear();
 }
 
+TEST(MazeExpansionEngineTest, ExpandToDrillAcceptsThinRoomWhenDrillMeetsDegenerateOctagonDoor)
+{
+    auto board = make_routing_board();
+    fr::autoroute::AutorouteEngine engine(board.get(), 1, false);
+    engine.set_net_no(1);
+    fr::autoroute::MazeSearchAlgo search(board.get(), nullptr);
+    search.set_control(make_control());
+
+    // Same thin band around the drill at (500, 500) as ExpandToDrillRejectsThinRoom.
+    auto walls = insert_restraining_walls(
+        engine, fr::geometry::planar::IntBox(0, 0, 10000, 470),
+        fr::geometry::planar::IntBox(0, 0, 10000, 470));
+    walls.push_back(std::make_unique<FakeObstacle>(
+        0, fr::geometry::planar::IntBox(0, 530, 10000, 10000), /*p_id=*/3));
+    walls.push_back(std::make_unique<FakeObstacle>(
+        1, fr::geometry::planar::IntBox(0, 530, 10000, 10000), /*p_id=*/4));
+    engine.get_autoroute_search_tree()->insert(*walls[2]);
+    engine.get_autoroute_search_tree()->insert(*walls[3]);
+
+    fr::autoroute::ExpansionDrill drill(fr::geometry::planar::IntBox(400, 400, 600, 600),
+        fr::geometry::planar::IntPoint(500, 500), 0, 1);
+    ASSERT_TRUE(drill.calculate_expansion_rooms(&engine));
+    auto* thin_room = drill.room_arr[1];
+    ASSERT_NE(thin_room, nullptr);
+    ASSERT_LT(thin_room->get_shape().min_width(), 2.0 * 50.0);
+
+    // The backtrack door between two octagon rooms is the degenerate octagon x = 500,
+    // 470 <= y <= 530, which crosses the drill shape. Java IntOctagon.intersects compares the
+    // octagon bounds, so expandToDrill keeps the drill. The C++ helper used to go through
+    // to_Simplex(), which is EMPTY for a degenerate octagon (gotcha 15), and dropped it
+    // (T611f, Issue143 record 2799).
+    fr::autoroute::CompleteFreeSpaceExpansionRoom left_room(
+        1, 1, fr::geometry::planar::IntBox(0, 470, 500, 530).to_IntOctagon());
+    fr::autoroute::CompleteFreeSpaceExpansionRoom right_room(
+        1, 1, fr::geometry::planar::IntBox(500, 470, 700, 530).to_IntOctagon());
+    fr::autoroute::ExpansionDoor backtrack_door(&left_room, &right_room);
+    ASSERT_EQ(backtrack_door.get_dimension(), 1);
+
+    fr::geometry::planar::FloatLine entry(
+        fr::geometry::planar::FloatPoint(500, 500), fr::geometry::planar::FloatPoint(500, 500));
+    fr::autoroute::MazeListElement from_element(nullptr, 0, &backtrack_door, 0, 100.0, 100.0,
+        thin_room, entry, false, fr::autoroute::MazeSearchElement::Adjustment::NONE, false);
+
+    size_t list_size_before = search.maze_expansion_list().size();
+    fr::autoroute::MazeExpansionEngine expansion(&search);
+    expansion.expand_to_drill(&drill, from_element, 0);
+
+    EXPECT_EQ(search.maze_expansion_list().size(), list_size_before + 1);
+
+    engine.clear();
+}
+
 // ==========================================================================
 // expand_to_other_layers
 // ==========================================================================

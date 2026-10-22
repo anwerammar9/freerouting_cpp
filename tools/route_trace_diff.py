@@ -43,6 +43,8 @@ def normalise(path):
             text = re.sub(r", durationMs=\d+", "", text)
             if "[pin_" in text:
                 text = re.sub(r":\s*\S+$", "", text)
+                # Java names the items of the connection (Item.toString()), the C++ does not.
+                text = re.sub(r"Failed to route connection between .*?(, because|\.$)", r"Failed to route connection\1", text)
             out.append(text)
     return out
 

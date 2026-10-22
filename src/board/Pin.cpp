@@ -457,6 +457,103 @@ std::optional<geometry::planar::FloatPoint> Pin::nearest_trace_exit_corner(
     return nearest_exit_corner;
 }
 
+std::optional<geometry::planar::IntDirection> Pin::calc_nearest_exit_restriction_direction(
+    const geometry::planar::Polyline& p_trace_polyline, int p_trace_half_width, int p_layer) const
+{
+    // Port of Java Pin.calcNearestExitRestrictionDirection().
+    const std::vector<TraceExitRestriction> trace_exit_restrictions =
+        get_trace_exit_restrictions(p_layer);
+    if (trace_exit_restrictions.empty())
+    {
+        return std::nullopt;
+    }
+    auto* tile_pin_shape = dynamic_cast<const geometry::planar::ConvexTileShape*>(get_shape(p_layer - first_layer()));
+    if (tile_pin_shape == nullptr)
+    {
+        return std::nullopt;
+    }
+    auto* routing_board = dynamic_cast<const RoutingBoard*>(board_);
+    if (routing_board == nullptr)
+    {
+        return std::nullopt;
+    }
+    const double edge_to_turn_dist = routing_board->get_rules().get_pin_edge_to_turn_dist();
+    if (edge_to_turn_dist < 0)
+    {
+        return std::nullopt;
+    }
+    std::unique_ptr<geometry::planar::TileShape> offset_pin_shape =
+        tile_pin_shape->tile().offset(edge_to_turn_dist + p_trace_half_width);
+    if (offset_pin_shape == nullptr)
+    {
+        return std::nullopt;
+    }
+    const std::vector<std::pair<int, int>> entries = offset_pin_shape->entrance_points(p_trace_polyline);
+    if (entries.empty())
+    {
+        return std::nullopt;
+    }
+    const std::pair<int, int>& latest_entry_tuple = entries.back();
+    const geometry::planar::FloatPoint trace_entry_location_approx =
+        p_trace_polyline.arr[static_cast<size_t>(latest_entry_tuple.first)].intersection_approx(
+            offset_pin_shape->border_line(latest_entry_tuple.second));
+    // calculate the nearest legal pin exit point to trace_entry_location_approx
+    double min_exit_corner_distance = std::numeric_limits<double>::max();
+    std::optional<geometry::planar::FloatPoint> nearest_exit_corner;
+    std::optional<geometry::planar::IntDirection> pin_exit_direction;
+    constexpr double tolerance = 1;
+    const geometry::planar::IntPoint pin_center = get_center();
+    for (const TraceExitRestriction& current_exit_restriction : trace_exit_restrictions)
+    {
+        const int current_intersecting_border_line_no =
+            offset_pin_shape->intersecting_border_line_no(pin_center, current_exit_restriction.direction);
+        if (current_intersecting_border_line_no < 0)
+        {
+            continue;
+        }
+        const geometry::planar::Line current_pin_exit_ray =
+            geometry::planar::Line::get_instance(pin_center, current_exit_restriction.direction);
+        const geometry::planar::FloatPoint current_exit_corner = current_pin_exit_ray.intersection_approx(
+            offset_pin_shape->border_line(current_intersecting_border_line_no));
+        const double current_exit_corner_distance =
+            current_exit_corner.distance_square(trace_entry_location_approx);
+        bool new_nearest_corner_found = false;
+        if (current_exit_corner_distance + tolerance < min_exit_corner_distance)
+        {
+            new_nearest_corner_found = true;
+        }
+        else if (current_exit_corner_distance < min_exit_corner_distance + tolerance
+                 && nearest_exit_corner.has_value())
+        {
+            // the distances are near equal, compare to the previous corners of p_trace_polyline
+            for (int i = 1; i < p_trace_polyline.corner_count(); ++i)
+            {
+                const geometry::planar::FloatPoint current_trace_corner = p_trace_polyline.corner_approx(i);
+                const double current_trace_corner_distance =
+                    current_trace_corner.distance_square(current_exit_corner);
+                const double old_trace_corner_distance =
+                    current_trace_corner.distance_square(*nearest_exit_corner);
+                if (current_trace_corner_distance + tolerance < old_trace_corner_distance)
+                {
+                    new_nearest_corner_found = true;
+                    break;
+                }
+                if (current_trace_corner_distance > old_trace_corner_distance + tolerance)
+                {
+                    break;
+                }
+            }
+        }
+        if (new_nearest_corner_found)
+        {
+            min_exit_corner_distance = current_exit_corner_distance;
+            pin_exit_direction.emplace(current_exit_restriction.direction);
+            nearest_exit_corner = current_exit_corner;
+        }
+    }
+    return pin_exit_direction;
+}
+
 bool Pin::is_placed_on_front() const
 {
     const Component* component = get_component();

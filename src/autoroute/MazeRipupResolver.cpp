@@ -237,7 +237,9 @@ int MazeRipupResolver::check_ripup(const MazeListElement& p_list_element,
     }
     ripup_cost /= detour;
     ripup_cost *= fanout_via_cost_factor;
-    int result = std::max(static_cast<int>(ripup_cost), 1);
+    // Java parity: `(int) ripupCost` saturates; a fanout via factor of a very short (or zero
+    // length) trace overflows the int range and must end at the cap below, not at 1.
+    int result = std::max(geometry::planar::java_double_to_int(ripup_cost), 1);
     constexpr int max_ripup_costs = INT_MAX / 100;
     result = std::min(result, max_ripup_costs);
 

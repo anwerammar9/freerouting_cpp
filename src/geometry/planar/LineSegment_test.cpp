@@ -50,6 +50,24 @@ TEST(LineSegmentTest, CollinearOverlapReturnsBothBoundaryLines)
     EXPECT_TRUE(a.overlaps(b));
 }
 
+TEST(LineSegmentTest, BorderIntersectionsUseTheExactEndPoints)
+{
+    // The quadrilateral (0,0) (8,2) (8,10) (0,10); its bottom edge is the slanted line y == x / 4.
+    const Simplex shape = Simplex::get_instance({Line(IntPoint(0, 0), IntPoint(8, 2)), Line(IntPoint(8, 2), IntPoint(8, 10)),
+                                                 Line(IntPoint(8, 10), IntPoint(0, 10)), Line(IntPoint(0, 10), IntPoint(0, 0))});
+    // The segment on y == 6 - 2x runs from (1, 4) to the exact end (2.7, 0.6), just below the bottom
+    // edge. Its rounded end (3, 1) lies inside the shape, so with the rounded end points the
+    // segment does not cross the border at all. Java uses the exact end point (T611h).
+    const LineSegment segment(Line(IntPoint(0, 4), IntPoint(1, 4)), Line(IntPoint(0, 6), IntPoint(1, 4)),
+                              Line(IntPoint(0, -3), IntPoint(3, 1)));
+    ASSERT_DOUBLE_EQ(2.7, segment.end_point_exact().to_float().x);
+    ASSERT_EQ(IntPoint(3, 1), segment.end_point());
+    const std::vector<int> intersections = segment.border_intersections(shape);
+    ASSERT_EQ(1u, intersections.size());
+    const Line edge = shape.border_line(intersections[0]);
+    EXPECT_TRUE(edge.is_equal_or_opposite(Line(IntPoint(0, 0), IntPoint(8, 2))));
+}
+
 TEST(LineSegmentTest, SortEndpointsKeepsExactPoints)
 {
     const LineSegment reversed(kAntiDiagonal, Line(IntPoint(10, 10), IntPoint(0, 0)), kVerticalAtMinus10);
