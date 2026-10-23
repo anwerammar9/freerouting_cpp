@@ -1134,3 +1134,6 @@ other boards unchanged.
 - Debug aids used: `DBG_NETTR` dumps of the net's traces at the end of `insert_trace` (Java via
   patched FoundConnectionInserter), per-segment spring over obstacle logs (patched TraceShover),
   and the Java FoundConnectionLocator trace records enabled for the net.
+
+## T611g
+Exact door/target shapes: `ExpandableObject::get_shape_exact()` replaces the IntBox `get_shape()` in the maze search (bend-cost cog, door_is_small), locators and ripup resolver; TargetItemExpansionDoor keeps the exact tile.

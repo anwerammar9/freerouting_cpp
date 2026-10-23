@@ -41,15 +41,7 @@ FloatPoint round_to_integer(const FloatPoint& p_point)
  */
 std::unique_ptr<TileShape> exact_expandable_shape(const ExpandableObject& p_object)
 {
-    if (const auto* door = dynamic_cast<const ExpansionDoor*>(&p_object))
-    {
-        return door->get_shape_tile();
-    }
-    if (const auto* drill = dynamic_cast<const ExpansionDrill*>(&p_object))
-    {
-        return drill->get_shape_tile().clone();
-    }
-    return std::make_unique<IntBox>(p_object.get_shape());
+    return p_object.get_shape_exact();
 }
 
 /** Java logs the corner calculation of these nets on trace level. */

@@ -28,6 +28,7 @@ public:
     geometry::planar::IntBox get_shape() const override;
     /** The exact drill shape. Port of Java ExpansionDrill.getShape(). */
     const geometry::planar::TileShape& get_shape_tile() const { return *shape_tile_; }
+    std::unique_ptr<geometry::planar::TileShape> get_shape_exact() const override { return shape_tile_->clone(); }
     int get_dimension() const override { return 2; }
     CompleteExpansionRoom* other_room(CompleteExpansionRoom* p_room) override { (void)p_room; return nullptr; }
     int maze_search_element_count() const override;

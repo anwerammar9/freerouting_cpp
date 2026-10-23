@@ -431,7 +431,8 @@ std::optional<FloatPoint> FoundConnectionLocatorAnyAngle::calc_door_left_corner(
         return std::nullopt;
     }
     FloatPoint pole = from_room->get_shape_tile().centre_of_gravity();
-    const TileShape& current_to_door_shape = p_to_info.door->get_shape();
+    const std::unique_ptr<TileShape> current_to_door_shape_ptr = p_to_info.door->get_shape_exact();
+    const TileShape& current_to_door_shape = *current_to_door_shape_ptr;
     int left_most_corner_no = current_to_door_shape.index_of_left_most_corner(pole);
     return current_to_door_shape.corner_approx(left_most_corner_no);
 }
@@ -449,7 +450,8 @@ std::optional<FloatPoint> FoundConnectionLocatorAnyAngle::calc_door_right_corner
         return std::nullopt;
     }
     FloatPoint pole = from_room->get_shape_tile().centre_of_gravity();
-    const TileShape& current_to_door_shape = p_to_info.door->get_shape();
+    const std::unique_ptr<TileShape> current_to_door_shape_ptr = p_to_info.door->get_shape_exact();
+    const TileShape& current_to_door_shape = *current_to_door_shape_ptr;
     int right_most_corner_no = current_to_door_shape.index_of_right_most_corner(pole);
     return current_to_door_shape.corner_approx(right_most_corner_no);
 }

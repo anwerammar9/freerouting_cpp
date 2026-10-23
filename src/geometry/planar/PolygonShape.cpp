@@ -931,7 +931,8 @@ std::unique_ptr<TileShape> PolygonShape::convex_tile() const
     // points of the shape on the right of the directed line to the next corner).
     // This port asks is_convex() instead of reproducing the degenerate lines
     // Java produces for a concave piece.
-    if (corners.size() < 3 || !is_convex())
+    // A two corner polygon (a line) goes through getInstance as well, like in Java.
+    if (corners.size() < 2 || (corners.size() > 2 && !is_convex()))
     {
         return nullptr;
     }

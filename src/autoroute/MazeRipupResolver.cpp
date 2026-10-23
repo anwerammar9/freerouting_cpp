@@ -307,15 +307,7 @@ bool MazeRipupResolver::enter_through_small_door(const MazeListElement& p_list_e
     }
     // Java listElement.door.getShape(): the exact shape for an ExpansionDoor; other expandable
     // objects keep only their bounding box in the C++ port.
-    std::unique_ptr<geometry::planar::TileShape> door_shape_storage;
-    if (auto* expansion_door = dynamic_cast<ExpansionDoor*>(p_list_element.door))
-    {
-        door_shape_storage = expansion_door->get_shape_tile();
-    }
-    else
-    {
-        door_shape_storage = std::make_unique<IntBox>(p_list_element.door->get_shape());
-    }
+    std::unique_ptr<geometry::planar::TileShape> door_shape_storage = p_list_element.door->get_shape_exact();
     const geometry::planar::TileShape& door_shape = *door_shape_storage;
     std::optional<Line> door_line;
     FloatPoint prev_corner = door_shape.corner_approx(0);

@@ -1131,7 +1131,7 @@ bool MazeSearchAlgo::expand_to_door_section(ExpandableObject* p_door,
     {
         FloatPoint from_mid = p_from_element.shape_entry.a().middle_point(p_from_element.shape_entry.b());
         // Build vectors prev->current and current->next to detect a direction change.
-        FloatPoint backtrack_cog = p_from_element.backtrack_door->get_shape().centre_of_gravity();
+        FloatPoint backtrack_cog = p_from_element.backtrack_door->get_shape_exact()->centre_of_gravity();
         double prev_dx = from_mid.x - backtrack_cog.x;
         double prev_dy = from_mid.y - backtrack_cog.y;
         double next_dx = shape_entry_middle.x - from_mid.x;
@@ -1194,7 +1194,8 @@ bool MazeSearchAlgo::door_is_small(ExpansionDoor* p_door, double p_trace_width) 
         || (dynamic_cast<CompleteFreeSpaceExpansionRoom*>(p_door->first_room_) != nullptr
             && dynamic_cast<CompleteFreeSpaceExpansionRoom*>(p_door->second_room_) != nullptr))
     {
-        IntBox door_shape = p_door->get_shape();
+        const std::unique_ptr<TileShape> door_shape_ptr = p_door->get_shape_exact();
+        const TileShape& door_shape = *door_shape_ptr;
         if (door_shape.is_empty())
         {
             FRLogger::instance().trace("MazeSearchAlgo:door_is_small doorShape is empty");
@@ -1207,15 +1208,14 @@ bool MazeSearchAlgo::door_is_small(ExpansionDoor* p_door, double p_trace_width) 
                               : rules::AngleRestriction::FORTY_FIVE;
         if (angle_restriction == rules::AngleRestriction::RIGHT)
         {
-            IntBox door_box = door_shape.bounding_box();
-            door_length = door_box.max_width();
+            door_length = door_shape.bounding_box().max_width();
         }
         else if (angle_restriction == rules::AngleRestriction::FORTY_FIVE)
         {
             // Divergence: the C++ TileShape has no bounding_octagon(), so the
             // octagon is derived from the bounding box, which is identical for
             // the IntBox based C++ doors.
-            geometry::planar::IntOctagon door_oct = door_shape.bounding_box().bounding_octagon();
+            geometry::planar::IntOctagon door_oct = door_shape.bounding_octagon();
             door_length = door_oct.max_width();
         }
         else

@@ -35,6 +35,15 @@ public:
     virtual int get_dimension() const = 0;
 
     /**
+     * @brief Exact shape as Java ExpandableObject.getShape() returns it; get_shape() is its bounding box.
+     * The default is the box itself; doors, target doors and drills override it.
+     */
+    virtual std::unique_ptr<geometry::planar::TileShape> get_shape_exact() const
+    {
+        return std::make_unique<geometry::planar::IntBox>(get_shape());
+    }
+
+    /**
      * @brief Returns the other room to p_room if this is a door and the other room is a CompleteExpansionRoom
      * 
      * @param p_room The room to find the other room for

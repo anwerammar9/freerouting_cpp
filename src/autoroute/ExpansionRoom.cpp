@@ -571,8 +571,13 @@ TargetItemExpansionDoor::TargetItemExpansionDoor(CompleteExpansionRoom* p_room, 
         const geometry::planar::TileShape* item_shape = p_item->get_tree_shape(*p_tree, p_tree_entry_no);
         if (item_shape != nullptr)
         {
-            shape_ = p_room->get_shape().intersection(item_shape->bounding_box());
+            shape_tile_ = geometry::planar::TileShape::intersection_by_type(*item_shape, p_room->get_shape_tile());
+            shape_ = shape_tile_->bounding_box();
         }
+    }
+    if (!shape_tile_)
+    {
+        shape_tile_ = std::make_unique<geometry::planar::IntBox>(shape_);
     }
     // A target door has exactly one maze search element, which the Java
     // TargetItemExpansionDoor creates in its constructor. The C++ door stores

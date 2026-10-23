@@ -301,6 +301,7 @@ public:
      * ExpansionDoor.getShape(); get_shape() is its bounding box.
      */
     std::unique_ptr<geometry::planar::TileShape> get_shape_tile() const;
+    std::unique_ptr<geometry::planar::TileShape> get_shape_exact() const override { return get_shape_tile(); }
 
     int maze_search_element_count() const override;
     MazeSearchElement* get_maze_search_element(int p_no) override;
@@ -342,6 +343,8 @@ public:
     virtual ~TargetItemExpansionDoor() = default;
 
 geometry::planar::IntBox get_shape() const override;
+    /** Exact shape: target tree shape intersected with the exact room shape (Java constructor). */
+    std::unique_ptr<geometry::planar::TileShape> get_shape_exact() const override { return shape_tile_->clone(); }
 
     /**
      * A target door has exactly one maze search element, which the Java
@@ -384,6 +387,7 @@ geometry::planar::IntBox get_shape() const override;
 private:
     CompleteExpansionRoom* room_;
     geometry::planar::IntBox shape_;
+    std::unique_ptr<geometry::planar::TileShape> shape_tile_;
     MazeSearchElement maze_search_info_;
 };
 
