@@ -800,7 +800,7 @@ stacking the rest of the pipeline on top.
   - done when: no `get_shape()` IntBox is used where Java uses the exact door/target shape; ctest green; shakedown
   - result: added virtual ExpandableObject::get_shape_exact() (doors, TargetItemExpansionDoor now stores the exact itemShape∩room shape, drills); MazeSearchAlgo bend cog + door_is_small (bounding_octagon of exact shape), FoundConnectionLocator45Degree/AnyAngle and MazeRipupResolver use it; MazeTraceShover was already exact. Build green; ctest and run_tests all pass. DsnReaderJavaOracle had crashed on Issue179 (2-corner pad polygon p7: PolygonShape::convex_tile rejected <3 corners, giving a padstack without shapes); fixed to go through TileShape::get_instance like Java. Trace-diff not re-measured.
     board numbers unchanged or closer to Java.
-- [ ] T611e | deps: - | IntOctagon::is_empty / dimension vs Java (degenerate octagons)
+- [x] T611e | deps: - | IntOctagon::is_empty / dimension vs Java (degenerate octagons)
   - java: geometry/planar/IntOctagon.java:92 (`isEmpty` = `this == EMPTY`), :127 (`dimension` 0/1 for degenerate)
   - cpp: src/geometry/planar/IntOctagon.cpp (`java_is_empty` in the cutout_from guards, T611f), src/autoroute/Sorted45DegreeRoomNeighbours.cpp (`java_is_empty`)
   - what: gotcha 15 — the C++ treats every degenerate octagon as empty, so `dimension()` never returns 0 or 1 for
@@ -809,6 +809,7 @@ stacking the rest of the pipeline on top.
     DsnReaderJavaOracle, T611 board numbers) and either switch or document why not; remove the workarounds if
     switching.
   - done when: decision recorded in 01_MEMORY gotcha 15 with the measured numbers; ctest green.
+  - result: SWITCHED. `IntOctagon::is_empty()` is now `*this == EMPTY` (dimension() follows). ctest 1354/1354 green (incl. DsnReaderJavaOracle), run_tests green; only 2 tests changed, flipping a precondition that asserted the old semantics. Removed the Simplex fallback in PolylineTrace::get_trace_connection_shape; java_* helpers kept (now equivalent).
 - [ ] T611i | deps: - | Dangling vias + 1 incomplete connection on Issue034 full route (Java DRC)
   - java: autoroute/BatchOptimizer / RoutingBoard.removeUnconnectedVias... (find the cleanup Java runs after routing), board/Via
   - cpp: src/autoroute/BatchAutorouter, src/board/RoutingBoard

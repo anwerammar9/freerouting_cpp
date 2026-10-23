@@ -40,7 +40,7 @@ IntOctagon::IntOctagon(int64_t p_left, int64_t p_bottom, int64_t p_right, int64_
 
 bool IntOctagon::is_empty() const
 {
-    return right <= left || top <= bottom;
+    return *this == EMPTY;
 }
 
 bool IntOctagon::is_bounded() const { return true; }
@@ -605,7 +605,7 @@ IntPoint IntOctagon::border_point(const IntPoint& p_point, FortyfiveDegreeDirect
 // Java parity (gotcha 15): Java IntOctagon.isEmpty() is `this == EMPTY` and Java dimension()
 // returns 0/1 for degenerate octagons, while the members is_empty()/dimension() treat every
 // degenerate octagon as empty. Code ported from Java branches on these instead (T611e decides
-// whether the members change).
+// whether the members change). T611e: is_empty() now has Java semantics, so these coincide.
 bool java_is_empty(const IntOctagon& p_oct)
 {
     return p_oct == IntOctagon::EMPTY;

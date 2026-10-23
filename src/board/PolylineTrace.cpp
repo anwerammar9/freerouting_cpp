@@ -150,15 +150,6 @@ std::shared_ptr<geometry::planar::TileShape> PolylineTrace::get_trace_connection
     geometry::planar::LineSegment curr_line_segment(*polyline_, p_index + 1);
     std::unique_ptr<geometry::planar::Simplex> simplex = curr_line_segment.to_simplex();
     std::unique_ptr<geometry::planar::TileShape> result = simplex->simplify();
-    // Java parity (divergence): the shape is 1-dimensional, and when its end lines
-    // are diagonal Java simplifies it to a degenerate IntOctagon, which Java keeps
-    // non-empty (IntOctagon.isEmpty is `this == EMPTY`). The C++ IntOctagon treats
-    // every degenerate octagon as empty (01_MEMORY gotcha 15), so keep the
-    // geometrically identical Simplex instead of losing the connection shape.
-    if (result->is_empty() && !simplex->is_empty())
-    {
-        return std::shared_ptr<geometry::planar::TileShape>(std::move(simplex));
-    }
     return std::shared_ptr<geometry::planar::TileShape>(std::move(result));
 }
 

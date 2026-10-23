@@ -123,7 +123,7 @@ TEST(IntOctagonTest, JavaEmptinessOfATileShape)
 {
     // Java TileShape.isEmpty(): an octagon only as EMPTY, other shapes by their own isEmpty().
     const IntOctagon line = IntBox(0, 0, 100, 0).to_IntOctagon();
-    ASSERT_TRUE(line.is_empty()); // the C++ member counts degenerate octagons as empty
+    ASSERT_FALSE(line.is_empty()); // T611e: the member now has Java semantics (only EMPTY is empty)
     EXPECT_FALSE(java_is_empty(static_cast<const TileShape&>(line)));
     EXPECT_TRUE(java_is_empty(static_cast<const TileShape&>(IntOctagon::EMPTY)));
     EXPECT_FALSE(java_is_empty(static_cast<const TileShape&>(IntBox(0, 0, 100, 0))));

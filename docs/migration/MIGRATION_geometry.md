@@ -144,3 +144,6 @@ Effect: every `offset_shapes` / `lines are parallel` warning gone on Issue026; I
   RationalPoint); the initial nearest corner is the exact line intersection (Java `corner(i)`), not the rounded
   `corner()`. New `contains_on_border_line_no(const Point&)`.
 - Removed the source of the `CalcFromSide: this.no >= 0 expected` flood (0 on all shakedown boards, Java 0).
+
+## T611e
+`IntOctagon::is_empty()` now follows Java (`== EMPTY`); degenerate octagons are non-empty and `dimension()` returns 0/1 for them. Removed the PolylineTrace Simplex fallback. See 01_MEMORY gotcha 15.

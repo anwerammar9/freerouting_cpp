@@ -425,7 +425,7 @@ TEST(TileShapeDiagonalCornerSegmentTest, DegenerateOctagonDoorHasACornerSegment)
     // TileShape.isEmpty() is only true for IntOctagon.EMPTY, so the 45 degree connection locator
     // gets the door segment and decides "about horizontal".
     const IntOctagon door = IntBox(1310751, -913312, 1528751, -913312).to_IntOctagon();
-    ASSERT_TRUE(door.is_empty()); // C++ semantics, gotcha 15
+    ASSERT_FALSE(door.is_empty()); // T611e: Java semantics, only EMPTY is empty
     const std::optional<FloatLine> segment = static_cast<const TileShape&>(door).diagonal_corner_segment();
     ASSERT_TRUE(segment.has_value());
     EXPECT_EQ(segment->a().y, -913312.0);
