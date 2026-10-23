@@ -166,8 +166,27 @@ TEST_F(PolylineTest, ShortenCreatesRequestedLineCountAndLength)
 TEST_F(PolylineTest, ShortenWithTooLargeLineCountReturnsUnchanged)
 {
     const Polyline polyline = orthogonal_polyline();
-    const Polyline shortened = polyline.shorten(4, 50);
+    const Polyline shortened = polyline.shorten(5, 50);
     EXPECT_EQ(polyline.corner_count(), shortened.corner_count());
+}
+
+// Java Polyline.shorten() may shorten a polyline to its full line count: it copies
+// newLineCount - 2 lines and appends two closing lines. The C++ guard used to compare
+// against cornerCount() (= lines - 1), so a single-segment polyline from
+// Polyline.from_corners() (2 corners, 3 lines) was never shortened at all. That
+// prevented RoutingBoard.insertForcedTracePolyline from shortening a failed shove to
+// a sampleWidth shorter substitute (Issue508 net 42, FoundConnectionInserter neckdown).
+TEST_F(PolylineTest, ShortenAcceptsTheFullLineCount)
+{
+    const Polyline polyline =
+        Polyline::from_corners({IntPoint(0, 0), IntPoint(100, 0)});
+    ASSERT_EQ(2, polyline.corner_count());
+    ASSERT_EQ(3u, polyline.arr.size());
+    const Polyline shortened = polyline.shorten(3, 50);
+    EXPECT_EQ(2, shortened.corner_count());
+    EXPECT_EQ(IntPoint(0, 0), shortened.corner(0));
+    EXPECT_EQ(IntPoint(50, 0), shortened.corner(1));
+    EXPECT_DOUBLE_EQ(50.0, shortened.length_approx(0, 1));
 }
 
 TEST_F(PolylineTest, ProjectionLineFindsNearestSegment)

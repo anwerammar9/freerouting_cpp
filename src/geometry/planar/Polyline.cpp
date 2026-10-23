@@ -381,7 +381,12 @@ std::optional<LineSegment> Polyline::projection_line(const IntPoint& p_from_poin
 
 Polyline Polyline::shorten(int p_new_line_count, double p_last_segment_length) const
 {
-    if (p_new_line_count < 3 || p_new_line_count > corner_count())
+    // Java Polyline.shorten() has no explicit guard; it copies p_new_line_count - 2
+    // lines and appends two closing lines, so the largest valid value is the line
+    // count itself (arr.size()), NOT corner_count() = line count - 1. The caller
+    // RoutingBoard.insertForcedTracePolyline passes exactly arr.size() for a
+    // polyline shortened at its single segment.
+    if (p_new_line_count < 3 || p_new_line_count > static_cast<int>(arr.size()))
     {
         return Polyline(arr);
     }

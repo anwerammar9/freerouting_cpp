@@ -1347,6 +1347,21 @@ void ShapeSearchTree45Degree::restrain_shape_45(
     }
     const fp::IntOctagon restrained_shape =
         calc_outside_restrained_shape(p_obstacle_shape, restraining_line_no, room_shape);
+    {
+        if ((p_obstacle_shape.left == 1423550 || p_obstacle_shape.left == 1423551)
+            && (p_obstacle_shape.top == -1048385 || p_obstacle_shape.top == -1048386))
+        {
+            auto oct = [](const fp::IntOctagon& o) {
+                return std::to_string(o.left) + "," + std::to_string(o.bottom) + "," + std::to_string(o.right)
+                    + "," + std::to_string(o.top) + "," + std::to_string(o.left_top) + ","
+                    + std::to_string(o.right_bottom) + "," + std::to_string(o.left_bottom) + ","
+                    + std::to_string(o.right_top);
+            };
+            logger::FRLogger::instance().trace("DBG_RST line=" + std::to_string(restraining_line_no)
+                + " obs=[" + oct(p_obstacle_shape) + "] room=[" + oct(room_shape) + "] outside=["
+                + oct(restrained_shape) + "]");
+        }
+    }
     if (fp::java_dimension(restrained_shape) == 2)
     {
         const fp::IntOctagon new_shape_to_be_contained = shape_to_be_contained.intersection(restrained_shape);
@@ -1481,6 +1496,17 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree45Degree::comple
             continue;
         }
         const fp::IntOctagon curr_object_shape = curr_tree_shape->bounding_octagon();
+        if (curr_object->get_id() == 400)
+        {
+            auto oct = [](const fp::IntOctagon& o) {
+                return std::to_string(o.left) + "," + std::to_string(o.bottom) + "," + std::to_string(o.right)
+                    + "," + std::to_string(o.top) + "," + std::to_string(o.left_top) + ","
+                    + std::to_string(o.right_bottom) + "," + std::to_string(o.left_bottom) + ","
+                    + std::to_string(o.right_top);
+            };
+            logger::FRLogger::instance().trace("DBG_OBS400 net=" + std::to_string(p_input.net_no)
+                + " idx=" + std::to_string(shape_index) + " shape=[" + oct(curr_object_shape) + "]");
+        }
         std::vector<CompleteShapePiece> new_result;
         fp::IntOctagon new_bounding_shape = fp::IntOctagon::EMPTY;
         for (CompleteShapePiece& curr_room : result)
@@ -1543,6 +1569,14 @@ std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree45Degree::calculate_t
     for (int i = 0; i < static_cast<int>(result.size()); ++i)
     {
         const fp::Shape* curr_shape = p_drill_item.get_shape(i);
+        if (p_drill_item.get_id() == 400)
+        {
+            const auto& c = p_drill_item.get_center();
+            logger::FRLogger::instance().trace("DBG_VIA400 layer=" + std::to_string(i)
+                + " center=[" + std::to_string(c.x) + "," + std::to_string(c.y) + "]"
+                + " shape=" + (curr_shape == nullptr ? "null" : curr_shape->to_string())
+                + " bbox=" + (curr_shape == nullptr ? "null" : curr_shape->bounding_box().to_string()));
+        }
         std::unique_ptr<fp::Shape> hole_shape;
         if (curr_shape == nullptr)
         {
