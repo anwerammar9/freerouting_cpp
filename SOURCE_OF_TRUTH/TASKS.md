@@ -808,6 +808,16 @@ stacking the rest of the pipeline on top.
     DsnReaderJavaOracle, T611 board numbers) and either switch or document why not; remove the workarounds if
     switching.
   - done when: decision recorded in 01_MEMORY gotcha 15 with the measured numbers; ctest green.
+- [ ] T611i | deps: - | Dangling vias + 1 incomplete connection on Issue034 full route (Java DRC)
+  - java: autoroute/BatchOptimizer / RoutingBoard.removeUnconnectedVias... (find the cleanup Java runs after routing), board/Via
+  - cpp: src/autoroute/BatchAutorouter, src/board/RoutingBoard
+  - what: found 2026-10-23 by routing with the C++ CLI (`-mt 1`, default passes) and checking the SES with the Java 2.5
+    DRC (`java -jar freerouting-current.jar -de X.dsn X.ses -drc out.json --gui.enabled=false`). Issue034: C++ 384
+    wires / 64 vias, 13 `via_dangling`, 1 incomplete; Java 2.1 363 / 58, 1 `via_dangling`, 0 incomplete. Issue026,
+    Issue558, Issue107 are DRC clean; Issue143 has 6 `track_dangling` (Java 2.1 itself has 10, so not a regression).
+    Issue508_bm01 does not finish within 300 s. Likely the post-route dangling-via/trace cleanup or the optimizer pass
+    differs; the fanout oracle already matches Java on Issue034, so the divergence is after fanout.
+  - done when: Issue034 C++ SES has Java's dangling-via count and 0 incomplete; ctest green.
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 
