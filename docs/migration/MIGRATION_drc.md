@@ -42,3 +42,4 @@ Additional C++-only helpers: `DrcReport.{h,cpp}`, `DrcViolation.h`, `DrcViolatio
 - **Done**: 7 classes (100% of Java DRC files).
 - **Tests**: 7 gtest cases in `src/drc/DesignRulesChecker_test.cpp` — all deterministic and green.
 - **Known, unrelated**: 4 pre-existing failures in `RatsNestTest.*` (in-progress RatsNest/NetIncompletes logic); unrelated to DRC module.
+- **2026-10-24 (T501)**: verified hole-clearance paths (tree overrides, HeadlessBoardManager override, DRC `holeClearance` classification); added `ViaNearForeignTraceIsClassifiedAsHoleClearance` test.

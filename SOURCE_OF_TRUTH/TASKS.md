@@ -1169,9 +1169,10 @@ net classes, keepouts) equal Java's. T110 adds the count dump used as acceptance
   - spec: SOURCE_OF_TRUTH/plans/Phase5_board_gaps.md (section T506b)
   - java: board/searchtree/ShapeSearchTree90Degree.java (523)
   - result: ShapeSearchTree90Degree ported in ShapeSearchTree.cpp (IntBox complete_shape with inline bounding shrink, restrain_shape_90, calculate_tree_shapes for DrillItem/ObstacleArea/BoardOutline as boxes, offset_shape/offset_shapes via Polyline::offset_box; offset_shapes made virtual). SearchTreeManager creates it for rules::AngleRestriction::RIGHT. Room shapes accepted if is_IntBox() (engine may store Simplex). Java quirks kept: no divideLargeRoom, no drop of rooms equal to the contained shape. ShapeSearchTree90Degree_test (restrain cases). ctest 1360/1360.
-- [ ] T501 | deps: - | Drill-hole obstacles + clearance in ShapeSearchTree / HeadlessBoardManager (Java Via/Pin/Component hole insertion)
+- [x] T501 | deps: - | Drill-hole obstacles + clearance in ShapeSearchTree / HeadlessBoardManager (Java Via/Pin/Component hole insertion)
   - spec: SOURCE_OF_TRUTH/plans/Phase5_board_gaps.md (section T501)
   - source: "Next candidates" after WP-10 Inc U/V in 05_WORK_PACKAGES.md (read that section only)
+  - result: verified 3 checks: base/45°/90° calculate_tree_shapes(DrillItem) all call drill_hole_obstacle + drill_hole_clearance_delta (ShapeSearchTree.cpp 826/1549/2126); HeadlessBoardManager::apply_hole_clearance_override calls BoardRules::set_hole_clearance (:156); DRC emits holeClearance for Via/Pin (existing). Added test DesignRulesCheckerTest.ViaNearForeignTraceIsClassifiedAsHoleClearance (+1 test).
 - [ ] T502 | deps: - | Pin parity audit (Java 706 lines vs C++ 557): exit restrictions, per-layer shapes, swap info
   - spec: SOURCE_OF_TRUTH/plans/Phase5_board_gaps.md (section T502)
   - java: board/model/items/Pin.java

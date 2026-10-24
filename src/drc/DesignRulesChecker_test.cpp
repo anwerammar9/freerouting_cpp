@@ -128,6 +128,21 @@ TEST(DesignRulesCheckerTest, DetectsClearanceViolationBetweenDifferentNets)
     EXPECT_EQ(v->get_second_item()->get_net_nos()[0], 1);
 }
 
+TEST(DesignRulesCheckerTest, ViaNearForeignTraceIsClassifiedAsHoleClearance)
+{
+    // Java parity (DesignRulesChecker 562-564): any violation involving a Via or Pin is "holeClearance".
+    auto board = make_routing_board(1000);
+    insert_via(board.get(), geometry::planar::IntPoint(2000, 1000), {1}, 50);
+    insert_trace(board.get(), {geometry::planar::IntPoint(1000, 1300),
+                               geometry::planar::IntPoint(3000, 1300)}, {2});
+
+    DesignRulesChecker checker(board.get(), settings::DesignRulesCheckerSettings());
+    std::string json = checker.generate_report_json("test.dsn", "mm");
+    EXPECT_NE(json.find("\"type\":\"holeClearance\""), std::string::npos);
+    EXPECT_NE(json.find("Hole clearance violation between"), std::string::npos);
+    EXPECT_EQ(json.find("\"type\":\"clearance\""), std::string::npos);
+}
+
 TEST(DesignRulesCheckerTest, NoClearanceViolationForFarApartTraces)
 {
     auto board = make_routing_board(100);
