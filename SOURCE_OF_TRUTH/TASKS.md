@@ -1196,9 +1196,10 @@ net classes, keepouts) equal Java's. T110 adds the count dump used as acceptance
   - spec: SOURCE_OF_TRUTH/plans/Phase5_board_gaps.md (section T503)
   - java: board/actions/DrillItemMover.java (326)
   - result: audit found all 4 DrillItemMover methods (check, insert, shoveVias, tryShoveViaPoints) already ported in MoveDrillItemAlgo; added "Port of" comments, MoveDrillItemAlgo_test.cpp (2 tests), CSV row -> ported. Minor non-behavioural diff: check/insert translate the bounding octagon instead of the box under 90-degree rules. ctest 1373/1373.
-- [ ] T504 | deps: - | ShapeEntrySide / ShapeAndEntrySide audit (verify against ShapeTraceEntries / CalcFromSide; port what is absent)
+- [x] T504 | deps: - | ShapeEntrySide / ShapeAndEntrySide audit (verify against ShapeTraceEntries / CalcFromSide; port what is absent)
   - spec: SOURCE_OF_TRUTH/plans/Phase5_board_gaps.md (section T504)
   - java: board/model/structure/{ShapeEntrySide,ShapeAndEntrySide}.java
+  - result: audit done. ShapeEntrySide -> CalcFromSide, ShapeAndEntrySide -> CalcShapeAndFromSide are complete ports (all 4 ctors + NOT_CALCULATED, cutline start/end, fallbacks). One divergence fixed: Java Line.equals is direction-sensitive, C++ used equal-or-opposite in the cut-line border index lookup (could pick the trace's opposite side line); now requires same direction. 1373/1373 ctest green.
 - [ ] T505 | deps: - | Board facade audit: BoardConnectivityQueries, BoardItemRepository, RoutingBoardOperations, RoutingBoardSearchFacade, RoutingBoardUndoFacade
   - spec: SOURCE_OF_TRUTH/plans/Phase5_board_gaps.md (section T505)
   - what: for each Java public method find the C++ RoutingBoard/BasicBoard equivalent; port the small

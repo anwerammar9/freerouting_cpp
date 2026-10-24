@@ -407,3 +407,6 @@ All Java Pin methods now have C++ counterparts (GUI/serialisation excluded). Add
 ## T503 — DrillItemMover
 
 All Java DrillItemMover methods already live in `MoveDrillItemAlgo` (check, insert, shove_vias, try_shove_via_points); audited, annotated, and covered by `MoveDrillItemAlgo_test.cpp`.
+
+## T504 — ShapeEntrySide / ShapeAndEntrySide audit
+`ShapeEntrySide` = `CalcFromSide`, `ShapeAndEntrySide` = `CalcShapeAndFromSide`; both fully ported and used by ShapeTraceEntries/ShoveTraceAlgo/ForcedPad/Via/MoveDrillItem. Fixed: the cut-line `borderLineIndex` lookup used `is_equal_or_opposite`, but Java `Line.equals` requires the same direction (positive projection), so the opposite parallel trace-side line could be matched.
