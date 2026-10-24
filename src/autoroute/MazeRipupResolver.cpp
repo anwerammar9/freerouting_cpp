@@ -196,11 +196,6 @@ int MazeRipupResolver::check_ripup(const MazeListElement& p_list_element,
     std::string connection_item_ids = "[]";
     if (fanout_via_cost_factor <= 1 && !ctrl.is_fanout)
     {
-        // Divergence: Java Connection.get() crawls the contacts of the item to
-        // collect the whole connection. The C++ Connection::get() is a stub
-        // which returns the precalculated connection or nullptr, so a
-        // connection which was never precalculated contributes no detour
-        // (detour stays 1) here.
         Connection* obstacle_connection = Connection::get(p_obstacle_item);
         if (obstacle_connection != nullptr)
         {

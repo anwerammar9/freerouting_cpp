@@ -25,8 +25,8 @@ public:
     bool is_start_info() const { return start_info_; }
     void set_start_info(bool p_value) { start_info_ = p_value; }
 
-    Connection* get_precalculated_connection() const { return precalculated_connection_; }
-    void set_precalculated_connection(Connection* p_connection) { precalculated_connection_ = p_connection; }
+    Connection* get_precalculated_connection() const { return precalculated_connection_.get(); }
+    void set_precalculated_connection(std::shared_ptr<Connection> p_connection) { precalculated_connection_ = std::move(p_connection); }
 
     ObstacleExpansionRoom* get_expansion_room(int p_index, board::ShapeSearchTree* p_autoroute_tree);
     void reset_doors();
@@ -34,7 +34,7 @@ public:
 private:
     board::Item* item_;
     bool start_info_ = false;
-    Connection* precalculated_connection_ = nullptr;
+    std::shared_ptr<Connection> precalculated_connection_;
     std::vector<ObstacleExpansionRoom*> expansion_room_arr_;
 };
 

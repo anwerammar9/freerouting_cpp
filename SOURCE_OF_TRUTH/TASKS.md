@@ -810,7 +810,7 @@ stacking the rest of the pipeline on top.
     switching.
   - done when: decision recorded in 01_MEMORY gotcha 15 with the measured numbers; ctest green.
   - result: SWITCHED. `IntOctagon::is_empty()` is now `*this == EMPTY` (dimension() follows). ctest 1354/1354 green (incl. DsnReaderJavaOracle), run_tests green; only 2 tests changed, flipping a precondition that asserted the old semantics. Removed the Simplex fallback in PolylineTrace::get_trace_connection_shape; java_* helpers kept (now equivalent).
-- [ ] T611i | deps: - | Dangling vias + 1 incomplete connection on Issue034 full route (Java DRC)
+- [~] T611i | deps: - | Dangling vias + 1 incomplete connection on Issue034 full route (Java DRC)
   - java: autoroute/BatchOptimizer / RoutingBoard.removeUnconnectedVias... (find the cleanup Java runs after routing), board/Via
   - cpp: src/autoroute/BatchAutorouter, src/board/RoutingBoard
   - what: found 2026-10-23 by routing with the C++ CLI (`-mt 1`, default passes) and checking the SES with the Java 2.5
@@ -820,6 +820,23 @@ stacking the rest of the pipeline on top.
     Issue508_bm01 does not finish within 300 s. Likely the post-route dangling-via/trace cleanup or the optimizer pass
     differs; the fanout oracle already matches Java on Issue034, so the divergence is after fanout.
   - done when: Issue034 C++ SES has Java's dangling-via count and 0 incomplete; ctest green.
+  - progress (2026-10-24): NOT done. The post-route cleanup is NOT the cause: `removeTails`/`removeTraceTails`, the one-time
+    fanout recovery and the final tail cleanup are ported faithfully; the 13 dangling vias are fanout vias that stay because the
+    run ends on the stagnation stop with 1 incomplete (the final `removeTails(NONE)` only runs on a clean finish, in Java too).
+    The real cause is routing divergence in pass 1. Fixed: `Connection::get()` was a stub returning nullptr, so every ripup
+    cost used detour 1 (Java: crawls the contacts; isolated trace = detour Integer.MAX_VALUE) -> now ported (Connection.cpp,
+    ItemAutorouteInfo holds a shared_ptr<Connection>, new Connection_test.cpp, MazeRipupResolver_test.cpp traces got fork ends so
+    the connection has a detour). Pass-1 ripup costs now match Java (e.g. 88204). Issue034 result with this fix: 3 incomplete,
+    17 dangling (was 1 / 13; Java 0 / 1) - more faithful but the board is still not equal to Java.
+    Next divergence (found with tools/java_ref/maze_trace.sh -mp 1 + tools/route_trace_diff.py on logs from "Pass #1:" with
+    `item=N` ids normalised): ROOM_EDGE_REMOVE of net 68 gets bottom -460146 (C++) vs -460147 (Java) because a Via obstacle is 1
+    unit off (C++ centre (891906,-465147), Java (891907,-465148)). That via/trace of net 14 (pin JP4-1) is created in the FANOUT
+    stage: Java ends with the corner (891907,-465148) after a later fanout pass re-inserts the trace from the rational corner
+    (892979.5,-466220.5); C++ keeps (891906,-465147). The BatchFanoutOracle only compares counts, so it did not see this
+    geometry difference. Also the fanout stage has ~2 more item ids in Java by call ~540 of MazeTraceShover::check_shove_trace_line
+    (Java shoves left/right with ids=1 n=3 where C++ makes no call) -> the fanout maze search order differs slightly.
+    Next: compare vias/trace corners after fanout (not only counts) between Java and C++ on Issue034 and fix the first difference
+    (net 14 / JP4-1), then re-measure Issue034 with the Java DRC.
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 

@@ -1,4 +1,5 @@
 #include "autoroute/ItemAutorouteInfo.h"
+#include "autoroute/Connection.h"
 
 #include <algorithm>
 

@@ -122,6 +122,7 @@ if(BUILD_TESTS)
         ${CMAKE_SOURCE_DIR}/src/autoroute/DrillPageArray_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/ExpansionDrill_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/ExpandableObject_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/autoroute/Connection_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/FoundConnectionInserter_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/FoundConnectionLocator_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/IncompleteFreeSpaceExpansionRoom_test.cpp

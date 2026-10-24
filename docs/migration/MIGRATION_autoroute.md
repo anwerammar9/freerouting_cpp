@@ -1137,3 +1137,6 @@ other boards unchanged.
 
 ## T611g
 Exact door/target shapes: `ExpandableObject::get_shape_exact()` replaces the IntBox `get_shape()` in the maze search (bend-cost cog, door_is_small), locators and ripup resolver; TargetItemExpansionDoor keeps the exact tile.
+
+## T611i (partial)
+Issue034 full route (13 dangling vias, 1 incomplete vs Java 1 / 0): the tail cleanup is not at fault, it is a routing divergence in pass 1. Ported `Connection::get()` (was a stub returning nullptr, so ripup costs used detour 1); `ItemAutorouteInfo` now owns the precalculated connection through a `shared_ptr`. Pass-1 ripup costs match Java now; the Issue034 board is still not equal (3 incomplete, 17 dangling). First remaining divergence: a fanout via of net 14 (pin JP4-1) is 1 unit off, (891906,-465147) vs Java (891907,-465148) after a later fanout pass re-inserts the trace from a rational corner; the fanout oracle compares counts only. See the progress line of T611i in TASKS.md for the exact trace-diff recipe.
