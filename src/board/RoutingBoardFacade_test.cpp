@@ -1,0 +1,81 @@
+#include <memory>
+#include <set>
+#include <vector>
+
+#include "board/Layer.h"
+#include "board/PolylineTrace.h"
+#include "board/RoutingBoard.h"
+#include "geometry/planar/IntBox.h"
+#include "geometry/planar/Polyline.h"
+#include "gtest/gtest.h"
+#include "rules/BoardRules.h"
+
+namespace freerouting::board {
+namespace {
+
+using geometry::planar::IntPoint;
+using geometry::planar::IntVector;
+using geometry::planar::Polyline;
+
+std::shared_ptr<RoutingBoard> make_board()
+{
+    std::vector<std::shared_ptr<Layer>> layers;
+    layers.push_back(std::make_shared<Layer>("Top", true));
+    layers.push_back(std::make_shared<Layer>("Bottom", true));
+    LayerStructure layer_structure(layers);
+    auto rules = std::make_unique<rules::BoardRules>(layer_structure, 10);
+    return std::make_shared<RoutingBoard>(geometry::planar::IntBox(0, 0, 10000, 10000), layer_structure,
+                                          std::move(rules), nullptr);
+}
+
+PolylineTrace* add_trace(RoutingBoard* b, IntPoint a, IntPoint c, int net)
+{
+    auto pl = std::make_shared<Polyline>(Polyline::from_corners({a, c}));
+    return b->insert_trace_without_cleaning(pl, 0, 50, {net}, 1, FixedState::NOT_FIXED);
+}
+
+TEST(RoutingBoardFacadeTest, ConnectivityQueriesAndSets)
+{
+    auto board = make_board();
+    add_trace(board.get(), IntPoint(1000, 1000), IntPoint(2000, 1000), 1);
+    add_trace(board.get(), IntPoint(2000, 1000), IntPoint(3000, 1000), 1);
+    add_trace(board.get(), IntPoint(1000, 5000), IntPoint(2000, 5000), 1);
+    EXPECT_EQ(board->connectable_item_count(1), 3);
+    EXPECT_EQ(board->connectable_item_count(2), 0);
+    auto sets = board->get_connected_sets(1);
+    ASSERT_EQ(sets.size(), 2u);
+    EXPECT_EQ(sets[0].size() + sets[1].size(), 3u);
+    EXPECT_TRUE(board->get_connected_sets(0).empty());
+    EXPECT_NEAR(board->cumulative_trace_length(), 3000.0, 1e-6);
+    EXPECT_EQ(board->get_pin(1, 0), nullptr);
+    EXPECT_TRUE(board->get_component_pins(1).empty());
+    EXPECT_EQ(board->get_component_items(0).size(), 3u);
+    board->delete_all_tracks_and_vias();
+    EXPECT_TRUE(board->get_traces().empty());
+}
+
+TEST(RoutingBoardFacadeTest, MoveChangeNetAndPick)
+{
+    auto board = make_board();
+    PolylineTrace* a = add_trace(board.get(), IntPoint(1000, 1000), IntPoint(2000, 1000), 1);
+    PolylineTrace* b = add_trace(board.get(), IntPoint(1000, 1500), IntPoint(2000, 1500), 2);
+    std::set<Item*> ignore;
+    EXPECT_TRUE(board->check_move_item(a, IntVector(0, -200), &ignore));
+    EXPECT_EQ(ignore.count(a), 1u);
+    EXPECT_FALSE(board->check_move_item(a, IntVector(0, 500), nullptr));   // onto b
+    EXPECT_FALSE(board->check_move_item(a, IntVector(0, -5000), nullptr)); // off board
+    EXPECT_EQ(board->pick_nearest_routing_item(IntPoint(1500, 1010), 0, nullptr), a);
+    EXPECT_EQ(board->pick_nearest_routing_item(IntPoint(1500, 1010), 0, a), nullptr);
+    EXPECT_EQ(board->pick_nearest_routing_item(IntPoint(1500, 3000), 0, nullptr), nullptr);
+}
+
+TEST(RoutingBoardFacadeTest, MarkAllChangedArea)
+{
+    auto board = make_board();
+    EXPECT_EQ(board->changed_area(), nullptr);
+    board->mark_all_changed_area();
+    ASSERT_NE(board->changed_area(), nullptr);
+}
+
+} // namespace
+} // namespace freerouting::board

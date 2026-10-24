@@ -12,6 +12,7 @@
 #include "board/ChangedArea.h"
 #include "board/BoardOutline.h"
 #include "board/FixedState.h"
+#include "board/ItemSet.h"
 #include "board/SearchTreeManager.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Polyline.h"
@@ -167,6 +168,38 @@ public:
 
     /** Returns all Via items on the board. Mirrors Java BasicBoard.get_vias(). */
     std::vector<Via*> get_vias() const;
+
+    /** Java BoardItemRepository.getConductionAreas. */
+    std::vector<ConductionArea*> get_conduction_areas() const;
+    /** Java BoardItemRepository.cumulativeTraceLength. */
+    double cumulative_trace_length() const;
+    /**
+     * Java BoardItemRepository.deleteAllTracksAndVias. Java only deletes from the undoable item
+     * list (search tree untouched); here the items are removed with remove_item.
+     */
+    void delete_all_tracks_and_vias();
+    /** Java BoardConnectivityQueries.connectableItemCount. */
+    int connectable_item_count(int p_net_no) const;
+    /** Java BoardConnectivityQueries.getComponentItems. */
+    std::vector<Item*> get_component_items(int p_component_no) const;
+    /** Java BoardConnectivityQueries.getComponentPins. */
+    std::vector<Pin*> get_component_pins(int p_component_no) const;
+    /** Java BoardConnectivityQueries.getPin: nullptr if the component has no such pin. */
+    Pin* get_pin(int p_component_no, int p_pin_no) const;
+    /** Java BoardConnectivityQueries.getConnectedSets (empty if p_net_no <= 0). */
+    std::vector<ItemSet> get_connected_sets(int p_net_no) const;
+    /** Java RoutingBoardOperations.markAllChangedArea. */
+    void mark_all_changed_area();
+    /**
+     * Java RoutingBoardSearchFacade.checkMoveItem; p_ignore_items (may be null) receives p_item.
+     */
+    bool check_move_item(Item* p_item, const geometry::planar::IntVector& p_vector,
+                         std::set<Item*>* p_ignore_items);
+    /** Java RoutingBoardSearchFacade.checkChangeNet. */
+    bool check_change_net(Item* p_item, int p_new_net_no);
+    /** Java RoutingBoardSearchFacade.pickNearestRoutingItem (p_from_item may be null). */
+    Item* pick_nearest_routing_item(const geometry::planar::Point& p_location, int p_layer,
+                                    Item* p_from_item);
 
     /** Returns the board communication information. */
     Communication* communication() const { return board_communication_; }

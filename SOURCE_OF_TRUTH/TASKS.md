@@ -1200,10 +1200,11 @@ net classes, keepouts) equal Java's. T110 adds the count dump used as acceptance
   - spec: SOURCE_OF_TRUTH/plans/Phase5_board_gaps.md (section T504)
   - java: board/model/structure/{ShapeEntrySide,ShapeAndEntrySide}.java
   - result: audit done. ShapeEntrySide -> CalcFromSide, ShapeAndEntrySide -> CalcShapeAndFromSide are complete ports (all 4 ctors + NOT_CALCULATED, cutline start/end, fallbacks). One divergence fixed: Java Line.equals is direction-sensitive, C++ used equal-or-opposite in the cut-line border index lookup (could pick the trace's opposite side line); now requires same direction. 1373/1373 ctest green.
-- [ ] T505 | deps: - | Board facade audit: BoardConnectivityQueries, BoardItemRepository, RoutingBoardOperations, RoutingBoardSearchFacade, RoutingBoardUndoFacade
+- [x] T505 | deps: - | Board facade audit: BoardConnectivityQueries, BoardItemRepository, RoutingBoardOperations, RoutingBoardSearchFacade, RoutingBoardUndoFacade
   - spec: SOURCE_OF_TRUTH/plans/Phase5_board_gaps.md (section T505)
   - what: for each Java public method find the C++ RoutingBoard/BasicBoard equivalent; port the small
     gaps here, file tasks for the big ones.
+  - result: audit table in MIGRATION_board.md; added 12 RoutingBoard methods (component/connectivity queries, conduction areas, cumulative length, mark_all_changed_area, check_move_item, check_change_net, pick_nearest_routing_item). undo/redo documented as intentionally not ported (snapshots). Tests: RoutingBoardFacade_test.cpp (3).
 
 ## Phase 6 — End-to-end parity, one board per task
 

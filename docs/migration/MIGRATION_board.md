@@ -410,3 +410,18 @@ All Java DrillItemMover methods already live in `MoveDrillItemAlgo` (check, inse
 
 ## T504 — ShapeEntrySide / ShapeAndEntrySide audit
 `ShapeEntrySide` = `CalcFromSide`, `ShapeAndEntrySide` = `CalcShapeAndFromSide`; both fully ported and used by ShapeTraceEntries/ShoveTraceAlgo/ForcedPad/Via/MoveDrillItem. Fixed: the cut-line `borderLineIndex` lookup used `is_equal_or_opposite`, but Java `Line.equals` requires the same direction (positive projection), so the opposite parallel trace-side line could be matched.
+
+## T505 — Board facade audit (Java `board/facade/*` → C++ `RoutingBoard`)
+| Java | C++ |
+|---|---|
+| ConnectivityQueries.getConnectableItems | `RoutingBoard::get_connectable_items(int)` |
+| .connectableItemCount / getComponentItems / getComponentPins / getPin / getConnectedSets | **added** `connectable_item_count`, `get_component_items`, `get_component_pins`, `get_pin`, `get_connected_sets` |
+| ItemRepository.getOutline/getItem/getItems/getPins/getSmdPins/getVias/getTraces | `get_outline`, `get_item`, `get_items`, `get_pins`, `get_smd_pins`, `get_vias`, `get_traces` |
+| .getConductionAreas / cumulativeTraceLength / deleteAllTracksAndVias | **added** `get_conduction_areas`, `cumulative_trace_length`, `delete_all_tracks_and_vias` (uses `remove_item`; Java only edits the item list) |
+| .insertItem / removeItem / removeItems | `insert_item`/`add_item`, `remove_item`, `remove_items` |
+| Operations.startMarkingChangedArea / joinChangedArea / optChangedArea / removeItemsAndPullTight | same-named snake_case methods |
+| .markAllChangedArea | **added** `mark_all_changed_area` |
+| SearchFacade.checkTraceSegment (2 overloads) | `check_trace_segment` |
+| .checkMoveItem / checkChangeNet / pickNearestRoutingItem | **added** `check_move_item`, `check_change_net`, `pick_nearest_routing_item` (MoveComponent keeps its own simplified local copy) |
+| UndoFacade.deepCopy | `deep_copy` (T420) |
+| UndoFacade.undo / redo / applyUndoRedoSideEffects | NOT PORTED by design: C++ has no undoable item list on the board; Java uses them only via `BatchOptimizer` worker `undo(null)`, which C++ replaces with `BoardSnapshotManager` snapshots. |

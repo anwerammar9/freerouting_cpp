@@ -1780,3 +1780,306 @@ uint64_t RoutingBoard::state_hash() const
 }
 
 } // namespace freerouting::board
+
+// ---- board facade ports (T505): BoardConnectivityQueries / BoardItemRepository /
+// ---- RoutingBoardOperations / RoutingBoardSearchFacade ----
+
+namespace freerouting::board {
+
+namespace {
+// Java: instanceof Connectable (DrillItem, Trace, ConductionArea).
+bool is_connectable_item(const Item* p_item)
+{
+    return p_item->is_pin() || p_item->is_via() || p_item->is_trace()
+           || dynamic_cast<const ConductionArea*>(p_item) != nullptr;
+}
+} // namespace
+
+std::vector<ConductionArea*> RoutingBoard::get_conduction_areas() const
+{
+    std::vector<ConductionArea*> result;
+    for (auto* item : get_items())
+    {
+        if (auto* area = dynamic_cast<ConductionArea*>(item))
+        {
+            result.push_back(area);
+        }
+    }
+    return result;
+}
+
+double RoutingBoard::cumulative_trace_length() const
+{
+    double result = 0;
+    for (auto* item : get_items())
+    {
+        if (auto* trace = dynamic_cast<Trace*>(item))
+        {
+            result += trace->get_length();
+        }
+    }
+    return result;
+}
+
+void RoutingBoard::delete_all_tracks_and_vias()
+{
+    for (auto* item : get_items())
+    {
+        if (item->is_trace() || item->is_via())
+        {
+            remove_item(item);
+        }
+    }
+}
+
+int RoutingBoard::connectable_item_count(int p_net_no) const
+{
+    int result = 0;
+    for (auto* item : get_items())
+    {
+        if (is_connectable_item(item) && item->contains_net(p_net_no))
+        {
+            ++result;
+        }
+    }
+    return result;
+}
+
+std::vector<Item*> RoutingBoard::get_component_items(int p_component_no) const
+{
+    std::vector<Item*> result;
+    for (auto* item : get_items())
+    {
+        if (item->get_component_no() == p_component_no)
+        {
+            result.push_back(item);
+        }
+    }
+    return result;
+}
+
+std::vector<Pin*> RoutingBoard::get_component_pins(int p_component_no) const
+{
+    std::vector<Pin*> result;
+    for (auto* item : get_items())
+    {
+        auto* pin = dynamic_cast<Pin*>(item);
+        if (pin != nullptr && pin->get_component_no() == p_component_no)
+        {
+            result.push_back(pin);
+        }
+    }
+    return result;
+}
+
+Pin* RoutingBoard::get_pin(int p_component_no, int p_pin_no) const
+{
+    for (auto* item : get_items())
+    {
+        auto* pin = dynamic_cast<Pin*>(item);
+        if (pin != nullptr && pin->get_component_no() == p_component_no && pin->get_pin_no() == p_pin_no)
+        {
+            return pin;
+        }
+    }
+    return nullptr;
+}
+
+std::vector<ItemSet> RoutingBoard::get_connected_sets(int p_net_no) const
+{
+    std::vector<ItemSet> result;
+    if (p_net_no <= 0)
+    {
+        return result;
+    }
+    ItemSet items_to_handle;
+    for (auto* item : get_items())
+    {
+        if (is_connectable_item(item) && item->contains_net(p_net_no))
+        {
+            items_to_handle.insert(item);
+        }
+    }
+    while (!items_to_handle.empty())
+    {
+        Item* curr_item = *items_to_handle.begin();
+        ItemSet next_set = curr_item->get_connected_set(p_net_no);
+        for (Item* connected : next_set)
+        {
+            items_to_handle.erase(connected);
+        }
+        // Java parity: the first item is not necessarily in its own set if the net check fails;
+        // erase it so the loop always terminates.
+        items_to_handle.erase(curr_item);
+        result.push_back(std::move(next_set));
+    }
+    return result;
+}
+
+void RoutingBoard::mark_all_changed_area()
+{
+    using geometry::planar::FloatPoint;
+    start_marking_changed_area();
+    const geometry::planar::IntBox box = get_bounding_box();
+    const FloatPoint corners[4] = {box.ll.to_float(), FloatPoint(box.ur.x, box.ll.y), box.ur.to_float(),
+                                   FloatPoint(box.ll.x, box.ur.y)};
+    for (int layer = 0; layer < get_layer_count(); ++layer)
+    {
+        for (const FloatPoint& corner : corners)
+        {
+            join_changed_area(corner, layer);
+        }
+    }
+}
+
+bool RoutingBoard::check_move_item(Item* p_item, const geometry::planar::IntVector& p_vector,
+                                   std::set<Item*>* p_ignore_items)
+{
+    if (p_item->get_net_nos().size() > 1)
+    {
+        return false;
+    }
+    size_t contact_count = 0;
+    if (is_connectable_item(p_item))
+    {
+        contact_count = p_item->get_all_contacts().size();
+    }
+    if (p_item->is_trace() && contact_count > 0)
+    {
+        return false;
+    }
+    if (p_ignore_items != nullptr)
+    {
+        p_ignore_items->insert(p_item);
+    }
+    const geometry::planar::IntBox board_box = get_bounding_box();
+    for (int i = 0; i < p_item->tile_shape_count(); ++i)
+    {
+        const geometry::planar::TileShape* shape = p_item->get_tile_shape(i);
+        if (shape == nullptr)
+        {
+            return false;
+        }
+        std::unique_ptr<geometry::planar::TileShape> moved_shape = shape->translate_by(p_vector);
+        if (!moved_shape->is_contained_in(board_box))
+        {
+            return false;
+        }
+        std::set<Item*, TreeStorableLess> obstacles = overlapping_items_with_clearance(
+            *moved_shape, p_item->shape_layer(i), p_item->get_net_nos(), p_item->get_clearance_class());
+        for (Item* curr : obstacles)
+        {
+            if (p_ignore_items != nullptr)
+            {
+                if (p_ignore_items->count(curr) == 0 && curr->is_obstacle(p_item))
+                {
+                    return false;
+                }
+            }
+            else if (curr != p_item && curr->is_obstacle(p_item))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool RoutingBoard::check_change_net(Item* p_item, int p_new_net_no)
+{
+    const std::vector<int> net_nos{p_new_net_no};
+    for (int i = 0; i < p_item->tile_shape_count(); ++i)
+    {
+        const geometry::planar::TileShape* shape = p_item->get_tile_shape(i);
+        if (shape == nullptr)
+        {
+            continue;
+        }
+        std::set<Item*, TreeStorableLess> obstacles = overlapping_items_with_clearance(
+            *shape, p_item->shape_layer(i), net_nos, p_item->get_clearance_class());
+        for (Item* curr : obstacles)
+        {
+            if (curr != p_item && is_connectable_item(curr) && !curr->contains_net(p_new_net_no))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+Item* RoutingBoard::pick_nearest_routing_item(const geometry::planar::Point& p_location, int p_layer,
+                                              Item* p_from_item)
+{
+    using namespace geometry::planar;
+    const FloatPoint pick_location = p_location.to_float();
+    const IntPoint int_location = p_location.to_float().round();
+    IntBox point_shape = TileShape::get_instance(int_location);
+    std::set<SearchTreeObject*, TreeStorableLess> found = overlapping_objects(point_shape, p_layer);
+    double min_dist = std::numeric_limits<int>::max();
+    Item* nearest_item = nullptr;
+    std::optional<ItemSet> ignore_set;
+    for (SearchTreeObject* obj : found)
+    {
+        auto* curr_item = dynamic_cast<Item*>(obj);
+        if (curr_item == nullptr || !is_connectable_item(curr_item))
+        {
+            continue;
+        }
+        bool candidate_found = false;
+        double curr_distance = 0;
+        if (auto* curr_trace = dynamic_cast<PolylineTrace*>(curr_item))
+        {
+            if (p_layer < 0 || curr_trace->get_layer() == p_layer)
+            {
+                if (nearest_item != nullptr && (nearest_item->is_via() || nearest_item->is_pin()))
+                {
+                    continue;
+                }
+                curr_distance = curr_trace->polyline().distance(pick_location);
+                if (curr_distance < min_dist && curr_distance <= curr_trace->get_half_width())
+                {
+                    candidate_found = true;
+                }
+            }
+        }
+        else if (auto* curr_drill = dynamic_cast<DrillItem*>(curr_item))
+        {
+            if (p_layer < 0 || curr_drill->is_on_layer(p_layer))
+            {
+                curr_distance = curr_drill->get_center().to_float().distance(pick_location);
+                if (curr_distance < min_dist || (nearest_item != nullptr && nearest_item->is_trace()))
+                {
+                    candidate_found = true;
+                }
+            }
+        }
+        else if (auto* curr_area = dynamic_cast<ConductionArea*>(curr_item))
+        {
+            if ((p_layer < 0 || curr_area->get_layer() == p_layer) && nearest_item == nullptr)
+            {
+                candidate_found = true;
+                curr_distance = std::numeric_limits<int>::max();
+            }
+        }
+        if (candidate_found)
+        {
+            if (p_from_item != nullptr)
+            {
+                if (!ignore_set)
+                {
+                    ignore_set = p_from_item->get_connected_set(-1);
+                }
+                if (ignore_set->count(curr_item) > 0)
+                {
+                    continue;
+                }
+            }
+            min_dist = curr_distance;
+            nearest_item = curr_item;
+        }
+    }
+    return nearest_item;
+}
+
+} // namespace freerouting::board
