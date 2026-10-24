@@ -384,3 +384,6 @@ tree consistent incl. the out-of-range guard, first-corner reduction, last-corne
   square spanned by the check segment, so `calc_from_side` rejected free sides and often ended in `NOT_CALCULATED`
   (the source of `in_front_of_pad: p_from_side out of range`; Issue034 141 -> 78 of those). Guarded by
   `ForcedPadAlgoTest.CalcFromSideChecksTheThinSegmentOfADiagonalSide` (returns 4 instead of 1 without the fix).
+
+## T506b — ShapeSearchTree90Degree
+Ported in `src/board/ShapeSearchTree.cpp` (IntBox rooms, `restrain_shape_90`, box `calculate_tree_shapes`, `offset_shape(s)` via `Polyline::offset_box`). `SearchTreeManager::get_autoroute_tree` now picks it for `AngleRestriction::RIGHT`. Unlike the 45 tree, Java 90 has no divideLargeRoom and no equal-to-contained filter; kept.

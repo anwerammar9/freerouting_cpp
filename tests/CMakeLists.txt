@@ -289,6 +289,7 @@ if(BUILD_TESTS)
     set(DESIGNFORMS_TEST_SOURCES
         ${CMAKE_SOURCE_DIR}/src/designforms/specctra/DsnReader_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ShapeSearchTree45Degree_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/board/ShapeSearchTree90Degree_test.cpp
         ${CMAKE_SOURCE_DIR}/src/designforms/specctra/SessionWriter_test.cpp
         ${CMAKE_SOURCE_DIR}/src/designforms/specctra/SesReader_test.cpp
         ${CMAKE_SOURCE_DIR}/src/designforms/specctra/parser/SpecctraDsnStreamReader_test.cpp

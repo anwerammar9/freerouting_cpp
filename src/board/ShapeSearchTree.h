@@ -97,7 +97,7 @@ public:
      * The tree shapes of the lines p_from_no + 1 .. p_to_no - 1 of p_polyline. Port of Java
      * ShapeSearchTree.offsetShapes (Java overwrites it only in the 90 degree tree, T506b).
      */
-    std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> offset_shapes(
+    virtual std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> offset_shapes(
         const ::freerouting::geometry::planar::Polyline& p_polyline, int p_half_width, int p_from_no, int p_to_no) const;
 
     /**
@@ -382,6 +382,26 @@ class ShapeSearchTree90Degree : public ShapeSearchTree
 public:
     explicit ShapeSearchTree90Degree(BasicBoard* p_board, int p_compensated_clearance_class_no);
     ~ShapeSearchTree90Degree() override = default;
+
+    /** Java completeShape: IntBox free space rooms (no large room division, unlike the 45 degree tree). */
+    std::vector<CompleteShapePiece> complete_shape(const CompleteShapeInput& p_input) override;
+
+    std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> calculate_tree_shapes(
+        const DrillItem& p_drill_item) const override;
+    std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> calculate_tree_shapes(
+        const ObstacleArea& p_obstacle_area) const override;
+    std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> calculate_tree_shapes(
+        const BoardOutline& p_board_outline) const override;
+
+    std::unique_ptr<::freerouting::geometry::planar::TileShape> offset_shape(
+        const ::freerouting::geometry::planar::Polyline& p_polyline, int p_half_width, int p_no) const override;
+    std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> offset_shapes(
+        const ::freerouting::geometry::planar::Polyline& p_polyline, int p_half_width, int p_from_no,
+        int p_to_no) const override;
+
+    /** Java restrainShape(IncompleteFreeSpaceExpansionRoom, IntBox). */
+    static void restrain_shape_90(const CompleteShapePiece& p_room,
+        const ::freerouting::geometry::planar::IntBox& p_obstacle_shape, std::vector<CompleteShapePiece>& p_result);
 };
 
 /**

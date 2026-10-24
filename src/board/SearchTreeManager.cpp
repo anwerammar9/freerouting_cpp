@@ -86,10 +86,14 @@ ShapeSearchTree* SearchTreeManager::get_autoroute_tree(int p_clearance_class_no)
         }
     }
     // Create the tree based on the board's trace angle restriction: the 45 degree algorithm with
-    // 45 degree restriction. T506b: Java uses ShapeSearchTree90Degree with 90 degree restriction;
-    // until it is ported those boards use the generic tree like the unrestricted case.
+    // 45 degree restriction; the 90 degree algorithm with 90 degree restriction.
     ShapeSearchTree* curr_autoroute_tree = nullptr;
     if (board_ != nullptr
+        && board_->get_rules().get_trace_angle_restriction() == rules::AngleRestriction::RIGHT)
+    {
+        curr_autoroute_tree = new ShapeSearchTree90Degree(board_, p_clearance_class_no);
+    }
+    else if (board_ != nullptr
         && board_->get_rules().get_trace_angle_restriction() == rules::AngleRestriction::FORTY_FIVE)
     {
         curr_autoroute_tree = new ShapeSearchTree45Degree(board_, p_clearance_class_no);

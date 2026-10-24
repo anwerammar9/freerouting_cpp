@@ -1865,3 +1865,327 @@ void ShapeSearchTree::reuse_entries_after_cutout(PolylineTrace& p_from_trace, Po
 }
 
 } // namespace freerouting::board
+
+
+// ---------------------------------------------------------------------------------------------
+// ShapeSearchTree90Degree (Java board/searchtree/ShapeSearchTree90Degree.java)
+// ---------------------------------------------------------------------------------------------
+
+namespace freerouting::board {
+
+void ShapeSearchTree90Degree::restrain_shape_90(
+    const CompleteShapePiece& p_room, const fp::IntBox& p_obstacle_shape, std::vector<CompleteShapePiece>& p_result)
+{
+    // Port of Java ShapeSearchTree90Degree.restrainShape.
+    if (p_room.contained_shape == nullptr || p_room.contained_shape->is_empty())
+    {
+        logger::FRLogger::instance().trace("BoxShapeSearchTree.restrain_shape: shapeToBeContained is empty");
+        return;
+    }
+    const fp::IntBox room_shape = p_room.shape->bounding_box();
+    const fp::IntBox contained = p_room.contained_shape->bounding_box();
+    const fp::IntBox& obs = p_obstacle_shape;
+    int64_t cut_line_distance = 0;
+    bool have_restrained = false;
+    fp::IntBox restrained_shape;
+
+    if (room_shape.ll.x < obs.ur.x && room_shape.ur.x > obs.ur.x && room_shape.ur.y > obs.ll.y
+        && room_shape.ll.y < obs.ur.y)
+    {
+        // The right line segment of the obstacleShape intersects the interior of shape
+        const int64_t d = contained.ll.x - obs.ur.x;
+        if (d > cut_line_distance)
+        {
+            cut_line_distance = d;
+            restrained_shape = fp::IntBox(obs.ur.x, room_shape.ll.y, room_shape.ur.x, room_shape.ur.y);
+            have_restrained = true;
+        }
+    }
+    if (room_shape.ll.x < obs.ll.x && room_shape.ur.x > obs.ll.x && room_shape.ur.y > obs.ll.y
+        && room_shape.ll.y < obs.ur.y)
+    {
+        // The left line segment
+        const int64_t d = obs.ll.x - contained.ur.x;
+        if (d > cut_line_distance)
+        {
+            cut_line_distance = d;
+            restrained_shape = fp::IntBox(room_shape.ll.x, room_shape.ll.y, obs.ll.x, room_shape.ur.y);
+            have_restrained = true;
+        }
+    }
+    if (room_shape.ll.y < obs.ll.y && room_shape.ur.y > obs.ll.y && room_shape.ur.x > obs.ll.x
+        && room_shape.ll.x < obs.ur.x)
+    {
+        // The lower line segment
+        const int64_t d = obs.ll.y - contained.ur.y;
+        if (d > cut_line_distance)
+        {
+            cut_line_distance = d;
+            restrained_shape = fp::IntBox(room_shape.ll.x, room_shape.ll.y, room_shape.ur.x, obs.ll.y);
+            have_restrained = true;
+        }
+    }
+    if (room_shape.ll.y < obs.ur.y && room_shape.ur.y > obs.ur.y && room_shape.ur.x > obs.ll.x
+        && room_shape.ll.x < obs.ur.x)
+    {
+        // The upper line segment
+        const int64_t d = contained.ll.y - obs.ur.y;
+        if (d > cut_line_distance)
+        {
+            cut_line_distance = d;
+            restrained_shape = fp::IntBox(room_shape.ll.x, obs.ur.y, room_shape.ur.x, room_shape.ur.y);
+            have_restrained = true;
+        }
+    }
+    if (have_restrained)
+    {
+        CompleteShapePiece piece;
+        piece.shape = std::make_unique<fp::IntBox>(restrained_shape);
+        piece.contained_shape = std::make_unique<fp::IntBox>(contained);
+        p_result.push_back(std::move(piece));
+        return;
+    }
+
+    // Now shapeToBeContained intersects with the obstacleShape.
+    // shapeToBeContained and shape evtl. need to be divided in two.
+    const fp::IntBox is = contained.intersection(obs);
+    if (is.is_empty())
+    {
+        logger::FRLogger::instance().warn(
+            "BoxShapeSearchTree.restrain_shape: Intersection between obstacleShape and shapeToBeContained expected");
+        return;
+    }
+    bool have_shapes = false;
+    fp::IntBox new_shape1;
+    fp::IntBox new_shape2;
+    if (is.ll.x > room_shape.ll.x && is.ll.x == obs.ll.x && is.ll.x < room_shape.ur.x)
+    {
+        new_shape1 = fp::IntBox(room_shape.ll.x, room_shape.ll.y, is.ll.x, room_shape.ur.y);
+        new_shape2 = fp::IntBox(is.ll.x, room_shape.ll.y, room_shape.ur.x, room_shape.ur.y);
+        have_shapes = true;
+    }
+    else if (is.ur.x > room_shape.ll.x && is.ur.x == obs.ur.x && is.ur.x < room_shape.ur.x)
+    {
+        new_shape2 = fp::IntBox(room_shape.ll.x, room_shape.ll.y, is.ur.x, room_shape.ur.y);
+        new_shape1 = fp::IntBox(is.ur.x, room_shape.ll.y, room_shape.ur.x, room_shape.ur.y);
+        have_shapes = true;
+    }
+    else if (is.ll.y > room_shape.ll.y && is.ll.y == obs.ll.y && is.ll.y < room_shape.ur.y)
+    {
+        new_shape1 = fp::IntBox(room_shape.ll.x, room_shape.ll.y, room_shape.ur.x, is.ll.y);
+        new_shape2 = fp::IntBox(room_shape.ll.x, is.ll.y, room_shape.ur.x, room_shape.ur.y);
+        have_shapes = true;
+    }
+    else if (is.ur.y > room_shape.ll.y && is.ur.y == obs.ur.y && is.ur.y < room_shape.ur.y)
+    {
+        new_shape2 = fp::IntBox(room_shape.ll.x, room_shape.ll.y, room_shape.ur.x, is.ur.y);
+        new_shape1 = fp::IntBox(room_shape.ll.x, is.ur.y, room_shape.ur.x, room_shape.ur.y);
+        have_shapes = true;
+    }
+    if (have_shapes)
+    {
+        const fp::IntBox new_contained = contained.intersection(new_shape1);
+        if (new_contained.dimension() > 0)
+        {
+            CompleteShapePiece piece;
+            piece.shape = std::make_unique<fp::IntBox>(new_shape1);
+            piece.contained_shape = std::make_unique<fp::IntBox>(new_contained);
+            p_result.push_back(std::move(piece));
+            CompleteShapePiece rest;
+            rest.shape = std::make_unique<fp::IntBox>(new_shape2);
+            rest.contained_shape = std::make_unique<fp::IntBox>(contained.intersection(new_shape2));
+            restrain_shape_90(rest, obs, p_result);
+        }
+    }
+}
+
+std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree90Degree::complete_shape(
+    const CompleteShapeInput& p_input)
+{
+    // Port of Java ShapeSearchTree90Degree.completeShapeUnlocked.
+    std::vector<CompleteShapePiece> result;
+    if (p_input.contained_shape == nullptr)
+    {
+        logger::FRLogger::instance().warn("BoxShapeSearchTree.complete_shape: unexpected shapeToBeContained");
+        return result;
+    }
+    // The C++ engine may hold a box shaped room as a Simplex; bounding boxes are exact then.
+    const fp::IntBox shape_to_be_contained = p_input.contained_shape->bounding_box();
+    if (root == nullptr)
+    {
+        return result;
+    }
+    BasicBoard* board = get_board();
+    fp::IntBox start_shape = board != nullptr ? board->get_bounding_box() : fp::IntBox::EMPTY;
+    if (p_input.shape != nullptr)
+    {
+        if (!p_input.shape->is_IntBox())
+        {
+            logger::FRLogger::instance().warn("BoxShapeSearchTree.complete_shape: startShape of type IntBox expected");
+            return result;
+        }
+        start_shape = p_input.shape->bounding_box().intersection(start_shape);
+    }
+    fp::IntBox bounding_shape = start_shape;
+    const int room_layer = p_input.layer;
+    {
+        CompleteShapePiece start_room;
+        start_room.shape = std::make_unique<fp::IntBox>(start_shape);
+        start_room.contained_shape = std::make_unique<fp::IntBox>(shape_to_be_contained);
+        result.push_back(std::move(start_room));
+    }
+
+    std::vector<TreeNode*> stack;
+    stack.push_back(root);
+    while (!stack.empty())
+    {
+        TreeNode* curr_node = stack.back();
+        stack.pop_back();
+        if (curr_node == nullptr || curr_node->bounding_shape == nullptr
+            || !curr_node->bounding_shape->intersects(bounding_shape))
+        {
+            continue;
+        }
+        auto* curr_leaf = dynamic_cast<Leaf*>(curr_node);
+        if (curr_leaf == nullptr)
+        {
+            auto* inner = static_cast<InnerNode*>(curr_node);
+            stack.push_back(inner->first_child);
+            stack.push_back(inner->second_child);
+            continue;
+        }
+        auto* curr_object = static_cast<SearchTreeObject*>(curr_leaf->object);
+        if (curr_object == nullptr)
+        {
+            continue;
+        }
+        const int shape_index = curr_leaf->shape_index_in_object;
+        if (!curr_object->is_trace_obstacle(p_input.net_no) || curr_object->shape_layer(shape_index) != room_layer
+            || curr_object == p_input.ignore_object)
+        {
+            continue;
+        }
+        const fp::TileShape* curr_tree_shape = curr_object->get_tree_shape(*this, shape_index);
+        if (curr_tree_shape == nullptr)
+        {
+            continue;
+        }
+        const fp::IntBox curr_object_shape = curr_tree_shape->bounding_box();
+        std::vector<CompleteShapePiece> new_result;
+        fp::IntBox new_bounding_shape = fp::IntBox::EMPTY;
+        for (CompleteShapePiece& curr_room : result)
+        {
+            const fp::IntBox curr_shape = curr_room.shape->bounding_box();
+            if (curr_shape.overlaps(curr_object_shape))
+            {
+                if (curr_object->is_free_space_room() && p_input.ignore_shape != nullptr)
+                {
+                    const fp::IntBox intersection = curr_shape.intersection(curr_object_shape);
+                    if (java_tile_contains(*p_input.ignore_shape, intersection))
+                    {
+                        // ignore also all objects, whose intersection is contained in the
+                        // 2-dim overlap-door with the fromRoom.
+                        continue;
+                    }
+                }
+                restrain_shape_90(curr_room, curr_object_shape, new_result);
+                for (const CompleteShapePiece& tmp_room : new_result)
+                {
+                    new_bounding_shape = new_bounding_shape.union_with(tmp_room.shape->bounding_box());
+                }
+            }
+            else
+            {
+                new_bounding_shape = new_bounding_shape.union_with(curr_shape);
+                new_result.push_back(std::move(curr_room));
+            }
+        }
+        result = std::move(new_result);
+        bounding_shape = new_bounding_shape;
+    }
+    return result;
+}
+
+std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree90Degree::calculate_tree_shapes(
+    const DrillItem& p_drill_item) const
+{
+    // Port of Java ShapeSearchTree90Degree.calculateTreeShapes(DrillItem).
+    std::vector<std::shared_ptr<fp::TileShape>> result;
+    BasicBoard* board = get_board();
+    if (board == nullptr)
+    {
+        return result;
+    }
+    result.resize(static_cast<size_t>(p_drill_item.tile_shape_count()));
+    for (int i = 0; i < static_cast<int>(result.size()); ++i)
+    {
+        const fp::Shape* curr_shape = p_drill_item.get_shape(i);
+        std::unique_ptr<fp::Shape> hole_shape;
+        if (curr_shape == nullptr)
+        {
+            hole_shape = drill_hole_obstacle(board, p_drill_item);
+            curr_shape = hole_shape.get();
+        }
+        if (curr_shape == nullptr)
+        {
+            continue;
+        }
+        int offset_width =
+            clearance_compensation_value(p_drill_item.get_clearance_class(), p_drill_item.shape_layer(i));
+        offset_width += drill_hole_clearance_delta(
+            board, get_compensated_clearance_class_no(), p_drill_item, curr_shape, p_drill_item.shape_layer(i));
+        result[i] = std::make_shared<fp::IntBox>(curr_shape->bounding_box().offset(offset_width));
+    }
+    return result;
+}
+
+std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree90Degree::calculate_tree_shapes(
+    const ObstacleArea& p_obstacle_area) const
+{
+    std::vector<std::shared_ptr<fp::TileShape>> result = ShapeSearchTree::calculate_tree_shapes(p_obstacle_area);
+    for (auto& shape : result)
+    {
+        if (shape != nullptr)
+        {
+            shape = std::make_shared<fp::IntBox>(shape->bounding_box());
+        }
+    }
+    return result;
+}
+
+std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree90Degree::calculate_tree_shapes(
+    const BoardOutline& p_board_outline) const
+{
+    std::vector<std::shared_ptr<fp::TileShape>> result = ShapeSearchTree::calculate_tree_shapes(p_board_outline);
+    for (auto& shape : result)
+    {
+        if (shape != nullptr)
+        {
+            shape = std::make_shared<fp::IntBox>(shape->bounding_box());
+        }
+    }
+    return result;
+}
+
+std::unique_ptr<fp::TileShape> ShapeSearchTree90Degree::offset_shape(
+    const fp::Polyline& p_polyline, int p_half_width, int p_no) const
+{
+    return std::make_unique<fp::IntBox>(p_polyline.offset_box(p_half_width, p_no));
+}
+
+std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree90Degree::offset_shapes(
+    const fp::Polyline& p_polyline, int p_half_width, int p_from_no, int p_to_no) const
+{
+    // Port of Java ShapeSearchTree90Degree.offsetShapes.
+    const int from_no = std::max(p_from_no, 0);
+    const int to_no = std::min(p_to_no, static_cast<int>(p_polyline.arr.size()) - 1);
+    const int shape_count = std::max(to_no - from_no - 1, 0);
+    std::vector<std::shared_ptr<fp::TileShape>> result(static_cast<size_t>(shape_count));
+    for (int j = from_no; j < to_no - 1; ++j)
+    {
+        result[static_cast<size_t>(j - from_no)] = std::make_shared<fp::IntBox>(p_polyline.offset_box(p_half_width, j));
+    }
+    return result;
+}
+
+} // namespace freerouting::board
