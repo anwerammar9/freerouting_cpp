@@ -71,16 +71,15 @@ TEST_P(BatchFanoutOracleTest, RunsOnJavasInputs)
     EXPECT_LE(summary.escape_statistics.escaped_count, summary.escape_statistics.total_smd_pins);
     EXPECT_GT(board->get_vias().size(), static_cast<std::size_t>(expected.find("vias_before")->as_long()));
 
-    // The C++ outcome next to Java's, for the parity work (see the disabled test below).
+    // The C++ outcome next to Java's, for the parity work (see the exact test below).
     RecordProperty("java_escaped", static_cast<int>(expected.find("escaped")->as_long()));
     RecordProperty("cpp_escaped", summary.escape_statistics.escaped_count);
     RecordProperty("java_vias_after", static_cast<int>(expected.find("vias_after")->as_long()));
     RecordProperty("cpp_vias_after", static_cast<int>(board->get_vias().size()));
 }
 
-// Exact parity of the outcome. Disabled until the maze search matches Java (the fanout itself is
-// a faithful port; the remaining differences come from the router core, see TASKS.md T612).
-TEST_P(BatchFanoutOracleTest, DISABLED_MatchesTheJavaOutcomeExactly)
+// Exact parity of the outcome (T611f): passes, escaped pins, vias and traces equal Java's on all boards.
+TEST_P(BatchFanoutOracleTest, MatchesTheJavaOutcomeExactly)
 {
     Run run;
     load(run, GetParam());

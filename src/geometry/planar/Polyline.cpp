@@ -235,9 +235,18 @@ IntPoint Polyline::corner(int p_no) const
         return IntPoint(0, 0);
     }
     int no = std::clamp(p_no, 0, static_cast<int>(arr.size()) - 2);
-    const FloatPoint approx = arr[no].intersection_approx(arr[no + 1]);
-    return IntPoint(static_cast<int64_t>(std::llround(approx.x)),
-                    static_cast<int64_t>(std::llround(approx.y)));
+    // Java parity: callers round the exact corner with `corner(no).toFloat().round()`, i.e.
+    // Math.round of the rational coordinates (halves go towards +infinity, not away from zero).
+    const std::unique_ptr<Point> exact = arr[no].intersection(arr[no + 1]);
+    if (const auto* int_point = dynamic_cast<const IntPoint*>(exact.get()))
+    {
+        return *int_point;
+    }
+    if (exact != nullptr)
+    {
+        return exact->to_float().round();
+    }
+    return arr[no].intersection_approx(arr[no + 1]).round();
 }
 
 std::unique_ptr<Point> Polyline::corner_exact(int p_no) const

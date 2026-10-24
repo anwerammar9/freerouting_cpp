@@ -42,7 +42,9 @@ std::unique_ptr<geometry::planar::TileShape> expandable_shape(ExpandableObject* 
 {
     if (auto* door = dynamic_cast<ExpansionDoor*>(p_object))
     {
-        return door->get_shape_tile();
+        // get_shape_exact() is virtual: a TargetItemExpansionDoor has its own shape (the item's tree
+        // shape intersected with the room), the ExpansionDoor::get_shape_tile() of its base is empty.
+        return door->get_shape_exact();
     }
     if (auto* drill = dynamic_cast<ExpansionDrill*>(p_object))
     {

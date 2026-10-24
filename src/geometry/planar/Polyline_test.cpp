@@ -237,6 +237,25 @@ TEST(PolylineOffsetShapeTest, FortyFiveDegreeSegmentGivesAnIntOctagon)
     EXPECT_EQ(oct->right_top, 2071);
 }
 
+TEST_F(PolylineTest, CornerRoundsHalvesTowardsPositiveInfinityLikeJavaMathRound)
+{
+    // y = x meets y = -x - 1 at (-0.5, -0.5): Java Math.round gives (0, 0), std::llround (-1, -1).
+    const Polyline polyline(std::vector<Line>{Line(IntPoint(0, 10), IntPoint(1, 10)),
+                                              Line(IntPoint(0, 0), IntPoint(1, 1)),
+                                              Line(IntPoint(0, -1), IntPoint(1, -2))});
+    EXPECT_EQ(polyline.corner(1), IntPoint(0, 0));
+}
+
+TEST_F(PolylineTest, LineTranslateUsesTheGcdNormalizedDirectionLikeJava)
+{
+    // Java Line.direction() is normalized by the gcd: the 45 degree line is translated with the
+    // vector (1, -1) and 5768.93... * sqrt(2) = 8158.500000000001 rounds to 8159. The raw
+    // difference (6794, -6794) gives exactly 8158.5, which rounds to 8158.
+    const Line line(IntPoint(1427550, -1060544), IntPoint(1434344, -1067338));
+    const Line translated = line.translate(5768.930674310448);
+    EXPECT_EQ(translated.a, IntPoint(1427550 + 8159, -1060544));
+}
+
 } // namespace
 } // namespace planar
 } // namespace geometry

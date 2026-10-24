@@ -67,7 +67,7 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
     {
         return true;
     }
-    auto* from_door = dynamic_cast<ExpansionDoor*>(p_list_element.door);
+    auto* from_door = as_expansion_door(p_list_element.door);
     if (from_door == nullptr)
     {
         return true;

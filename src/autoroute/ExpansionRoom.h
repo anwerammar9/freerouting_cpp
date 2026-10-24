@@ -391,4 +391,18 @@ private:
     MazeSearchElement maze_search_info_;
 };
 
+/**
+ * Java `object instanceof ExpansionDoor`. The C++ TargetItemExpansionDoor derives from ExpansionDoor,
+ * while the Java one only implements ExpandableObject, so a plain dynamic_cast<ExpansionDoor*> would
+ * also accept target doors (and e.g. apply the destination pin neckdown to a start pin door).
+ */
+inline ExpansionDoor* as_expansion_door(ExpandableObject* p_object)
+{
+    if (dynamic_cast<TargetItemExpansionDoor*>(p_object) != nullptr)
+    {
+        return nullptr;
+    }
+    return dynamic_cast<ExpansionDoor*>(p_object);
+}
+
 } // namespace freerouting::autoroute

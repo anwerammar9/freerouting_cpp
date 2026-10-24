@@ -191,7 +191,7 @@ std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_cor
         return result;
     }
     const BacktrackElement& current_to_info = backtrack_array_[current_to_door_index_];
-    auto* current_to_door = dynamic_cast<ExpansionDoor*>(current_to_info.door);
+    auto* current_to_door = as_expansion_door(current_to_info.door);
     if (current_to_door == nullptr)
     {
         logger::FRLogger::instance().warn(

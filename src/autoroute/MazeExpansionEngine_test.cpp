@@ -554,3 +554,14 @@ TEST(MazeExpansionEngineTest, InvalidateDrillPagesKeepsPageGeometry)
     engine.invalidate_drill_pages(page_shape);
     EXPECT_EQ(page->get_shape(), page_shape);
 }
+
+// Java `instanceof ExpansionDoor` is false for a TargetItemExpansionDoor (it only implements
+// ExpandableObject); the C++ class derives from ExpansionDoor, so plain dynamic_cast accepts it.
+TEST(MazeExpansionEngineAsExpansionDoor, ATargetItemDoorIsNotAnExpansionDoor)
+{
+    fr::autoroute::TargetItemExpansionDoor target_door(nullptr, nullptr, 0, nullptr);
+    fr::autoroute::ExpansionDoor plain_door(nullptr, nullptr, 2);
+    EXPECT_EQ(fr::autoroute::as_expansion_door(&target_door), nullptr);
+    EXPECT_EQ(fr::autoroute::as_expansion_door(&plain_door), &plain_door);
+    EXPECT_EQ(fr::autoroute::as_expansion_door(nullptr), nullptr);
+}

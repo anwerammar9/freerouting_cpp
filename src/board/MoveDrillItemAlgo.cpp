@@ -358,27 +358,6 @@ std::vector<geometry::planar::IntPoint> MoveDrillItemAlgo::try_shove_via_points(
             try_via_centers.emplace_back(curr_via_center.x + rounded.x, curr_via_center.y + rounded.y);
         }
     }
-    if (p_via->get_id() == 400)
-    {
-        auto oct = [](const geometry::planar::IntOctagon& o) {
-            return std::to_string(o.left) + "," + std::to_string(o.bottom) + "," + std::to_string(o.right)
-                + "," + std::to_string(o.top) + "," + std::to_string(o.left_top) + ","
-                + std::to_string(o.right_bottom) + "," + std::to_string(o.left_bottom) + ","
-                + std::to_string(o.right_top);
-        };
-        std::string centers;
-        for (const auto& c : try_via_centers)
-        {
-            centers += "[" + std::to_string(c.x) + "," + std::to_string(c.y) + "]";
-        }
-        logger::FRLogger::instance().trace("DBG_TSVP400 layer=" + std::to_string(p_layer)
-            + " ext=" + std::to_string(p_extended_check ? 1 : 0)
-            + " center=[" + std::to_string(curr_via_center.x) + "," + std::to_string(curr_via_center.y) + "]"
-            + " shove_dist=" + std::to_string(shove_distance)
-            + " obstacle_oct=[" + oct(p_obstacle_shape.bounding_octagon()) + "]"
-            + " via_oct=[" + oct(curr_via_shape->bounding_octagon()) + "]"
-            + " tries=" + centers);
-    }
     return try_via_centers;
 }
 

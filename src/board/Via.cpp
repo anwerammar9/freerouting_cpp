@@ -124,13 +124,6 @@ void DrillItem::move_by(const geometry::planar::Vector& p_vector)
     const fp::FloatPoint float_vector = p_vector.to_float();
     const fp::IntPoint new_center(old_center.x + static_cast<int64_t>(std::llround(float_vector.x)),
                                   old_center.y + static_cast<int64_t>(std::llround(float_vector.y)));
-    if (get_id() == 400)
-    {
-        logger::FRLogger::instance().trace("DBG_MOVE400 old=[" + std::to_string(old_center.x) + ","
-            + std::to_string(old_center.y) + "] vecClass=" + typeid(p_vector).name() + " vec=["
-            + std::to_string(float_vector.x) + "," + std::to_string(float_vector.y) + "] new=["
-            + std::to_string(new_center.x) + "," + std::to_string(new_center.y) + "]");
-    }
     if (board != nullptr && board->get_search_tree_manager() != nullptr)
     {
         board->get_search_tree_manager()->remove(this);

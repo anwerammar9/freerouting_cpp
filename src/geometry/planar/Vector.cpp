@@ -451,7 +451,12 @@ Line Line::translate(double p_dist) const
     {
         return *this;
     }
-    const IntVector v = direction();
+    // Java parity: Line.direction() is the gcd-normalized direction, so the floating point
+    // arithmetic below runs on the reduced vector (e.g. (1,-1) for a 45 degree line); the raw
+    // difference b - a rounds differently at exact halves.
+    const IntVector raw_v = direction();
+    const int64_t gcd = std::gcd(std::abs(raw_v.x), std::abs(raw_v.y));
+    const IntVector v = gcd > 1 ? IntVector(raw_v.x / gcd, raw_v.y / gcd) : raw_v;
     const double vxvx = static_cast<double>(v.x) * static_cast<double>(v.x);
     const double vyvy = static_cast<double>(v.y) * static_cast<double>(v.y);
     const double length = std::sqrt(vxvx + vyvy);

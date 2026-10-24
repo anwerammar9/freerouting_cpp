@@ -665,7 +665,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
 
     double half_width = compensated_trace_half_width_for_layer(layer_index);
     bool current_door_is_small = false;
-    if (auto* current_door = dynamic_cast<ExpansionDoor*>(p_list_element.door))
+    if (auto* current_door = as_expansion_door(p_list_element.door))
     {
         double half_width_add = half_width + AutorouteEngine::TRACE_WIDTH_TOLERANCE;
         if (control_.with_neckdown)
@@ -928,7 +928,7 @@ bool MazeSearchAlgo::expand_to_target_doors(const MazeListElement& p_list_elemen
     if (p_current_door_is_small)
     {
         bool enter_through_small_door = false;
-        if (auto* door = dynamic_cast<ExpansionDoor*>(p_list_element.door))
+        if (auto* door = as_expansion_door(p_list_element.door))
         {
             CompleteExpansionRoom* from_room = door->other_room(next_room);
             if (dynamic_cast<ObstacleExpansionRoom*>(from_room) != nullptr)

@@ -270,7 +270,7 @@ bool MazeRipupResolver::check_leaving_ripped_item(const MazeListElement& p_list_
     {
         return false;
     }
-    auto* current_door = dynamic_cast<ExpansionDoor*>(p_list_element.door);
+    auto* current_door = as_expansion_door(p_list_element.door);
     if (current_door == nullptr)
     {
         return false;
