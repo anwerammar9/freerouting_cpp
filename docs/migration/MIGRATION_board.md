@@ -387,3 +387,14 @@ tree consistent incl. the out-of-range guard, first-corner reduction, last-corne
 
 ## T506b — ShapeSearchTree90Degree
 Ported in `src/board/ShapeSearchTree.cpp` (IntBox rooms, `restrain_shape_90`, box `calculate_tree_shapes`, `offset_shape(s)` via `Polyline::offset_box`). `SearchTreeManager::get_autoroute_tree` now picks it for `AngleRestriction::RIGHT`. Unlike the 45 tree, Java 90 has no divideLargeRoom and no equal-to-contained filter; kept.
+## T611i: item type filters (2026-10-24)
+
+- `Item::is_selected_by_filter` is a virtual that selected everything; Java's `Trace`, `Via`, `Pin` and `BoardOutline` each
+  select only their own `SelectableChoices` (after `is_selected_by_fixed_filter`). The missing overrides made
+  `OptViaAlgo::opt_via_location` (`pick_items(..., VIAS)`) pick a trace and stop its via recursion, so vias were optimised one
+  step per call instead of to their optimum and the whole Issue034 route diverged from Java after the first changed-area
+  optimisation. With the overrides Issue034 has 0 DRC violations (was 13 dangling vias). Guard:
+  `OptViaAlgoTest.ViaIsSelectedOnlyByTheViasFilter`.
+- Debugging recipe that found it: `-mp 1` TRACE logs of both ports, compare the `compare_trace_opt_changed_area_after ... delta=`
+  sequence (first differing delta), then temporary traces in `TraceTightener.optChangedArea` / `ViaOptimizer.optViaLocation` on both sides.
+

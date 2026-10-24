@@ -1,4 +1,5 @@
 #include "board/Via.h"
+#include "board/ItemSelectionFilter.h"
 
 #include <algorithm>
 #include <cmath>
@@ -413,6 +414,15 @@ std::unique_ptr<Item> Via::copy(int p_id_no) const
 {
     return std::make_unique<Via>(padstack_, get_center(), net_nos_, clearance_class_,
                                  p_id_no, component_no_, fixed_state_, attach_allowed_, board_);
+}
+
+bool Via::is_selected_by_filter(const ItemSelectionFilter& p_filter) const
+{
+    if (!is_selected_by_fixed_filter(p_filter))
+    {
+        return false;
+    }
+    return p_filter.is_selected(ItemSelectionFilter::SelectableChoices::VIAS);
 }
 
 std::string Via::to_string() const

@@ -1,4 +1,5 @@
 #include "board/Trace.h"
+#include "board/ItemSelectionFilter.h"
 
 #include "board/BasicBoard.h"
 #include "board/ComponentObstacleArea.h"
@@ -409,6 +410,15 @@ std::vector<PolylineTrace*> Trace::split(const geometry::planar::IntOctagon* p_c
         return {poly_trace};
     }
     return {};
+}
+
+bool Trace::is_selected_by_filter(const ItemSelectionFilter& p_filter) const
+{
+    if (!is_selected_by_fixed_filter(p_filter))
+    {
+        return false;
+    }
+    return p_filter.is_selected(ItemSelectionFilter::SelectableChoices::TRACES);
 }
 
 } // namespace board

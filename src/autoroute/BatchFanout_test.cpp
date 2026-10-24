@@ -7,12 +7,17 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "board/PolylineTrace.h"
 #include "board/RoutingBoard.h"
+#include "board/Via.h"
 #include "core/RoutingJob.h"
 #include "management/HeadlessBoardManager.h"
 #include "settings/Json.h"
@@ -85,6 +90,37 @@ TEST_P(BatchFanoutOracleTest, MatchesTheJavaOutcomeExactly)
     load(run, GetParam());
     const BatchFanout::FanoutRunSummary summary =
         BatchFanout::fanout_board(run.board, &run.job.router_settings, nullptr);
+    // FANOUT_DUMP=<file>: write the sorted vias/traces in the format of tools/java_ref/FanoutDump.java.
+    if (const char* dump_path = std::getenv("FANOUT_DUMP"))
+    {
+        std::vector<std::string> lines;
+        char buf[256];
+        for (board::Via* via : run.board->get_vias())
+        {
+            const geometry::planar::FloatPoint c = via->get_center().to_float();
+            std::snprintf(buf, sizeof buf, "VIA net=%d %.2f %.2f", via->get_net_no(0), c.x, c.y);
+            lines.emplace_back(buf);
+        }
+        for (board::Trace* trace : run.board->get_traces())
+        {
+            std::snprintf(buf, sizeof buf, "TRACE net=%d L=%d hw=%d", trace->get_net_no(0), trace->get_layer(),
+                          trace->get_half_width());
+            std::string line = buf;
+            for (int i = 0; i < trace->corner_count(); ++i)
+            {
+                const geometry::planar::FloatPoint c = trace->corner(i).to_float();
+                std::snprintf(buf, sizeof buf, " (%.2f,%.2f)", c.x, c.y);
+                line += buf;
+            }
+            lines.push_back(line);
+        }
+        std::sort(lines.begin(), lines.end());
+        std::ofstream out(dump_path);
+        for (const std::string& l : lines)
+        {
+            out << l << "\n";
+        }
+    }
     EXPECT_EQ(run.expected.find("completed_passes")->as_long(), summary.completed_pass_count);
     EXPECT_EQ(run.expected.find("escaped")->as_long(), summary.escape_statistics.escaped_count);
     EXPECT_EQ(run.expected.find("vias_after")->as_long(), static_cast<long long>(run.board->get_vias().size()));

@@ -838,6 +838,21 @@ stacking the rest of the pipeline on top.
     (Java shoves left/right with ids=1 n=3 where C++ makes no call) -> the fanout maze search order differs slightly.
     Next: compare vias/trace corners after fanout (not only counts) between Java and C++ on Issue034 and fix the first difference
     (net 14 / JP4-1), then re-measure Issue034 with the Java DRC.
+  - progress (2026-10-24, second pass): ROOT CAUSE FOUND AND FIXED: `Item::is_selected_by_filter` returned true for every item and
+    `Trace`, `Via`, `Pin` and `BoardOutline` had no override (Java has one each: TRACES / VIAS / PINS / BOARD_OUTLINE after the
+    fixed/unfixed check). `OptViaAlgo::opt_via_location` picks "the vias at the new location" with a VIAS filter, got the trace
+    first (higher id) and its recursion returned at once, so vias were moved one step per pass instead of to their optimum
+    (Java: via 1012 of net 39 recurses 5 times to (440690,-446723)). That changed the geometry after the first changed-area
+    optimisation (net 1 delta 14 vs 6 item ids) and everything after it, incl. the net 14 corner above (the fanout stage itself
+    was identical: tools/java_ref FanoutDump-style dump of vias+corners, equal to Java on Issue034; `--router.enabled=false`
+    SES of both are token-equal). Added overrides + OptViaAlgoTest.ViaIsSelectedOnlyByTheViasFilter. Also `BatchFanout_test`
+    writes the sorted vias/trace corners to $FANOUT_DUMP (same format as a Java dump of the same) for such comparisons.
+    Java 2.5 DRC (`-drc`) with `-mt 1`, default passes: Issue034 0 violations (was 13 via_dangling; Java 2.1 had 1), but still
+    2 unconnectedItems (1 incomplete connection; Java 0); Issue026/Issue558 clean, Issue143 3 track_dangling (was 6).
+    Wires/vias in SES 368/49 (Java 2.1: 363/58). ctest 1365/1365.
+    Left: the 1 incomplete connection. Next: diff the opt_changed_area sequence again (grep `compare_trace_opt_changed_area_after`
+    in both TRACE logs, `-mp 1`; the first line whose delta differs is the next divergence; `OCA`-style traces of the objects visited
+    in TraceTightener.optChangedArea / ViaOptimizer.optViaLocation, temporarily patched into both sides, located this one in 4 runs).
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 

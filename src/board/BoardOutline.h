@@ -27,6 +27,7 @@ public:
         int p_id_no, BasicBoard* p_board);
 
     std::unique_ptr<Item> copy(int p_id_no) const override;
+    bool is_selected_by_filter(const ItemSelectionFilter& p_filter) const override;
 
     int tile_shape_count() const override;
     int shape_layer(int p_index) const override;

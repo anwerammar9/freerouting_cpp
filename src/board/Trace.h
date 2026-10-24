@@ -67,6 +67,7 @@ public:
     ItemSet get_start_contacts() const;
     ItemSet get_end_contacts() const;
     std::vector<Item*> get_normal_contacts() const override;
+    bool is_selected_by_filter(const ItemSelectionFilter& p_filter) const override;
 
     // ---- Trace-specific overrides of Item virtuals ----
 

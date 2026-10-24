@@ -23,6 +23,7 @@ public:
         BasicBoard* p_board);
 
     bool is_pin() const override { return true; }
+    bool is_selected_by_filter(const ItemSelectionFilter& p_filter) const override;
     std::unique_ptr<Item> copy(int p_id_no) const override;
 
     /**

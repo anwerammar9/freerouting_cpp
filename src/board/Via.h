@@ -193,6 +193,7 @@ public:
     bool is_tail() const override;
 
     std::unique_ptr<Item> copy(int p_id_no) const override;
+    bool is_selected_by_filter(const ItemSelectionFilter& p_filter) const override;
 
     std::string to_string() const override;
 

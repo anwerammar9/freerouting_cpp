@@ -1,4 +1,5 @@
 #include "board/Pin.h"
+#include "board/ItemSelectionFilter.h"
 
 #include <algorithm>
 #include <cmath>
@@ -719,6 +720,15 @@ bool Pin::is_obstacle(const Item* p_other) const
     }
     // Same-net vias must be allowed to contact SMD pins during fanout.
     return !drill_allowed() || dynamic_cast<const Via*>(p_other) == nullptr;
+}
+
+bool Pin::is_selected_by_filter(const ItemSelectionFilter& p_filter) const
+{
+    if (!is_selected_by_fixed_filter(p_filter))
+    {
+        return false;
+    }
+    return p_filter.is_selected(ItemSelectionFilter::SelectableChoices::PINS);
 }
 
 } // namespace freerouting::board
