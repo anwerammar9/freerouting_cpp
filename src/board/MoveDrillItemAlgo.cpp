@@ -26,6 +26,7 @@
 
 namespace freerouting::board {
 
+// Port of Java DrillItemMover.check
 bool MoveDrillItemAlgo::check(DrillItem* p_drill_item,
                               const geometry::planar::Vector& p_vector,
                               int p_max_recursion_depth,
@@ -103,6 +104,7 @@ bool MoveDrillItemAlgo::check(DrillItem* p_drill_item,
     return true;
 }
 
+// Port of Java DrillItemMover.insert
 bool MoveDrillItemAlgo::insert(DrillItem* p_drill_item,
                                 const geometry::planar::Vector& p_vector,
                                 int p_max_recursion_depth,
@@ -170,6 +172,7 @@ bool MoveDrillItemAlgo::insert(DrillItem* p_drill_item,
     return true;
 }
 
+// Port of Java DrillItemMover.shoveVias
 bool MoveDrillItemAlgo::shove_vias(const geometry::planar::TileShape& p_obstacle_shape,
                                     const CalcFromSide* p_from_side,
                                     int p_layer,
@@ -273,6 +276,7 @@ std::vector<geometry::planar::IntPoint> try_via_centers = try_shove_via_points(p
     return true;
 }
 
+// Port of Java DrillItemMover.tryShoveViaPoints
 std::vector<geometry::planar::IntPoint> MoveDrillItemAlgo::try_shove_via_points(
     const geometry::planar::TileShape& p_obstacle_shape,
     int p_layer,

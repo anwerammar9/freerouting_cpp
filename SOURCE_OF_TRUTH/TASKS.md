@@ -1192,9 +1192,10 @@ net classes, keepouts) equal Java's. T110 adds the count dump used as acceptance
   - spec: SOURCE_OF_TRUTH/plans/Phase5_board_gaps.md (section T502)
   - java: board/model/items/Pin.java
   - result: audit done; shapes, exit restrictions, min/max width, name, center, is_obstacle, copy already matched. Added rotate_approx, change_placement_side, get_swappable_pins, swap (+Pin_swap_test, 1 test). Build + 1370 ctest green.
-- [ ] T503 | deps: - | DrillItemMover
+- [x] T503 | deps: - | DrillItemMover
   - spec: SOURCE_OF_TRUTH/plans/Phase5_board_gaps.md (section T503)
   - java: board/actions/DrillItemMover.java (326)
+  - result: audit found all 4 DrillItemMover methods (check, insert, shoveVias, tryShoveViaPoints) already ported in MoveDrillItemAlgo; added "Port of" comments, MoveDrillItemAlgo_test.cpp (2 tests), CSV row -> ported. Minor non-behavioural diff: check/insert translate the bounding octagon instead of the box under 90-degree rules. ctest 1373/1373.
 - [ ] T504 | deps: - | ShapeEntrySide / ShapeAndEntrySide audit (verify against ShapeTraceEntries / CalcFromSide; port what is absent)
   - spec: SOURCE_OF_TRUTH/plans/Phase5_board_gaps.md (section T504)
   - java: board/model/structure/{ShapeEntrySide,ShapeAndEntrySide}.java

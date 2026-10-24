@@ -403,3 +403,7 @@ Ported in `src/board/ShapeSearchTree.cpp` (IntBox rooms, `restrain_shape_90`, bo
 All Java Pin methods now have C++ counterparts (GUI/serialisation excluded). Added `rotate_approx`,
 `change_placement_side` (invalidate center + derived data), `get_swappable_pins` (sorted by item id, scans
 `board->get_items()` like Java getPin), `swap`. Test: `Pin_swap_test.cpp`.
+
+## T503 — DrillItemMover
+
+All Java DrillItemMover methods already live in `MoveDrillItemAlgo` (check, insert, shove_vias, try_shove_via_points); audited, annotated, and covered by `MoveDrillItemAlgo_test.cpp`.

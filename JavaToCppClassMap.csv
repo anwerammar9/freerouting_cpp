@@ -71,7 +71,7 @@ autoroute.pipeline,NamedAlgorithm,java/app/freerouting/autoroute/pipeline/NamedA
 autoroute.pipeline,NamedAlgorithmType,java/app/freerouting/autoroute/pipeline/NamedAlgorithmType.java,NamedAlgorithmType,src/autoroute/NamedAlgorithmType.h,ported,
 autoroute.pipeline,RoutingPipeline,java/app/freerouting/autoroute/pipeline/RoutingPipeline.java,,,pending,
 autoroute.pipeline,TaskState,java/app/freerouting/autoroute/pipeline/TaskState.java,TaskState,src/autoroute/TaskState.h,ported,
-board.actions,DrillItemMover,java/app/freerouting/board/actions/DrillItemMover.java,,,pending,
+board.actions,DrillItemMover,java/app/freerouting/board/actions/DrillItemMover.java,MoveDrillItemAlgo,src/board/MoveDrillItemAlgo.h,ported,
 board.actions,ForcedPadRouter,java/app/freerouting/board/actions/ForcedPadRouter.java,ForcedPadAlgo,src/board/ForcedPadAlgo.h,ported,
 board.actions,ForcedViaInserter,java/app/freerouting/board/actions/ForcedViaInserter.java,ForcedViaAlgo,src/board/ForcedViaAlgo.h,ported,
 board.actions,ItemIdGenerator,java/app/freerouting/board/actions/ItemIdGenerator.java,,,pending,
