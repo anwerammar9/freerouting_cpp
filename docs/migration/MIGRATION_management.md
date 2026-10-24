@@ -73,3 +73,6 @@
 - Gotcha: a Java `Circle` area is a C++ `geometry::planar::CircleArea`; `dynamic_pointer_cast<Circle>` on an `Area`
   never matches.
 
+
+## T601 (E2E empty_board)
+- empty_board.dsn headless run matches Java: SES byte-identical, load counts equal, exit 0, e2e_compare row ok (0 wires / 0 vias). No code change was needed.

@@ -1212,7 +1212,8 @@ For each board: run `tools/e2e_compare.sh`, find the **first** divergence from J
 connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C++ routes the board with
 #unrouted equal to Java and a valid SES (wire/via counts within ±10% of Java). Update E2E_STATUS.md.
 
-- [ ] T601 | deps: T001,T117,T202,T415,T008,T611,T506a | E2E: empty_board.dsn
+- [x] T601 | deps: T001,T117,T202,T415,T008,T611,T506a | E2E: empty_board.dsn
+  - result: G4 holds for empty_board. `freerouting -de empty_board.dsn -do x.ses -mt 1 -mp 100` exits 0 in ~0.1 s; SES is byte-identical to the Java jar's SES (session/base_design names without extension, 0 wires/vias); load counts match tests/data/expected/empty_board.dsn.counts.json (only the `file` path differs). e2e_compare.sh row: ok, 0/0 wires, 0/0 vias. No code change needed. (Detailed-log first_divergence not run: Java side logs nothing comparable for a board with no nets.)
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T601)
 - [ ] T602 | deps: T601 | E2E: Issue034-Green14SegLED.dsn
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T602)
