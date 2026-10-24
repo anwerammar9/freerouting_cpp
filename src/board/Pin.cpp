@@ -16,6 +16,7 @@
 #include "board/Padstacks.h"
 #include "board/RoutingBoard.h"
 #include "board/Package.h"
+#include "board/LogicalPart.h"
 #include "geometry/planar/ConvexTileShape.h"
 #include "geometry/planar/Direction.h"
 #include "geometry/planar/FortyfiveDegreeDirection.h"
@@ -729,6 +730,95 @@ bool Pin::is_selected_by_filter(const ItemSelectionFilter& p_filter) const
         return false;
     }
     return p_filter.is_selected(ItemSelectionFilter::SelectableChoices::PINS);
+}
+
+} // namespace freerouting::board
+
+namespace freerouting::board {
+
+void Pin::rotate_approx(double p_angle_in_degree, const geometry::planar::FloatPoint& p_pole)
+{
+    (void)p_angle_in_degree;
+    (void)p_pole;
+    center_is_set_ = false;
+    clear_derived_data();
+}
+
+void Pin::change_placement_side(const geometry::planar::IntPoint& p_pole)
+{
+    (void)p_pole;
+    center_is_set_ = false;
+    clear_derived_data();
+}
+
+std::vector<Pin*> Pin::get_swappable_pins() const
+{
+    std::vector<Pin*> result;
+    const Component* component = get_component();
+    if (component == nullptr)
+    {
+        return result;
+    }
+    const LogicalPart* logical_part = component->get_logical_part();
+    if (logical_part == nullptr)
+    {
+        return result;
+    }
+    const LogicalPart::PartPin* this_part_pin = logical_part->get_pin(pin_no_);
+    if (this_part_pin == nullptr || this_part_pin->gate_pin_swap_code <= 0)
+    {
+        return result;
+    }
+    // look up all part pins with the same gate name and the same gate pin swap code
+    for (int i = 0; i < logical_part->pin_count(); i++)
+    {
+        if (i == pin_no_)
+        {
+            continue;
+        }
+        const LogicalPart::PartPin* current = logical_part->get_pin(i);
+        if (current != nullptr && current->gate_pin_swap_code == this_part_pin->gate_pin_swap_code
+            && current->gate_name == this_part_pin->gate_name)
+        {
+            Pin* found = nullptr;
+            for (Item* item : get_board()->get_items())
+            {
+                Pin* pin = item->is_pin() ? static_cast<Pin*>(item) : nullptr;
+                if (pin != nullptr && pin->get_component_no() == get_component_no()
+                    && pin->get_pin_no() == current->pin_index)
+                {
+                    found = pin;
+                    break;
+                }
+            }
+            if (found != nullptr)
+            {
+                result.push_back(found);
+            }
+            else
+            {
+                logger::FRLogger::instance().warn("Pin.get_swappable_pins: swappable pin not found");
+            }
+        }
+    }
+    std::sort(result.begin(), result.end(), [](const Pin* a, const Pin* b) { return a->get_id() < b->get_id(); });
+    result.erase(std::unique(result.begin(), result.end()), result.end());
+    return result;
+}
+
+bool Pin::swap(Pin* p_other)
+{
+    if (net_count() > 1 || p_other->net_count() > 1)
+    {
+        logger::FRLogger::instance().warn("Pin.swap not yet implemented for pins belonging to more than 1 net ");
+        return false;
+    }
+    const int this_net_no = net_count() > 0 ? get_net_no(0) : 0;
+    const int other_net_no = p_other->net_count() > 0 ? p_other->get_net_no(0) : 0;
+    assign_net_no(other_net_no);
+    p_other->assign_net_no(this_net_no);
+    std::swap(changed_to_, p_other->changed_to_);
+    return true;
 }
 
 } // namespace freerouting::board

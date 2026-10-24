@@ -1188,9 +1188,10 @@ net classes, keepouts) equal Java's. T110 adds the count dump used as acceptance
   - spec: SOURCE_OF_TRUTH/plans/Phase5_board_gaps.md (section T501)
   - source: "Next candidates" after WP-10 Inc U/V in 05_WORK_PACKAGES.md (read that section only)
   - result: verified 3 checks: base/45°/90° calculate_tree_shapes(DrillItem) all call drill_hole_obstacle + drill_hole_clearance_delta (ShapeSearchTree.cpp 826/1549/2126); HeadlessBoardManager::apply_hole_clearance_override calls BoardRules::set_hole_clearance (:156); DRC emits holeClearance for Via/Pin (existing). Added test DesignRulesCheckerTest.ViaNearForeignTraceIsClassifiedAsHoleClearance (+1 test).
-- [ ] T502 | deps: - | Pin parity audit (Java 706 lines vs C++ 557): exit restrictions, per-layer shapes, swap info
+- [x] T502 | deps: - | Pin parity audit (Java 706 lines vs C++ 557): exit restrictions, per-layer shapes, swap info
   - spec: SOURCE_OF_TRUTH/plans/Phase5_board_gaps.md (section T502)
   - java: board/model/items/Pin.java
+  - result: audit done; shapes, exit restrictions, min/max width, name, center, is_obstacle, copy already matched. Added rotate_approx, change_placement_side, get_swappable_pins, swap (+Pin_swap_test, 1 test). Build + 1370 ctest green.
 - [ ] T503 | deps: - | DrillItemMover
   - spec: SOURCE_OF_TRUTH/plans/Phase5_board_gaps.md (section T503)
   - java: board/actions/DrillItemMover.java (326)

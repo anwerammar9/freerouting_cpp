@@ -135,6 +135,18 @@ public:
     std::optional<geometry::planar::IntDirection> calc_nearest_exit_restriction_direction(
         const geometry::planar::Polyline& p_trace_polyline, int p_trace_half_width, int p_layer) const;
 
+    /** Port of Java Pin.rotateApprox: only invalidates the center and derived data. */
+    void rotate_approx(double p_angle_in_degree, const geometry::planar::FloatPoint& p_pole);
+
+    /** Port of Java Pin.changePlacementSide: only invalidates the center and derived data. */
+    void change_placement_side(const geometry::planar::IntPoint& p_pole);
+
+    /** Port of Java Pin.getSwappablePins (a TreeSet, i.e. ordered by item id). */
+    std::vector<Pin*> get_swappable_pins() const;
+
+    /** Port of Java Pin.swap: swaps the nets and changed_to of this pin and p_other. False on error. */
+    bool swap(Pin* p_other);
+
     std::string to_string() const override;
 
     /**

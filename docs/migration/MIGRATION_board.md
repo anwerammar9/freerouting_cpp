@@ -398,3 +398,8 @@ Ported in `src/board/ShapeSearchTree.cpp` (IntBox rooms, `restrain_shape_90`, bo
 - Debugging recipe that found it: `-mp 1` TRACE logs of both ports, compare the `compare_trace_opt_changed_area_after ... delta=`
   sequence (first differing delta), then temporary traces in `TraceTightener.optChangedArea` / `ViaOptimizer.optViaLocation` on both sides.
 
+
+## T502 Pin parity audit
+All Java Pin methods now have C++ counterparts (GUI/serialisation excluded). Added `rotate_approx`,
+`change_placement_side` (invalidate center + derived data), `get_swappable_pins` (sorted by item id, scans
+`board->get_items()` like Java getPin), `swap`. Test: `Pin_swap_test.cpp`.

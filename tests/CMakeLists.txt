@@ -207,6 +207,7 @@ if(BUILD_TESTS)
         ${CMAKE_SOURCE_DIR}/src/board/OptViaAlgo_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ForcedViaAlgo_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/Pin_center_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/board/Pin_swap_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/Pin_shape_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/Package_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/Padstacks_test.cpp
