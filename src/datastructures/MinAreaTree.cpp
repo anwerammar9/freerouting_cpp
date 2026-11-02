@@ -142,6 +142,11 @@ void MinAreaTree::remove_leaf(Leaf* p_leaf)
     {
         return;
     }
+    if (p_leaf->parent == nullptr && root != p_leaf)
+    {
+        // Java: a leaf that is no longer in the tree; removing it again would empty the tree.
+        return;
+    }
     // remove the leaf node
     InnerNode* parent = p_leaf->parent;
     p_leaf->bounding_shape.reset();

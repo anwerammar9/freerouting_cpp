@@ -7,6 +7,7 @@
 #include "datastructures/Signum.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <numeric>
 #include <stdexcept>
@@ -269,8 +270,23 @@ std::unique_ptr<Direction> IntVector::to_normalized_direction() const
 // ============== Line Implementation ==============
 
 Line::Line(const IntPoint& p_a, const IntPoint& p_b)
-    : a(p_a), b(p_b)
+    : a(p_a), b(p_b), identity_(next_identity())
 {
+}
+
+uint64_t Line::next_identity()
+{
+    // Each thread takes a block of identities, so the optimizer threads do not contend.
+    static std::atomic<uint64_t> s_next_block{0};
+    constexpr uint64_t kBlockSize = uint64_t{1} << 16;
+    thread_local uint64_t t_next = 0;
+    thread_local uint64_t t_block_end = 0;
+    if (t_next == t_block_end)
+    {
+        t_next = s_next_block.fetch_add(kBlockSize, std::memory_order_relaxed);
+        t_block_end = t_next + kBlockSize;
+    }
+    return t_next++;
 }
 
 bool Line::is_vertical() const
@@ -447,10 +463,8 @@ Side Line::side_of_intersection(const Line& p_other_1, const Line& p_other_2) co
 
 Line Line::translate(double p_dist) const
 {
-    if (p_dist == 0.0)
-    {
-        return *this;
-    }
+    // Java has no shortcut for p_dist == 0: the result is always a new line through a with the
+    // normalized direction (a new Java object, see identity()).
     // Java parity: Line.direction() is the gcd-normalized direction, so the floating point
     // arithmetic below runs on the reduced vector (e.g. (1,-1) for a 45 degree line); the raw
     // difference b - a rounds differently at exact halves.

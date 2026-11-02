@@ -24,12 +24,12 @@
 
 namespace freerouting::autoroute {
 
+using geometry::planar::Direction;
 using geometry::planar::FloatLine;
 using geometry::planar::FloatPoint;
 using geometry::planar::IntBox;
 using geometry::planar::IntDirection;
 using geometry::planar::IntPoint;
-using geometry::planar::IntVector;
 using geometry::planar::Line;
 using geometry::planar::LineSegment;
 using geometry::planar::Polyline;
@@ -207,8 +207,14 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
 
         // Create the line segment for shoving.
         FloatLine shrinked_line_segment = polar_line_segment->shrink_segment(compensated_trace_half_width);
-        const IntVector trace_dir = shove_trace_line.direction();
-        IntDirection perpendicular_direction = IntDirection(trace_dir.x, trace_dir.y).turn_45_degree_int(2);
+        // Java: shoveTraceLine.direction().turn45Degree(2) with the normalized direction.
+        const std::unique_ptr<Direction> trace_dir = Direction::get_instance(shove_trace_line.direction());
+        const auto* trace_int_dir = dynamic_cast<const IntDirection*>(trace_dir.get());
+        if (trace_int_dir == nullptr)
+        {
+            return false;
+        }
+        IntDirection perpendicular_direction = trace_int_dir->turn_45_degree_int(2);
         if (side_of_trace_line == Side::ON_THE_LEFT)
         {
             if (p_shove_to_the_left)

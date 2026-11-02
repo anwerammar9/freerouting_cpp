@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <memory>
 #include <vector>
@@ -148,6 +149,18 @@ public:
     std::optional<IntDirection> perpendicular_direction(const IntPoint& p_from_point) const;
 
     std::string to_string() const;
+
+    /**
+     * Stands in for the Java object identity of this line: every constructed line gets a new
+     * value, copies keep it (a Java reference copy). Java PolylineTrace.change and pullTight
+     * compare lines and polylines with == (T611i).
+     */
+    uint64_t identity() const { return identity_; }
+
+private:
+    static uint64_t next_identity();
+
+    uint64_t identity_;
 };
 
 } // namespace planar

@@ -1142,3 +1142,13 @@ Exact door/target shapes: `ExpandableObject::get_shape_exact()` replaces the Int
 Issue034 full route (13 dangling vias, 1 incomplete vs Java 1 / 0): the tail cleanup is not at fault, it is a routing divergence in pass 1. Ported `Connection::get()` (was a stub returning nullptr, so ripup costs used detour 1); `ItemAutorouteInfo` now owns the precalculated connection through a `shared_ptr`. Pass-1 ripup costs match Java now; the Issue034 board is still not equal (3 incomplete, 17 dangling). First remaining divergence: a fanout via of net 14 (pin JP4-1) is 1 unit off, (891906,-465147) vs Java (891907,-465148) after a later fanout pass re-inserts the trace from a rational corner; the fanout oracle compares counts only. See the progress line of T611i in TASKS.md for the exact trace-diff recipe.
 ## T611f (done)
 Fanout oracle exact on all 5 boards. Java deviations found by the Issue508 trace diff: `Line::translate(double)` must use the gcd-normalized direction (rounding of exact .5 shifts); `Polyline::corner()` rounds like Math.round; `expandable_shape()` uses `get_shape_exact()` (target doors); `TargetItemExpansionDoor` is-a `ExpansionDoor` in C++ but not in Java, use `as_expansion_door()` instead of `dynamic_cast<ExpansionDoor*>` wherever Java has `instanceof ExpansionDoor`. Remaining trace-diff divergence on Issue508: record 108649 (net 22, ObstacleExpansionRoom door cost).
+
+## T611i (done, 2026-11-01)
+Issue034 full route (`-mt 1`, default passes) is byte-identical to Java 2.1: 368 wires / 49 vias, 2 unrouted on both
+sides (the task's "Java 0 incomplete" was not reproducible; docs/migration/baseline.json has the same 368/49). The
+pass-1 TRACE logs are equal over all 630942 records. The last divergences were not in the autoroute code itself but
+in object identity and line construction (MIGRATION_board.md / MIGRATION_geometry.md, T611i): `PolylineTrace.change`
+must compare `Line::identity()`, and lines built from a direction must use the normalized Java `direction()`
+(`MazeTraceShover::check_shove_trace_line` had the raw-vector variant too). Pass-1 status of the other boards:
+Issue143/Issue558 equal to Java (full route still differs, T613), Issue026/Issue107 differ in pass 1 (T604/T603).
+

@@ -137,6 +137,13 @@ ctest --test-dir build --output-on-failure
     `tools/route_trace_diff.py` (MIGRATION_autoroute.md, "Fanout / maze parity pass"). Add a record with the same text
     on both sides (patch the copied Java class the script compiles) when the existing records are not fine enough;
     `--router.enabled=false --router.fanout.max_items=N` compares the SES after N fanout pins.
+47. **Java `Line` objects have identity; `Line::direction()` is not Java's `direction()` (T611i)**: Java
+    `PolylineTrace.change`/`pullTight` compare lines and polylines with `==`; use `Line::identity()` (new per
+    constructed line, kept by copies), never `equals`, or the reused tree leaves and hence the tree search order
+    change. Java `Line.direction()` is gcd-normalized, C++ `Line::direction()` is the raw `b - a`: wherever Java
+    builds a line from a direction (`Line.getInstance(p, l.direction())`, `new Line(p, dir)`), go through
+    `Direction::get_instance(l.direction())` - the raw vector gives the same line through other points and later
+    rounding drifts by 1 unit.
 
 ## Dependency Graph (What to Migrate Next)
 

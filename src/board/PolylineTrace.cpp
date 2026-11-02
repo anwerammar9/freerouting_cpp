@@ -233,17 +233,18 @@ void PolylineTrace::change(const std::shared_ptr<geometry::planar::Polyline>& p_
     // Java parity: PolylineTrace.change compares the old and the new lines with
     // Java reference equality (newPolyline.lines[i] != lines.lines[i]), because
     // the tightener hands back the untouched Line objects of the old polyline.
-    // The C++ Polyline owns its lines by value, so the comparison is by value;
-    // the result only differs for lines that are equal but distinct objects,
-    // and the two early returns below ("both polylines are equal, no change
-    // necessary") are the only places the outcome is observable.
+    // Line::identity() stands in for the reference. A value comparison is not
+    // enough: it decides the keep counts and with them which search tree leaves
+    // are reused, and the leaf positions decide the visiting order of later tree
+    // searches. E.g. a reversed polyline (correct_connection_to_pin at the end)
+    // consists of new lines only, so Java rebuilds every leaf (T611i).
     const std::vector<geometry::planar::Line>& new_arr = p_new_polyline->arr;
     const std::vector<geometry::planar::Line>& old_arr = polyline_->arr;
     const int last_index = static_cast<int>(std::min(new_arr.size(), old_arr.size()));
     int index_of_first_different_line = last_index;
     for (int i = 0; i < last_index; ++i)
     {
-        if (!new_arr[i].equals(old_arr[i]))
+        if (new_arr[i].identity() != old_arr[i].identity())
         {
             index_of_first_different_line = i;
             break;
@@ -256,7 +257,7 @@ void PolylineTrace::change(const std::shared_ptr<geometry::planar::Polyline>& p_
     int index_of_last_different_line = -1;
     for (int i = 1; i <= last_index; ++i)
     {
-        if (!new_arr[new_arr.size() - i].equals(old_arr[old_arr.size() - i]))
+        if (new_arr[new_arr.size() - i].identity() != old_arr[old_arr.size() - i].identity())
         {
             index_of_last_different_line = static_cast<int>(new_arr.size()) - i;
             break;
@@ -347,12 +348,14 @@ bool PolylineTrace::pull_tight(PullTightAlgo* p_pull_tight_algo)
     geometry::planar::Polyline new_lines = p_pull_tight_algo->pull_tight(
         *polyline_, get_layer(), get_half_width(), net_nos, get_clearance_class(),
         touching_pins_at_end_corners());
+    // Java: newLines != lines (the tightener returns its input polyline when nothing changed).
+    // The C++ returns a copy, so compare the identities of the lines.
     bool changed = new_lines.arr.size() != polyline_->arr.size();
     if (!changed)
     {
         for (size_t i = 0; i < new_lines.arr.size(); ++i)
         {
-            if (!new_lines.arr[i].equals(polyline_->arr[i]))
+            if (new_lines.arr[i].identity() != polyline_->arr[i].identity())
             {
                 changed = true;
                 break;

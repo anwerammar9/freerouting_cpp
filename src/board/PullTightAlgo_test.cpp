@@ -1,4 +1,5 @@
 #include <memory>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -126,6 +127,42 @@ TEST(PullTightAlgo45Test, ARationalCornerStopsTheCornerReduction)
     {
         EXPECT_TRUE(result.arr[i].is_equal_or_opposite(jog.arr[i])) << "line " << i;
     }
+}
+
+/** Exposes the protected PullTightAlgo::reposition_line. */
+class RepositionLineProbe : public PullTightAlgo45
+{
+public:
+    using PullTightAlgo45::PullTightAlgo45;
+
+    std::optional<geometry::planar::Line> reposition(const std::vector<geometry::planar::Line>& p_lines, int p_no)
+    {
+        curr_layer_ = 0;
+        curr_half_width_ = 50;
+        curr_net_no_arr_ = {1};
+        curr_cl_type_ = 1;
+        contact_pins_ = std::set<Pin*>();
+        return reposition_line(p_lines, p_no);
+    }
+};
+
+TEST(PullTightAlgoTest, ARepositionedLineIsDefinedByTheNormalizedDirection)
+{
+    // Java TraceTightener.repositionLine: Line.getInstance(nearestPoint, translateLine.direction()) with
+    // the normalized direction. The C++ added the raw b - a of the old line, which defines the same line
+    // through other points and changed later rounding (T611i, Issue034 net 65).
+    namespace gp = geometry::planar;
+    auto board = make_routing_board();
+    RepositionLineProbe algo(board.get(), {}, nullptr, 0, nullptr, -1);
+    const std::vector<gp::Line> lines{gp::Line(gp::IntPoint(1000, 1000), gp::IntPoint(1001, 1000)),
+                                      gp::Line(gp::IntPoint(1000, 1000), gp::IntPoint(1000, 2000)),
+                                      gp::Line(gp::IntPoint(1000, 2000), gp::IntPoint(2000, 3000)),
+                                      gp::Line(gp::IntPoint(2000, 3000), gp::IntPoint(2300, 3000)),
+                                      gp::Line(gp::IntPoint(2300, 3000), gp::IntPoint(2300, 3001))};
+    const std::optional<gp::Line> new_line = algo.reposition(lines, 2);
+    ASSERT_TRUE(new_line.has_value());
+    EXPECT_EQ(new_line->a, gp::IntPoint(2300, 3000));
+    EXPECT_EQ(new_line->b, gp::IntPoint(2301, 3001));
 }
 
 TEST(PullTightAlgoAnyAngleTest, CollinearCornerIsRemoved)

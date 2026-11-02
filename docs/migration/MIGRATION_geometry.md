@@ -147,3 +147,16 @@ Effect: every `offset_shapes` / `lines are parallel` warning gone on Issue026; I
 
 ## T611e
 `IntOctagon::is_empty()` now follows Java (`== EMPTY`); degenerate octagons are non-empty and `dimension()` returns 0/1 for them. Removed the PolylineTrace Simplex fallback. See 01_MEMORY gotcha 15.
+
+## T611i: Line identity and normalized directions (2026-11-01)
+- `Line::identity()` stands in for the Java object identity of a line: every constructed line gets a new value
+  (thread-local blocks, so `-mt` threads do not contend), copies keep it. Java `PolylineTrace.change` and
+  `pullTight` compare lines / polylines with `==`, see MIGRATION_board.md.
+- Java `Line.direction()` is the gcd-normalized `Direction`; C++ `Line::direction()` is the raw `b - a`. Two places
+  built a new line from the raw vector, which is the same infinite line through other points, and later
+  point-dependent arithmetic (`signed_distance`, rounding) diverged by 1 unit: `Polyline::shorten` (closing stub,
+  Java `turn45Degree(6)` of the normalized direction) and `MazeTraceShover` (perpendicular closing line).
+- `Line::translate(0)` returned `*this`; Java has no shortcut and always returns a new line through `a` with the
+  normalized direction.
+- Tests: `PolylineTest.LineCopiesKeepTheIdentityAndConstructedLinesGetANewOne`,
+  `LineTranslateByZeroIsANewLineWithTheNormalizedDirectionLikeJava`, `ShortenEndsWithAStubOfTheNormalizedDirectionLikeJava`.

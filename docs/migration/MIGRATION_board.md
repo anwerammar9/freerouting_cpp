@@ -425,3 +425,24 @@ All Java DrillItemMover methods already live in `MoveDrillItemAlgo` (check, inse
 | .checkMoveItem / checkChangeNet / pickNearestRoutingItem | **added** `check_move_item`, `check_change_net`, `pick_nearest_routing_item` (MoveComponent keeps its own simplified local copy) |
 | UndoFacade.deepCopy | `deep_copy` (T420) |
 | UndoFacade.undo / redo / applyUndoRedoSideEffects | NOT PORTED by design: C++ has no undoable item list on the board; Java uses them only via `BatchOptimizer` worker `undo(null)`, which C++ replaces with `BoardSnapshotManager` snapshots. |
+
+## T611i: Java reference equality in PolylineTrace.change / pullTight (2026-11-01)
+- Java `PolylineTrace.change` finds the first/last changed line with `newPolyline.lines[i] != lines.lines[i]`
+  (reference equality). The keep counts it derives decide which `ShapeSearchTree` leaves are reused, and the leaf
+  positions decide the visiting order of every later tree search (`completeShape` restrains its rooms in that
+  order). The C++ compared by value, so e.g. after `correct_connection_to_pin(false, ...)` (the polyline is
+  reversed = all new lines) it kept 5 of 6 leaves where Java rebuilds all; on Issue034 that gave room 813724 vs
+  816309 for net 101 in pass 1. Both comparisons now use `Line::identity()`; `pull_tight` likewise (Java
+  `newLines != lines`). Tests: `PolylineTraceChangeTest.ChangeToNewLinesOfTheSameGeometryRebuildsTheEntries`;
+  `ChangeKeepsTheTreePositionsOfUnchangedSegments` now builds its polyline from the old Line objects like the Java
+  callers do.
+- `PullTightAlgo::reposition_line` built the line through the nearest corner from the raw `b - a` instead of Java
+  `Line.getInstance(nearestPoint, translateLine.direction())` (normalized); Issue034 net 65 then had a corner 1
+  unit off (295182 vs 295181). Test: `PullTightAlgoTest.ARepositionedLineIsDefinedByTheNormalizedDirection`.
+- `MinAreaTree::remove_leaf` lacked Java's guard for a leaf that is no longer in the tree (it would have emptied
+  the tree).
+- Recipe that found both: temporary traces, keyed by an env var, in Java (patched copies of
+  `ShapeSearchTree45Degree`, `MinAreaTree`, `PolylineTrace` compiled against the jar and put first on the class
+  path) and C++: completeShape obstacles/rooms per step for one call, then every leaf insert/remove of one item
+  (with a Java stack trace per remove), then every `PolylineTrace.change` of one net with old/new lines.
+

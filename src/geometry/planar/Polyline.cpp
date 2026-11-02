@@ -421,9 +421,15 @@ Polyline Polyline::shorten(int p_new_line_count, double p_last_segment_length) c
     }
     const Line new_prev_last_line(first_line_point, new_last_corner);
     new_lines.push_back(new_prev_last_line);
-    const IntVector last_line_direction = new_prev_last_line.direction().turn_90_degree(3);
-    const IntPoint last_line_end(new_last_corner.x + last_line_direction.x, new_last_corner.y + last_line_direction.y);
-    new_lines.emplace_back(new_last_corner, last_line_end);
+    // Java: Line.getInstance(newLastCorner, newPrevLastLine.direction().turn45Degree(6)) with the
+    // normalized direction.
+    const std::unique_ptr<Direction> prev_last_direction = Direction::get_instance(new_prev_last_line.direction());
+    const auto* prev_last_int_direction = dynamic_cast<const IntDirection*>(prev_last_direction.get());
+    if (prev_last_int_direction == nullptr)
+    {
+        return *this;
+    }
+    new_lines.push_back(Line::get_instance(new_last_corner, prev_last_int_direction->turn_45_degree_int(6)));
     return Polyline(new_lines);
 }
 

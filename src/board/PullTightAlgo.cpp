@@ -350,12 +350,14 @@ std::optional<geometry::planar::Line> PullTightAlgo::reposition_line(
         {
             if (const auto* nearest_int = dynamic_cast<const geometry::planar::IntPoint*>(nearest_point))
             {
-                // geometry::planar::Line through nearest_point parallel to translate_line.
-                std::unique_ptr<geometry::planar::Point> dir_vec =
-                    translate_line.direction().add_to(*nearest_int);
-                if (const auto* second_int = dynamic_cast<const geometry::planar::IntPoint*>(dir_vec.get()))
+                // Java: Line.getInstance(nearestPoint, translateLine.direction()). Java direction()
+                // is normalized; the raw b - a defines the same line through other points, which
+                // changes later rounding (T611i).
+                std::unique_ptr<geometry::planar::Direction> translate_dir =
+                    geometry::planar::Direction::get_instance(translate_line.direction());
+                if (const auto* int_dir = dynamic_cast<const geometry::planar::IntDirection*>(translate_dir.get()))
                 {
-                    middle_check = geometry::planar::Line(*nearest_int, *second_int);
+                    middle_check = geometry::planar::Line::get_instance(*nearest_int, *int_dir);
                     have_middle = true;
                 }
             }

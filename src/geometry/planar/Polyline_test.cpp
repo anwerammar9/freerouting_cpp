@@ -256,6 +256,42 @@ TEST_F(PolylineTest, LineTranslateUsesTheGcdNormalizedDirectionLikeJava)
     EXPECT_EQ(translated.a, IntPoint(1427550 + 8159, -1060544));
 }
 
+// Line::identity() stands in for the Java object identity that PolylineTrace.change compares (T611i).
+TEST_F(PolylineTest, LineCopiesKeepTheIdentityAndConstructedLinesGetANewOne)
+{
+    const Line line(IntPoint(0, 0), IntPoint(10, 10));
+    const Line copy = line;
+    const Line same_points(IntPoint(0, 0), IntPoint(10, 10));
+    EXPECT_EQ(copy.identity(), line.identity());
+    EXPECT_TRUE(same_points.equals(line));
+    EXPECT_NE(same_points.identity(), line.identity());
+    EXPECT_NE(line.opposite().opposite().identity(), line.identity());
+    const Polyline polyline(std::vector<Line>{Line(IntPoint(0, 0), IntPoint(0, 1)), line,
+                                              Line(IntPoint(10, 10), IntPoint(11, 10))});
+    EXPECT_EQ(Polyline(polyline).arr[1].identity(), line.identity());
+}
+
+TEST_F(PolylineTest, LineTranslateByZeroIsANewLineWithTheNormalizedDirectionLikeJava)
+{
+    // Java Line.translate has no shortcut for 0: it returns Line.getInstance(a, direction()).
+    const Line line(IntPoint(0, 0), IntPoint(10, 10));
+    const Line translated = line.translate(0.0);
+    EXPECT_TRUE(translated.equals(line) || translated.is_equal_or_opposite(line));
+    EXPECT_NE(translated.identity(), line.identity());
+    EXPECT_EQ(translated.a, IntPoint(0, 0));
+    EXPECT_EQ(translated.b, IntPoint(1, 1));
+}
+
+TEST_F(PolylineTest, ShortenEndsWithAStubOfTheNormalizedDirectionLikeJava)
+{
+    // Java: Line.getInstance(newLastCorner, newPrevLastLine.direction().turn45Degree(6)); the C++
+    // turned the raw vector (0, 50) and ended the stub at (150, 50) instead of (101, 50).
+    const Polyline shortened = orthogonal_polyline().shorten(3, 50);
+    ASSERT_EQ(3u, shortened.arr.size());
+    EXPECT_EQ(IntPoint(100, 50), shortened.arr.back().a);
+    EXPECT_EQ(IntPoint(101, 50), shortened.arr.back().b);
+}
+
 } // namespace
 } // namespace planar
 } // namespace geometry

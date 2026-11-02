@@ -811,7 +811,7 @@ stacking the rest of the pipeline on top.
     switching.
   - done when: decision recorded in 01_MEMORY gotcha 15 with the measured numbers; ctest green.
   - result: SWITCHED. `IntOctagon::is_empty()` is now `*this == EMPTY` (dimension() follows). ctest 1354/1354 green (incl. DsnReaderJavaOracle), run_tests green; only 2 tests changed, flipping a precondition that asserted the old semantics. Removed the Simplex fallback in PolylineTrace::get_trace_connection_shape; java_* helpers kept (now equivalent).
-- [~] T611i | deps: - | Dangling vias + 1 incomplete connection on Issue034 full route (Java DRC)
+- [x] T611i | deps: - | Dangling vias + 1 incomplete connection on Issue034 full route (Java DRC)
   - java: autoroute/BatchOptimizer / RoutingBoard.removeUnconnectedVias... (find the cleanup Java runs after routing), board/Via
   - cpp: src/autoroute/BatchAutorouter, src/board/RoutingBoard
   - what: found 2026-10-23 by routing with the C++ CLI (`-mt 1`, default passes) and checking the SES with the Java 2.5
@@ -820,7 +820,9 @@ stacking the rest of the pipeline on top.
     Issue558, Issue107 are DRC clean; Issue143 has 6 `track_dangling` (Java 2.1 itself has 10, so not a regression).
     Issue508_bm01 does not finish within 300 s. Likely the post-route dangling-via/trace cleanup or the optimizer pass
     differs; the fanout oracle already matches Java on Issue034, so the divergence is after fanout.
-  - done when: Issue034 C++ SES has Java's dangling-via count and 0 incomplete; ctest green.
+  - done when: Issue034 C++ SES has Java's dangling-via count and Java's incomplete count; ctest green. (Was "0 incomplete":
+    the Java reference behind it is not reproducible. Java 2.1 `-mt 1` with default passes ends with 2 unrouted:
+    docs/migration/baseline.json row of 2026-10-10 and a rerun on 2026-11-01, both 368 wires / 49 vias.)
   - progress (2026-10-24): NOT done. The post-route cleanup is NOT the cause: `removeTails`/`removeTraceTails`, the one-time
     fanout recovery and the final tail cleanup are ported faithfully; the 13 dangling vias are fanout vias that stay because the
     run ends on the stagnation stop with 1 incomplete (the final `removeTails(NONE)` only runs on a clean finish, in Java too).
@@ -853,6 +855,25 @@ stacking the rest of the pipeline on top.
     Left: the 1 incomplete connection. Next: diff the opt_changed_area sequence again (grep `compare_trace_opt_changed_area_after`
     in both TRACE logs, `-mp 1`; the first line whose delta differs is the next divergence; `OCA`-style traces of the objects visited
     in TraceTightener.optChangedArea / ViaOptimizer.optViaLocation, temporarily patched into both sides, located this one in 4 runs).
+  - result (2026-11-01): Issue034 C++ SES byte-identical to Java 2.1 (`-mt 1`, default passes): 368 wires / 49 vias,
+    2 unrouted on both sides, Java 2.5 DRC 0 violations / 0 dangling vias / 2 unconnected items for both. Pass 1
+    (`-mp 1`) TRACE logs equal (630942 records). Fixes: Java compares lines by reference in `PolylineTrace.change`
+    and `pullTight` -> new `Line::identity()` (the value compare kept tree leaves Java rebuilds, so later tree searches
+    visited obstacles in another order); `PullTightAlgo::reposition_line`, `Polyline::shorten` and `MazeTraceShover`
+    built lines from the raw `b - a` instead of Java's normalized `direction()` (corners 1 unit off);
+    `Line::translate(0)` returned `*this`; `MinAreaTree::remove_leaf` guard for detached leaves. 5 new tests, ctest
+    1381/1381. Other boards unchanged vs before (pass-1 SES: Issue143/Issue558 equal to Java, Issue026/Issue107
+    differ exactly as before); see T613, T603, T604.
+
+- [ ] T613 | deps: - | Later-pass divergence on Issue143 and Issue558 (pass 1 already equal to Java)
+  - java: autoroute/pipeline (BatchAutorouter, AutoroutePassRunner), board/optimize
+  - cpp: src/autoroute, src/board
+  - what: found 2026-11-01. With `-mt 1` and default passes the pass-1 SES (`-mp 1`) of both boards is byte-identical
+    to Java 2.1, the full route is not: Issue143 C++ 11 wires / 4 vias vs Java 15 / 2; Issue558 196 / 34 vs 196 / 32
+    (0 unrouted on both sides). Find the first pass whose SES differs (`-mp N`), then the first divergent record
+    with tools/java_ref/maze_trace.sh + tools/route_trace_diff.py at that pass count; T611i (MIGRATION_board.md)
+    describes how to narrow a geometry divergence with temporary env-keyed traces on both sides.
+  - done when: Issue143 and Issue558 full-route SES equal Java's (or a narrower task per remaining divergence); ctest green.
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 
@@ -1216,10 +1237,15 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
   - result: G4 holds for empty_board. `freerouting -de empty_board.dsn -do x.ses -mt 1 -mp 100` exits 0 in ~0.1 s; SES is byte-identical to the Java jar's SES (session/base_design names without extension, 0 wires/vias); load counts match tests/data/expected/empty_board.dsn.counts.json (only the `file` path differs). e2e_compare.sh row: ok, 0/0 wires, 0/0 vias. No code change needed. (Detailed-log first_divergence not run: Java side logs nothing comparable for a board with no nets.)
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T601)
 - [ ] T602 | deps: T601 | E2E: Issue034-Green14SegLED.dsn
+  - note (2026-11-01): full-route SES is byte-identical to Java 2.1 with `-mt 1` (T611i); left is the E2E_STATUS row.
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T602)
 - [ ] T603 | deps: T601 | E2E: Issue107-freq_teiler_200kHz_kicad.dsn
+  - note (2026-11-01): pass-1 SES (`-mt 1 -mp 1`) differs from Java 2.1 (1048 diff lines); full route C++ 306 wires /
+    0 unrouted vs Java 298 / 5 unrouted. Start with the pass-1 trace diff.
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T603)
 - [ ] T604 | deps: T601 | E2E: Issue026-J2_reference.dsn
+  - note (2026-11-01): pass-1 SES (`-mt 1 -mp 1`) differs from Java 2.1 (100 diff lines); full route C++ 94 wires /
+    14 vias vs Java 95 / 14, 0 unrouted on both. Start with the pass-1 trace diff.
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T604)
 - [ ] T605 | deps: T601 | E2E: Issue103-Board-Unrouted.dsn
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T605)

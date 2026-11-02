@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <memory>
+#include <tuple>
 #include <vector>
 
 #include "board/Layer.h"
@@ -153,10 +154,13 @@ TEST(PolylineTraceChangeTest, ChangeKeepsTheTreePositionsOfUnchangedSegments)
     const std::vector<fp::IntBox> trace_boxes = entry_boxes(*trace, *tree);
     ASSERT_EQ(trace_boxes.size(), 4u);
 
-    // only the last segment changes
-    trace->change(std::make_shared<fp::Polyline>(fp::Polyline::from_corners(
-        {fp::IntPoint(1000, 1000), fp::IntPoint(2000, 1000), fp::IntPoint(3000, 2000), fp::IntPoint(3000, 3000),
-         fp::IntPoint(3500, 3000)})));
+    // only the last segment changes. Like the Java tighteners, the new polyline reuses the Line objects
+    // of the unchanged segments: Java compares the lines by reference (T611i).
+    const fp::Polyline tail = fp::Polyline::from_corners({fp::IntPoint(3000, 3000), fp::IntPoint(3500, 3000)});
+    std::vector<fp::Line> new_lines(trace->polyline().arr.begin(), trace->polyline().arr.begin() + 4);
+    new_lines.push_back(tail.arr[1]);
+    new_lines.push_back(tail.arr[2]);
+    trace->change(std::make_shared<fp::Polyline>(new_lines));
 
     // Java keeps max(first different line - 2, 0) = 2 leading shapes: the shape of segment 2 ends at
     // the changed line, so it is recalculated together with segment 3.
@@ -166,6 +170,44 @@ TEST(PolylineTraceChangeTest, ChangeKeepsTheTreePositionsOfUnchangedSegments)
         unchanged.erase(std::remove(unchanged.begin(), unchanged.end(), box), unchanged.end());
     }
     EXPECT_EQ(restricted(leaf_order(*tree), unchanged), unchanged);
+}
+
+// Java PolylineTrace.change compares the lines by reference: a polyline of new Line objects (e.g. the
+// result of Polyline.reverse()) differs in every line even if the geometry is equal, so all tree entries
+// are rebuilt and move to new tree positions. A value comparison kept them (T611i, Issue034).
+TEST(PolylineTraceChangeTest, ChangeToNewLinesOfTheSameGeometryRebuildsTheEntries)
+{
+    namespace fp = geometry::planar;
+    const std::vector<fp::IntPoint> corners{fp::IntPoint(1000, 1000), fp::IntPoint(2000, 1000),
+                                            fp::IntPoint(3000, 2000), fp::IntPoint(3000, 3000),
+                                            fp::IntPoint(4000, 4000)};
+    auto board = make_routing_board();
+    PolylineTrace* trace = insert_trace(board.get(), corners);
+    ASSERT_NE(trace, nullptr);
+    for (int i = 0; i < 4; ++i)
+    {
+        ASSERT_NE(insert_trace(board.get(), {fp::IntPoint(500 + 1500 * i, 6000), fp::IntPoint(1500 + 1500 * i, 6000)}),
+                  nullptr);
+    }
+    ShapeSearchTree* tree = board->get_search_tree_manager()->get_default_tree();
+    const std::vector<fp::IntBox> order_before = leaf_order(*tree);
+
+    // the same Line objects: nothing changes
+    trace->change(std::make_shared<fp::Polyline>(trace->polyline()));
+    EXPECT_EQ(leaf_order(*tree), order_before);
+
+    // new Line objects with the same geometry
+    trace->change(std::make_shared<fp::Polyline>(fp::Polyline::from_corners(corners)));
+    std::vector<fp::IntBox> order_after = leaf_order(*tree);
+    EXPECT_NE(order_after, order_before);
+    std::vector<fp::IntBox> sorted_before = order_before;
+    auto by_corners = [](const fp::IntBox& p_a, const fp::IntBox& p_b)
+    {
+        return std::tie(p_a.ll.x, p_a.ll.y, p_a.ur.x, p_a.ur.y) < std::tie(p_b.ll.x, p_b.ll.y, p_b.ur.x, p_b.ur.y);
+    };
+    std::sort(sorted_before.begin(), sorted_before.end(), by_corners);
+    std::sort(order_after.begin(), order_after.end(), by_corners);
+    EXPECT_EQ(order_after, sorted_before);
 }
 
 // Java PolylineTrace.combineAtStart moves the tree entries of the other trace to this trace
