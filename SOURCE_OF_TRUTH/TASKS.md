@@ -912,6 +912,30 @@ stacking the rest of the pipeline on top.
     Issue155-CH376_MCP795_Module (new: byte-identical too). Recorded in the comment at the deep copy in
     `BatchOptimizer::opt_route_pass`, MIGRATION_autoroute.md (T614) and 01_MEMORY gotcha 48. Oracle rule for E2E: if
     an SES differs only after the optimizer, compare with Java `--router.optimizer.max_threads=1024`. ctest 1386/1386.
+- [ ] T615 | deps: - | Routing failure log on the board (Java `RoutingBoard.failureLog`)
+  - java: autoroute/RoutingFailureLog.java, autoroute/pipeline/AutoroutePassRunner.java:270-300, board/facade/RoutingBoard.java:64
+  - cpp: src/autoroute/RoutingFailureLog.{h,cpp}, src/autoroute/AutoroutePassRunner.cpp (`failure_count` is hard-coded 0), src/board/RoutingBoard
+  - what: found 2026-11-02 (T602). Java records every failed connection in the board's failure log (keyed by item id,
+    copied with the board by `deepCopy`) and logs `Pass #N: Failed to route <type> on net '<n>' (<k> items remaining,
+    <f> failures)` when `itemsToGo <= 5 || failures >= 3`. The C++ never records failures (its `RoutingFailureLog`
+    holds `shared_ptr<Item>`, and the board module cannot depend on autoroute), so it prints `0 failures` and misses
+    the `>= 3` lines. First divergent record (Issue034, `-mt 1`, TRACE, pass summaries): `Pass #1: Failed to route Pin
+    on net '/H' (4 items remaining, 1 failures)` vs `0 failures`. Logging only in the single-thread runner (Java
+    `BatchAutorouterThread.shouldSkip` also uses it), but it stops `tools/first_divergence.py` early.
+  - done when: the failure counts and the extra lines equal Java on Issue034; the log is per board and survives
+    `deep_copy` like Java's; ctest green.
+- [ ] T616 | deps: - | Item id drift from routing pass 2 on Issue034 (C++ draws fewer ids than Java)
+  - java: board/actions/ItemIdGenerator.java (newId) and its callers; autoroute ripup / insert paths
+  - cpp: src/board/BasicBoard (generate_item_id) and the matching callers
+  - what: found 2026-11-02 (T602). Issue034, `-mt 1 -mp 2`, TRACE: the `compare_trace_route_item` records of pass 1 are
+    equal (190/190 incl. `maxItemId`); in pass 2 every record is equal except `maxItemId`. First divergent record
+    (#192, pass 2, 2nd item): `Routing Pin -> result=ROUTED, … ripped=2, netItems=4->6, maxItemId=20302: Net #68,Item
+    #871` (Java) vs `maxItemId=20300` (C++); the offset grows to 34 by the end of pass 2. The SES stays identical on
+    Issue034, but ids order every item TreeSet (`Item.compareTo`), so other boards can diverge.
+  - how: log Java `ItemIdGenerator.newId` with a short stack trace (patched class first on the class path) and C++
+    `BasicBoard::generate_item_id` with `backtrace_symbols` for ids 20290..20302; the first id Java draws that the C++
+    does not names the missing call (T611f/T611h recipe in MIGRATION_autoroute.md).
+  - done when: pass-2 `maxItemId` values equal Java on Issue034 (`-mp 2`), or a narrower task names the call; ctest green.
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 
@@ -1274,8 +1298,19 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
 - [x] T601 | deps: T001,T117,T202,T415,T008,T611,T506a | E2E: empty_board.dsn
   - result: G4 holds for empty_board. `freerouting -de empty_board.dsn -do x.ses -mt 1 -mp 100` exits 0 in ~0.1 s; SES is byte-identical to the Java jar's SES (session/base_design names without extension, 0 wires/vias); load counts match tests/data/expected/empty_board.dsn.counts.json (only the `file` path differs). e2e_compare.sh row: ok, 0/0 wires, 0/0 vias. No code change needed. (Detailed-log first_divergence not run: Java side logs nothing comparable for a board with no nets.)
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T601)
-- [ ] T602 | deps: T601 | E2E: Issue034-Green14SegLED.dsn
+- [x] T602 | deps: T601 | E2E: Issue034-Green14SegLED.dsn
   - note (2026-11-01): full-route SES is byte-identical to Java 2.1 with `-mt 1` (T611i); left is the E2E_STATUS row.
+  - result (2026-11-02): G4 holds. Spec flags (`-mt 1 -mp 100 --router.job_timeout=00:30:00
+    --router.optimizer.timeout=00:30:00 --router.fanout.max_milliseconds_per_pin=600000`): load counts equal the oracle
+    (10/10 keys), SES byte-identical to Java 2.1 and to `java_output_ses/` (368 wires / 49 vias, ~24 s each side), Java
+    2.1 `-drc` on both SES: 2 unconnected items, 0 violations, identical scores (Java's DRC orders the items of an
+    unconnected pair differently from run to run on the same SES). E2E_STATUS.md regenerated (BBD_Mars-64 now finishes:
+    162.6 s, 394/158 vs Java 393/154; Issue026 95/14 = Java; Issue107 307 vs 298). first_divergence (shared record
+    types only, see MIGRATION_autoroute.md T602): fixed the first one, Java `describeConnection` text in the
+    `AutorouteEngine` failure details (needs Java `Item.toString` -> `Item::to_string`/`simple_class_name`, and the
+    Java SKIPPED state for an invalid locator, which also changes the neckdown retry gate); the next two are filed as
+    T615 (failure counts) and T616 (item id drift from pass 2). 2 new tests, ctest 1388/1388; Issue034/143/558/026/155
+    full-route SES still byte-identical.
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T602)
 - [ ] T603 | deps: T601 | E2E: Issue107-freq_teiler_200kHz_kicad.dsn
   - note (2026-11-01): pass-1 SES (`-mt 1 -mp 1`) differs from Java 2.1 (1048 diff lines); full route C++ 306 wires /

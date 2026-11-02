@@ -30,15 +30,10 @@ namespace freerouting::autoroute {
 namespace {
 
 // Port of the item type name in Java BatchAutorouter.getImpactedPoints()/log*: the Java code logs
-// `item.getClass().getSimpleName()`. The concrete C++ types carry the same names for the item
-// kinds the router logs.
+// `item.getClass().getSimpleName()`.
 std::string item_simple_name(const board::Item* item)
 {
-    if (dynamic_cast<const board::PolylineTrace*>(item) != nullptr) return "PolylineTrace";
-    if (dynamic_cast<const board::Pin*>(item) != nullptr) return "Pin";
-    if (dynamic_cast<const board::Via*>(item) != nullptr) return "Via";
-    if (dynamic_cast<const board::ConductionArea*>(item) != nullptr) return "ConductionArea";
-    return "Item";
+    return item->simple_class_name();
 }
 
 // Port of Java AutoroutePassRunner.logRippedItems (lines 370-404).

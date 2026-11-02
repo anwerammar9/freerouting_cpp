@@ -8,6 +8,7 @@
 #include "autoroute/ExpansionRoom.h"
 #include "board/FixedState.h"
 #include "board/Layer.h"
+#include "board/Pin.h"
 #include "board/PolylineTrace.h"
 #include "board/RoutingBoard.h"
 #include "board/ShapeSearchTree.h"
@@ -325,4 +326,21 @@ TEST(AutorouteEngineTest, CompleteNeighbourRoomsIgnoresNullRoom)
     engine.set_net_no(1);
     engine.complete_neighbour_rooms(nullptr);
     EXPECT_EQ(engine.get_first_incomplete_expansion_room(), nullptr);
+}
+
+// Java AutorouteEngine.describeConnection: Item.toString of each set in set order (descending item
+// id, Java TreeSet / Item.compareTo), ", " inside a set, " and " between the sets.
+TEST(AutorouteEngineTest, DescribeConnectionJoinsTheItemsLikeJava)
+{
+    auto board = make_routing_board();
+    fr::board::PolylineTrace* trace = insert_trace(board.get(), {fp::IntPoint(1000, 1000), fp::IntPoint(2000, 1000)}, {1});
+    ASSERT_NE(nullptr, trace);
+    // Created after the trace, so it has the larger id and comes first.
+    fr::board::Pin pin(7, 3, {1}, 1, board->generate_item_id(), fr::board::FixedState::NOT_FIXED, board.get());
+    fr::board::Pin other_pin(9, 1, {1}, 1, board->generate_item_id(), fr::board::FixedState::NOT_FIXED, board.get());
+    fr::board::ItemSet start_set{trace, &pin};
+    fr::board::ItemSet dest_set{&other_pin};
+    EXPECT_EQ("pin #3 of component #7, polylinetrace and pin #1 of component #9",
+        fr::autoroute::AutorouteEngine::describe_connection(start_set, dest_set));
+    EXPECT_EQ(" and pin #1 of component #9", fr::autoroute::AutorouteEngine::describe_connection({}, dest_set));
 }

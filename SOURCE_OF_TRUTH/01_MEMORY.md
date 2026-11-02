@@ -137,6 +137,8 @@ ctest --test-dir build --output-on-failure
     `tools/route_trace_diff.py` (MIGRATION_autoroute.md, "Fanout / maze parity pass"). Add a record with the same text
     on both sides (patch the copied Java class the script compiles) when the existing records are not fine enough;
     `--router.enabled=false --router.fanout.max_items=N` compares the SES after N fanout pins.
+    `tools/first_divergence.py` needs `--ops` with the full names of the `compare_trace_*` types both sides write
+    (Java writes several the C++ does not, which stops it at record 0; recipe in MIGRATION_autoroute.md, T602).
 47. **Java `Line` objects have identity; `Line::direction()` is not Java's `direction()` (T611i)**: Java
     `PolylineTrace.change`/`pullTight` compare lines and polylines with `==`; use `Line::identity()` (new per
     constructed line, kept by copies), never `equals`, or the reused tree leaves and hence the tree search order

@@ -195,8 +195,6 @@ public:
     std::unique_ptr<Item> copy(int p_id_no) const override;
     bool is_selected_by_filter(const ItemSelectionFilter& p_filter) const override;
 
-    std::string to_string() const override;
-
     // Get tree shape for a specific layer (used by shove algorithms)
     const geometry::planar::TileShape* get_tree_shape_on_layer(ShapeSearchTree* p_search_tree, int p_layer);
 

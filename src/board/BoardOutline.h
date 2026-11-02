@@ -56,8 +56,6 @@ public:
     int clearance_violation_count() const { return clearance_violation_count_; }
     void set_clearance_violation_count(int p_count) { clearance_violation_count_ = p_count; }
 
-    std::string to_string() const override { return "BoardOutline"; }
-
 protected:
     std::vector<std::shared_ptr<geometry::planar::TileShape>> calculate_tree_shapes(
         const ShapeSearchTree& p_search_tree) const override;

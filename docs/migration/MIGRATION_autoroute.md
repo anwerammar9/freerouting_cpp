@@ -1191,3 +1191,20 @@ result depends on what its thread ran before. The C++ copies the baseline per ca
 - E2E oracle rule: when an SES differs only after the optimizer, compare against Java with
   `--router.optimizer.max_threads=1024` before hunting a C++ bug.
 
+## T602 (done, 2026-11-02) — E2E Issue034
+G4 holds and the SES is byte-identical to Java 2.1 with the M5 spec flags (see TASKS.md T602). First divergences of
+the detailed logs:
+- `tools/first_divergence.py` compares every `compare_trace_*` record type; Java writes several the C++ does not
+  (`split_called`, `split_corners`, `remove_item`, `insert_forced_fail`, `dump_net_item(s)`, `found_trace_split`), so
+  without a filter it stops at record 0. Count the types per side
+  (`grep -o "\[compare_trace_[a-z_]*\]" log | sort | uniq -c`) and pass the shared ones with their full names:
+  `--ops compare_trace_insert_segment,compare_trace_remove_tails,compare_trace_ripped_item,compare_trace_route_item,compare_trace_stub_cleanup`.
+- Fixed: the `AutorouteEngine::autoroute_connection` failure details lacked Java's `describeConnection` ("between
+  pin #3 of component #5 and pin #6 of component #37"). Ported as `AutorouteEngine::describe_connection` on Java's
+  `Item.toString` (board: `Item::to_string` / `Item::simple_class_name`). An invalid locator is Java's
+  `connectionItems == null`, i.e. SKIPPED with "No new connections were made between …", not FAILED; that also
+  keeps the neckdown retry in `AutorouteConnectionRouter` (FAILED or INSERT_ERROR only) Java-like.
+- Open: failure counts in "Failed to route" lines (T615) and item id drift from pass 2 (T616).
+- Java's `-drc` report orders the two items of an unconnected pair differently from run to run on the same SES;
+  compare DRC reports by counts and scores, not byte for byte.
+

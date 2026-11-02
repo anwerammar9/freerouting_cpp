@@ -272,13 +272,6 @@ void ObstacleArea::clear_derived_data()
     precalculated_absolute_area_.reset();
 }
 
-std::string ObstacleArea::to_string() const
-{
-    std::string result = name_.empty() ? "ObstacleArea" : name_;
-    result += "[layer=" + std::to_string(layer_) + ", rotation=" + std::to_string(rotation_in_degree_) + "]";
-    return result;
-}
-
 std::vector<std::shared_ptr<geometry::planar::TileShape>> ObstacleArea::calculate_tree_shapes(
     const ShapeSearchTree& p_search_tree) const
 {

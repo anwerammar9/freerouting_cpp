@@ -88,8 +88,6 @@ public:
     double get_rotation_in_degree() const { return rotation_in_degree_; }
     bool get_side_changed() const { return side_changed_; }
 
-    std::string to_string() const override;
-
     /** The convex pieces of the absolute area. Java ObstacleArea.splitToConvex. */
     const std::vector<std::unique_ptr<geometry::planar::TileShape>>& split_to_convex() const { return get_split_to_convex(); }
 

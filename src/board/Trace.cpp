@@ -63,11 +63,6 @@ int Trace::get_compensated_half_width(const ShapeSearchTree& p_search_tree) cons
     return half_width_ + p_search_tree.clearance_compensation_value(get_clearance_class(), layer_);
 }
 
-std::string Trace::to_string() const
-{
-    return "Trace";
-}
-
 bool Trace::is_routable() const
 {
     // Port of Java Trace.isRoutable(): !isUserFixed() && netCount() > 0.

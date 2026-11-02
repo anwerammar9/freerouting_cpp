@@ -425,11 +425,6 @@ bool Via::is_selected_by_filter(const ItemSelectionFilter& p_filter) const
     return p_filter.is_selected(ItemSelectionFilter::SelectableChoices::VIAS);
 }
 
-std::string Via::to_string() const
-{
-    return "Via[id=" + std::to_string(id_no_) + "]";
-}
-
 const geometry::planar::TileShape* Via::get_tree_shape_on_layer(ShapeSearchTree* p_search_tree, int p_layer)
 {
     if (!padstack_)

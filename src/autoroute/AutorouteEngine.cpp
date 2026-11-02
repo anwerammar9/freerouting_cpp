@@ -210,7 +210,8 @@ AutorouteAttemptResult AutorouteEngine::autoroute_connection(const board::ItemSe
     if (maze_search_algo == nullptr)
     {
         return AutorouteAttemptResult(AutorouteAttemptState::FAILED,
-            "Failed to route connection, because the maze search algorithm could not be created.");
+            "Failed to route connection between " + describe_connection(p_start_set, p_dest_set)
+                + ", because the maze search algorithm could not be created.");
     }
 
     MazeSearchAlgo::Result search_result = maze_search_algo->find_connection();
@@ -239,21 +240,29 @@ AutorouteAttemptResult AutorouteEngine::autoroute_connection(const board::ItemSe
     if (!connection_found)
     {
         return AutorouteAttemptResult(AutorouteAttemptState::FAILED,
-            "Failed to route connection, because no connection was found between their nets.");
+            "Failed to route connection between " + describe_connection(p_start_set, p_dest_set)
+                + ", because no connection was found between their nets.");
     }
-    if (autoroute_result == nullptr || !autoroute_result->is_valid())
+    if (autoroute_result == nullptr)
     {
-        // Java distinguishes autorouteResult == null (FAILED) from
-        // connectionItems == null (SKIPPED); the C++ locator reports both as
-        // invalid.
-        return AutorouteAttemptResult(AutorouteAttemptState::FAILED, "Failed to route connection.");
+        return AutorouteAttemptResult(AutorouteAttemptState::FAILED,
+            "Failed to route connection between " + describe_connection(p_start_set, p_dest_set) + ".");
     }
 
     if (!p_ctrl.is_layer_active(autoroute_result->start_layer)
         || !p_ctrl.is_layer_active(autoroute_result->target_layer))
     {
         return AutorouteAttemptResult(AutorouteAttemptState::FAILED,
-            "Failed to route connection, because some of their layers are disabled.");
+            "Failed to route connection between " + describe_connection(p_start_set, p_dest_set)
+                + ", because some of their layers are disabled.");
+    }
+
+    // Java: autorouteResult.connectionItems == null; the C++ locator flags it with is_valid().
+    if (!autoroute_result->is_valid())
+    {
+        logger::FRLogger::instance().debug("AutorouteEngine.autoroute_connection: result_items != null expected");
+        return AutorouteAttemptResult(AutorouteAttemptState::SKIPPED,
+            "No new connections were made between " + describe_connection(p_start_set, p_dest_set) + ".");
     }
 
     // Delete the ripped connections.
@@ -283,9 +292,27 @@ AutorouteAttemptResult AutorouteEngine::autoroute_connection(const board::ItemSe
     if (insert_found_connection_algo == nullptr)
     {
         return AutorouteAttemptResult(AutorouteAttemptState::FAILED,
-            "Failed to route connection, because the new connection could not be inserted.");
+            "Failed to route connection between " + describe_connection(p_start_set, p_dest_set)
+                + ", because the new connection could not be inserted.");
     }
     return AutorouteAttemptResult(AutorouteAttemptState::ROUTED);
+}
+
+std::string AutorouteEngine::describe_connection(const board::ItemSet& p_start_set, const board::ItemSet& p_dest_set)
+{
+    auto join = [](const board::ItemSet& p_set) {
+        std::string result;
+        for (const board::Item* curr_item : p_set)
+        {
+            if (!result.empty())
+            {
+                result += ", ";
+            }
+            result += curr_item->to_string();
+        }
+        return result;
+    };
+    return join(p_start_set) + " and " + join(p_dest_set);
 }
 
 board::AngleRestriction AutorouteEngine::board_angle_restriction() const

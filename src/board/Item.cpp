@@ -17,6 +17,11 @@
 #include "rules/BoardRules.h"
 #include "rules/Net.h"
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <cxxabi.h>
+#include <memory>
+#include <typeinfo>
 
 namespace freerouting::board {
 
@@ -44,7 +49,25 @@ Item::Item(const std::vector<int>& p_net_nos, int p_clearance_class, int p_id_no
 
 std::string Item::to_string() const
 {
-    return "Item[id=" + std::to_string(id_no_) + "]";
+    std::string result = simple_class_name();
+    std::transform(result.begin(), result.end(), result.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (component_no_ > 0)
+    {
+        result += " of component #" + std::to_string(component_no_);
+    }
+    return result;
+}
+
+std::string Item::simple_class_name() const
+{
+    const char* mangled = typeid(*this).name();
+    int status = 0;
+    std::unique_ptr<char, void (*)(void*)> demangled(
+        abi::__cxa_demangle(mangled, nullptr, nullptr, &status), std::free);
+    std::string result = (status == 0 && demangled) ? demangled.get() : mangled;
+    const std::string::size_type last_scope = result.rfind("::");
+    return last_scope == std::string::npos ? result : result.substr(last_scope + 2);
 }
 
 std::shared_ptr<autoroute::ItemAutorouteInfo> Item::get_autoroute_info()

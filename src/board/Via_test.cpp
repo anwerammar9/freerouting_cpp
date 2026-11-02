@@ -92,5 +92,27 @@ TEST(PinTest, ToStringMatchesJava)
     EXPECT_EQ(pin.to_string(), "pin #3 of component #7");
 }
 
+// Java Item.toString() (no override in Via/Trace/areas): the lower-case simple class name, plus
+// " of component #<n>" for a component item. The autoroute failure details print it.
+TEST(ItemTest, ToStringMatchesJava)
+{
+    auto board = make_routing_board();
+    Via* via = insert_via(board.get(), fp::IntPoint(1000, 1000));
+    EXPECT_EQ(via->simple_class_name(), "Via");
+    EXPECT_EQ(via->to_string(), "via");
+    Via component_via(make_via_padstack(), fp::IntPoint(3000, 3000), {1}, 1, board->generate_item_id(), 4,
+                      FixedState::NOT_FIXED, true, board.get());
+    EXPECT_EQ(component_via.to_string(), "via of component #4");
+    auto polyline = std::make_shared<fp::Polyline>(
+        fp::Polyline::from_corners({fp::IntPoint(1000, 2000), fp::IntPoint(2000, 2000)}));
+    PolylineTrace* trace =
+        board->insert_trace_without_cleaning(polyline, 0, 50, {1}, 1, FixedState::NOT_FIXED);
+    ASSERT_NE(nullptr, trace);
+    EXPECT_EQ(trace->simple_class_name(), "PolylineTrace");
+    EXPECT_EQ(trace->to_string(), "polylinetrace");
+    Pin pin(7, 3, {1}, 1, board->generate_item_id(), FixedState::NOT_FIXED, board.get());
+    EXPECT_EQ(pin.simple_class_name(), "Pin");
+}
+
 } // namespace
 } // namespace freerouting::board

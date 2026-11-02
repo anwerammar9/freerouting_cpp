@@ -65,6 +65,12 @@ public:
                                                 board::ItemSet* p_ripped_item_list = nullptr,
                                                 std::map<board::Item*, int>* p_ripup_costs = nullptr);
 
+    /**
+     * Java describeConnection: the items of both sets (Item.toString, set order) joined with ", ",
+     * the two sets joined with " and ". Used in the failure details of autoroute_connection.
+     */
+    static std::string describe_connection(const board::ItemSet& p_start_set, const board::ItemSet& p_dest_set);
+
     board::ShapeSearchTree* get_autoroute_search_tree()
     {
         ensure_search_tree_initialized();

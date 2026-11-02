@@ -291,7 +291,13 @@ public:
         const datastructures::ShapeTree& p_tree);
 
     virtual ::freerouting::geometry::planar::IntBox surrounding_octagon() const;
+    /**
+     * Java Item.toString(): the lower-case simple class name, plus " of component #<n>" for a
+     * component item. Pin overrides it like Java.
+     */
     virtual std::string to_string() const;
+    /** Java getClass().getSimpleName() of the dynamic type (the C++ item classes carry Java's names). */
+    std::string simple_class_name() const;
 
 protected:
     Item(const std::vector<int>& p_net_nos, int p_clearance_class, int p_id_no,

@@ -446,3 +446,8 @@ All Java DrillItemMover methods already live in `MoveDrillItemAlgo` (check, inse
   path) and C++: completeShape obstacles/rooms per step for one call, then every leaf insert/remove of one item
   (with a Java stack trace per remove), then every `PolylineTrace.change` of one net with old/new lines.
 
+## T602: Item::to_string is Java's Item.toString (2026-11-02)
+`Item::to_string()` returns the lower-case simple class name plus " of component #<n>" for component items (Java
+`Item.toString`; `Pin` keeps its own override like Java). `Item::simple_class_name()` is Java `getClass().getSimpleName()`
+(demangled dynamic type; the C++ item classes carry Java's names). The non-Java overrides of Trace, Via, ObstacleArea,
+ComponentOutline and BoardOutline were removed (Java has none). Test: `ItemTest.ToStringMatchesJava`.
