@@ -1176,3 +1176,18 @@ still 368 / 49. The routing stage was already equal (`--router.optimizer.enabled
   (65/65 on Issue143); unpatched Java still differs per candidate because its reused worker board is undone, not
   copied (T614).
 
+## T614 (done, 2026-11-02) — optimizer worker boards: per-candidate copy kept
+Java `BatchOptimizer.WorkerBoardState` deep-copies the baseline once per pool thread and undoes every rejected candidate
+on it; the undo keeps the id generator advanced and re-inserts restored items at new tree positions, so a candidate's
+result depends on what its thread ran before. The C++ copies the baseline per candidate. Decision: keep that.
+- It is Java's own behaviour whenever each candidate starts a new pool thread (`ThreadPoolExecutor` starts a thread for
+  each of the first `max_threads` tasks): Java `--router.optimizer.max_threads=1024` and the C++ write identical
+  per-candidate records on Issue558 (210/210); Java with 1 thread differs in 4 records.
+- Java's default (cores - 1 threads) hands later tasks to whichever thread is free, so the reuse history is scheduling
+  dependent; exact emulation is only possible for 1 thread and needs the board item list on `UndoableObjects`.
+- Measured: Java SES identical for default / 1 / 1024 optimizer threads and equal to the C++ SES on Issue143, Issue558,
+  Issue026 and Issue155-CH376_MCP795_Module (the only screened mid-size board that reaches the optimizer; Issue367,
+  Issue035, Issue163, Issue110-testPCB, Issue217 end with unrouted connections, Issue027/Issue297 take > 240 s).
+- E2E oracle rule: when an SES differs only after the optimizer, compare against Java with
+  `--router.optimizer.max_threads=1024` before hunting a C++ bug.
+

@@ -887,7 +887,7 @@ stacking the rest of the pipeline on top.
     units like `(float) Unit.scale(...)`; (4) `ShapeSearchTree` clearance-sorted entries are numbered per call like
     Java (was a process-wide non-atomic counter). 5 new tests, 2 ItemRouteResult tests got same-id inputs; ctest
     1386/1386. Remaining per-candidate difference (no SES effect on these boards): T614.
-- [ ] T614 | deps: T613 | Optimizer worker-board reuse (Java WorkerBoardState snapshot/undo) vs per-candidate deep copy
+- [x] T614 | deps: T613 | Optimizer worker-board reuse (Java WorkerBoardState snapshot/undo) vs per-candidate deep copy
   - java: autoroute/pipeline/BatchOptimizer.java (WorkerBoardState, OptimizeCandidateTask), board/facade/RoutingBoardUndoFacade
   - cpp: src/autoroute/BatchOptimizer.cpp (opt_route_pass), src/board/BoardSnapshotManager
   - what: found 2026-11-01 (T613). Java deep-copies the baseline once per worker thread and undoes every rejected
@@ -901,6 +901,17 @@ stacking the rest of the pipeline on top.
     The SES of Issue034/143/558 is not affected (the divergent candidates do not win).
   - done when: decided and recorded (port the snapshot/undo reuse for the single-thread case, or document that
     per-candidate copies are kept because Java's multi-thread result is scheduling dependent); ctest green.
+  - result (2026-11-02): DECIDED: keep the per-candidate deep copy, no port. It is exactly Java's behaviour when every
+    candidate starts its own pool thread (ThreadPoolExecutor gives each of the first `max_threads` tasks a new thread,
+    i.e. a new ThreadLocal worker board): Java `--router.optimizer.max_threads=1024` vs C++ per-candidate records
+    identical on Issue558 (210/210; Java with 1 thread differs in 4 records). Java's own default (11 threads) assigns
+    later tasks to whichever thread is free, so its reuse history is scheduling dependent; only the 1-thread case would
+    be portable, and that needs the board item list on `UndoableObjects` (Java's 10 `saveForUndo` sites + undo
+    side effects on the search trees). Measured: on every board that reaches the optimizer so far the Java SES is the
+    same for default (3-4 runs), 1 and 1024 optimizer threads and equals the C++ SES: Issue143, Issue558, Issue026 and
+    Issue155-CH376_MCP795_Module (new: byte-identical too). Recorded in the comment at the deep copy in
+    `BatchOptimizer::opt_route_pass`, MIGRATION_autoroute.md (T614) and 01_MEMORY gotcha 48. Oracle rule for E2E: if
+    an SES differs only after the optimizer, compare with Java `--router.optimizer.max_threads=1024`. ctest 1386/1386.
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 

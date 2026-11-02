@@ -149,7 +149,9 @@ ctest --test-dir build --output-on-failure
     `RoutingBoard::deep_copy` copies. Java's copy is a full serialization; whatever a C++ copy still shares with its
     source (components, library, communication; the `BoardRules` until T613) must never be written during routing,
     or workers see each other's state. If a C++ result changes with `--router.optimizer.max_threads=1` vs `2`, look
-    for shared mutable state (shared objects, function `static`s) before reading routing records.
+    for shared mutable state (shared objects, function `static`s) before reading routing records. The C++ copies
+    the board per candidate, which equals Java only when each candidate gets its own pool thread (T614): if an SES
+    differs only after the optimizer, compare against Java `--router.optimizer.max_threads=1024` first.
 
 ## Dependency Graph (What to Migrate Next)
 

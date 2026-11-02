@@ -515,8 +515,14 @@ float BatchOptimizer::opt_route_pass(int pass_no, bool with_preferred_directions
                             return { ItemRouteResult(item_id), nullptr, {0.0f, 0.0f} };
                         }
 
-                        // Java WorkerBoardState.acquire: deep copy of the baseline.
-                        // Each worker owns its copy; baseline is never mutated here.
+                        // Deliberate deviation (T614): Java WorkerBoardState.acquire deep-copies the
+                        // baseline once per pool thread and undoes each rejected candidate on it; the
+                        // undo keeps the id generator advanced and re-inserts the restored items at new
+                        // tree positions, so a Java candidate depends on what its thread ran before (the
+                        // task-to-thread assignment, beyond the first max_threads tasks, is scheduling
+                        // dependent). A fresh copy per candidate is what Java does when every candidate
+                        // starts its own pool thread (`--router.optimizer.max_threads` >= candidates per
+                        // pass, e.g. 1024): per-candidate results identical on Issue558 (210/210).
                         auto worker_board = baseline->deep_copy();
 
                         // Resolve item_id → Item* on the worker board.
