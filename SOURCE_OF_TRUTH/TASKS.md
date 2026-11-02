@@ -912,7 +912,7 @@ stacking the rest of the pipeline on top.
     Issue155-CH376_MCP795_Module (new: byte-identical too). Recorded in the comment at the deep copy in
     `BatchOptimizer::opt_route_pass`, MIGRATION_autoroute.md (T614) and 01_MEMORY gotcha 48. Oracle rule for E2E: if
     an SES differs only after the optimizer, compare with Java `--router.optimizer.max_threads=1024`. ctest 1386/1386.
-- [ ] T615 | deps: - | Routing failure log on the board (Java `RoutingBoard.failureLog`)
+- [x] T615 | deps: - | Routing failure log on the board (Java `RoutingBoard.failureLog`)
   - java: autoroute/RoutingFailureLog.java, autoroute/pipeline/AutoroutePassRunner.java:270-300, board/facade/RoutingBoard.java:64
   - cpp: src/autoroute/RoutingFailureLog.{h,cpp}, src/autoroute/AutoroutePassRunner.cpp (`failure_count` is hard-coded 0), src/board/RoutingBoard
   - what: found 2026-11-02 (T602). Java records every failed connection in the board's failure log (keyed by item id,
@@ -924,6 +924,14 @@ stacking the rest of the pipeline on top.
     `BatchAutorouterThread.shouldSkip` also uses it), but it stops `tools/first_divergence.py` early.
   - done when: the failure counts and the extra lines equal Java on Issue034; the log is per board and survives
     `deep_copy` like Java's; ctest green.
+  - result (2026-11-02): `RoutingBoard` owns a `autoroute::RoutingFailureLog` (Java `final failureLog`, created with the
+    board; the board lib already links autoroute symbols, cf. `ItemAutorouteInfo`), `deep_copy` copies it with the
+    entries remapped to the copied items by id (Java serialization). The log takes `const Item*` (Java references; it
+    held `shared_ptr<Item>`, which board items never are), `ItemFailureInfo::to_string` is Java's `<SimpleName> (net #n,
+    k failures)`. `AutoroutePassRunner` records every failure and logs the real count. Issue034 (spec flags, TRACE):
+    the 110 `Pass #N: Failed to route …` lines are identical to Java (counts and the `>= 3` extra lines); the first
+    divergence is now T616 (record 5415); SES of Issue034/143/558/026/155 unchanged. 3 new tests,
+    RoutingFailureLog_test calls take `item.get()`; ctest 1391/1391.
 - [ ] T616 | deps: - | Item id drift from routing pass 2 on Issue034 (C++ draws fewer ids than Java)
   - java: board/actions/ItemIdGenerator.java (newId) and its callers; autoroute ripup / insert paths
   - cpp: src/board/BasicBoard (generate_item_id) and the matching callers

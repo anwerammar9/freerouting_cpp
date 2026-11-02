@@ -20,6 +20,7 @@
 
 namespace freerouting::autoroute {
 struct ExpansionCostFactor;
+class RoutingFailureLog;
 } // namespace freerouting::autoroute
 
 namespace freerouting::datastructures {
@@ -213,6 +214,11 @@ public:
 
     /** Returns the components placed on the board. Mirrors Java BasicBoard.components. */
     Components* components() { return components_.get(); }
+    /**
+     * Java RoutingBoard.failureLog: the failed connections of the autorouter on this board. Created with the
+     * board and copied by deep_copy (Java serializes it with the board). Defined in the autoroute module.
+     */
+    autoroute::RoutingFailureLog& failure_log() { return *failure_log_; }
     const Components* components() const { return components_.get(); }
 
     /** The padstacks, packages and via padstacks of the board. Mirrors Java BasicBoard.library. */
@@ -524,6 +530,7 @@ private:
     void remove_from_item_list(Item* p_item);
     std::shared_ptr<Components> components_;
     std::shared_ptr<BoardLibrary> library_;
+    std::unique_ptr<autoroute::RoutingFailureLog> failure_log_;
 
     /** Private tag for the deep-copy constructor. */
     struct DeepCopyTag {};

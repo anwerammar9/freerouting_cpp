@@ -1,9 +1,10 @@
 // Port of Java app.freerouting.autoroute.pipeline.AutoroutePassRunner.runSingleThread
 // (lines 160-345). Multi-thread path (runMultiThread) is not ported — headless uses
-// single-thread only. BoardStatistics, boardUpdatedEvent, and RoutingFailureLog
-// (shared_ptr mismatch) are skipped; routing correctness is unaffected.
+// single-thread only. BoardStatistics and boardUpdatedEvent are skipped; routing correctness is
+// unaffected.
 
 #include "autoroute/AutoroutePassRunner.h"
+#include "autoroute/RoutingFailureLog.h"
 
 #include <map>
 #include <string>
@@ -260,17 +261,13 @@ bool AutoroutePassRunner::run_single_thread(int pass_no)
                     std::string net_name =
                         net != nullptr ? net->get_name() : "net#" + std::to_string(route_net_no);
 
-                    // Java: router.board.failureLog.recordFailure(currentItem, passNo, ...)
-                    // Skipped — RoutingFailureLog uses shared_ptr<Item>; raw-ptr mismatch (T4xx)
+                    board->failure_log().record_failure(
+                        current_item, pass_no, autorouter_result.state, autorouter_result.details);
 
                     logger::FRLogger::instance().debug(
                         "Autorouter " + autorouter_result.details);
 
-                    // Java: failureCount = router.board.failureLog.getFailureCount(currentItem),
-                    // recorded by failureLog.recordFailure above. RoutingBoard has no failure_log_
-                    // field in the C++ yet, so failure_count stays 0 and the `failureCount >= 3`
-                    // branch cannot fire (logging only; it does not affect the routing result).
-                    const int failure_count = 0;
+                    const int failure_count = board->failure_log().get_failure_count(current_item);
                     if (items_to_go_count <= 5 || failure_count >= 3)
                     {
                         logger::FRLogger::instance().debug(failed_to_route_message(

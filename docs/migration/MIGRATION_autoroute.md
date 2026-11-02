@@ -1208,3 +1208,12 @@ the detailed logs:
 - Java's `-drc` report orders the two items of an unconnected pair differently from run to run on the same SES;
   compare DRC reports by counts and scores, not byte for byte.
 
+## T615 (done, 2026-11-02) — routing failure log on the board
+- Java `RoutingBoard.failureLog` (a `RoutingFailureLog`, keyed by item id, serialized with the board) is now
+  `RoutingBoard::failure_log()`; `deep_copy` copies the entries and points them at the copied items. Optimizer
+  candidates therefore start from the baseline's counts, as Java's worker boards do (per T614 the C++ copies per
+  candidate, so counts never carry over between candidates, like Java with one thread per candidate).
+- `AutoroutePassRunner` records each failed connection and logs Java's `Pass #N: Failed to route <type> on net '<n>'
+  (<k> items remaining, <f> failures). State: <s>` whenever `itemsToGo <= 5 || failures >= 3`; on Issue034 all 110
+  lines equal Java's.
+- `RoutingFailureLog` takes `const Item*` (the board owns its items) and `ItemFailureInfo::to_string` is Java's format.

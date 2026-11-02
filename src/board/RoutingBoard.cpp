@@ -28,6 +28,7 @@
 #include "geometry/planar/LineSegment.h"
 #include "geometry/planar/Simplex.h"
 #include "rules/BoardRules.h"
+#include "autoroute/RoutingFailureLog.h"
 #include "logger/FRLogger.h"
 #include "geometry/planar/Point.h"
 #include "geometry/planar/TileShape.h"
@@ -51,6 +52,7 @@ RoutingBoard::RoutingBoard(const geometry::planar::IntBox& p_bounding_box,
     , board_communication_(p_board_communication)
     , components_(std::make_unique<Components>())
     , library_(std::make_unique<BoardLibrary>(p_layer_structure.layer_count()))
+    , failure_log_(std::make_unique<autoroute::RoutingFailureLog>())
 {
 }
 
@@ -1741,6 +1743,12 @@ RoutingBoard::RoutingBoard(const RoutingBoard& source, DeepCopyTag)
         }
     }
     set_last_item_id(source.get_max_generated_id());
+    // Java serializes the failure log with the board; its entries refer to the copied items.
+    failure_log_ = std::make_unique<autoroute::RoutingFailureLog>(*source.failure_log_, [this](int p_id) -> const Item* {
+        auto found = std::lower_bound(items_.begin(), items_.end(), p_id,
+            [](const Item* p_item, int p_item_id) { return p_item->get_id() < p_item_id; });
+        return found != items_.end() && (*found)->get_id() == p_id ? *found : nullptr;
+    });
 }
 
 std::unique_ptr<RoutingBoard> RoutingBoard::deep_copy() const

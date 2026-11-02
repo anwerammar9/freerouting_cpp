@@ -5,6 +5,7 @@
 #include "board/Layer.h"
 #include "board/PolylineTrace.h"
 #include "board/RoutingBoard.h"
+#include "autoroute/RoutingFailureLog.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Polyline.h"
 #include "gtest/gtest.h"
@@ -49,6 +50,25 @@ TEST(RoutingBoardFacadeTest, DeepCopyHasItsOwnRules)
     copy->mutable_rules().set_pin_edge_to_turn_dist(-1);
     EXPECT_EQ(300.0, board->get_rules().get_pin_edge_to_turn_dist());
     EXPECT_EQ(board->get_traces().size(), copy->get_traces().size());
+}
+
+// Java RoutingBoard.failureLog is created with the board and serialized by deepCopy: the copy keeps the
+// failure counts (the optimizer candidates route on copies) and refers to its own items.
+TEST(RoutingBoardFacadeTest, DeepCopyCopiesTheFailureLog)
+{
+    auto board = make_board();
+    PolylineTrace* trace = add_trace(board.get(), IntPoint(1000, 1000), IntPoint(2000, 1000), 1);
+    board->failure_log().record_failure(trace, 1, autoroute::AutorouteAttemptState::FAILED, "first");
+    board->failure_log().record_failure(trace, 2, autoroute::AutorouteAttemptState::FAILED, "second");
+    std::unique_ptr<RoutingBoard> copy = board->deep_copy();
+    ASSERT_NE(nullptr, copy);
+    ASSERT_EQ(1u, copy->get_traces().size());
+    Trace* copied_trace = copy->get_traces().front();
+    EXPECT_NE(trace, copied_trace);
+    EXPECT_EQ(2, copy->failure_log().get_failure_count(copied_trace));
+    copy->failure_log().record_failure(copied_trace, 3, autoroute::AutorouteAttemptState::FAILED, "third");
+    EXPECT_EQ(3, copy->failure_log().get_failure_count(copied_trace));
+    EXPECT_EQ(2, board->failure_log().get_failure_count(trace));
 }
 
 TEST(RoutingBoardFacadeTest, ConnectivityQueriesAndSets)
