@@ -1152,3 +1152,27 @@ must compare `Line::identity()`, and lines built from a direction must use the n
 (`MazeTraceShover::check_shove_trace_line` had the raw-vector variant too). Pass-1 status of the other boards:
 Issue143/Issue558 equal to Java (full route still differs, T613), Issue026/Issue107 differ in pass 1 (T604/T603).
 
+## T613 (done, 2026-11-01) — optimizer parity on Issue143 / Issue558
+Full route (`-mt 1`, defaults) byte-identical to Java 2.1: Issue143 15 wires / 2 vias, Issue558 196 / 32, Issue034
+still 368 / 49. The routing stage was already equal (`--router.optimizer.enabled=false`); every divergence was in
+`BatchOptimizer`.
+- `-mt 1` sets only `router.max_threads`; `router.optimizer.max_threads` keeps its default (cores - 1) on both sides,
+  so the optimizer runs candidates concurrently. Java gives the same SES with 1 or 11 optimizer threads, the C++
+  did only with 1. Bisect with `--router.optimizer.max_threads=1` vs `2` before looking at routing records.
+- Cause: `RoutingBoard::deep_copy` shared the `BoardRules` (Java serializes them with the board), and
+  `FoundConnectionInserter` sets `pin_edge_to_turn_dist = -1` while it inserts: a concurrent worker pulled tight
+  without pin exit correction, and a worker that saved -1 restored -1 for good. `BoardRules::deep_copy` (rules
+  module) now gives every copy its own rules. Guard: `RoutingBoardFacadeTest.DeepCopyHasItsOwnRules`.
+- `ItemRouteResult`: Java's improvement percentage divides the via counts as ints (8 / 9 == 0, i.e. one via less
+  counts 50 %), and `compareTo` breaks a tie by item id. The percentage decides `useIncreasedRipupCosts` (0.0 ends
+  it), which decides whether a non-improving pass stops the optimizer (Issue143 pass 6).
+- `BoardStatistics` weighted trace length: `board.clearanceValue()` includes the safety margin 16 (gotcha 27), and
+  the unit rescale is `(float) Unit.scale(value, ...)` in double, not float * float factor.
+- `ShapeSearchTree::overlapping_tree_entries_with_clearance_exact` numbers its sorted entries per call (Java local
+  `nextEntryId`); the process-wide non-atomic counter was a data race between optimizer workers.
+- Method: a patched copy of Java `BatchOptimizer` (compiled against the jar, first on the class path) and the C++ both
+  print one `CSD_OPT item=… imp=… vias=… len=… inc=… pct=…` line per candidate result in consumption order; diff
+  them. Patching `WorkerBoardState.acquire` to deep-copy every candidate makes Java's records identical to the C++
+  (65/65 on Issue143); unpatched Java still differs per candidate because its reused worker board is undone, not
+  copied (T614).
+

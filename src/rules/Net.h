@@ -66,6 +66,8 @@ public:
     static constexpr int hidden_net_no = 10000001;
 
     Nets();
+    Nets(const Nets&) = delete;
+    Nets& operator=(const Nets&) = delete;
 
     static bool is_normal_net_no(int p_net_no)
     {
@@ -74,6 +76,7 @@ public:
 
     int max_net_no() const { return static_cast<int>(net_arr_.size()); }
 
+    /** Takes ownership of p_net. */
     void add(Net* p_net);
 
     Net* get(int p_net_no) const;
@@ -98,6 +101,8 @@ public:
 
 private:
     std::vector<Net*> net_arr_;
+    /** Owns every net of net_arr_ (Java: the nets live as long as the board). */
+    std::vector<std::unique_ptr<Net>> owned_nets_;
     void* board_;
     BoardRules* rules_ = nullptr;
 };

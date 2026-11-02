@@ -19,6 +19,11 @@ public:
             const board::LayerStructure& p_layer_structure,
             const ClearanceMatrix& p_clearance_matrix,
             bool p_is_ignored_by_autorouter);
+    /**
+     * A copy of p_other that refers to p_clearance_matrix; the via rule is still p_other's (part of
+     * BoardRules::deep_copy, which remaps it).
+     */
+    NetClass(const NetClass& p_other, const ClearanceMatrix& p_clearance_matrix);
 
     std::string get_name() const;
     void set_name(const std::string& p_name);

@@ -34,6 +34,23 @@ PolylineTrace* add_trace(RoutingBoard* b, IntPoint a, IntPoint c, int net)
     return b->insert_trace_without_cleaning(pl, 0, 50, {net}, 1, FixedState::NOT_FIXED);
 }
 
+// Java parity: RoutingBoard.deepCopy serializes the rules too. The optimizer routes candidates on
+// several copies at once and FoundConnectionInserter switches pinEdgeToTurnDist off while it
+// inserts, so a shared rules object let one worker see (and keep) another worker's -1.
+TEST(RoutingBoardFacadeTest, DeepCopyHasItsOwnRules)
+{
+    auto board = make_board();
+    board->mutable_rules().set_pin_edge_to_turn_dist(300.0);
+    add_trace(board.get(), IntPoint(1000, 1000), IntPoint(2000, 1000), 1);
+    std::unique_ptr<RoutingBoard> copy = board->deep_copy();
+    ASSERT_NE(nullptr, copy);
+    EXPECT_NE(&board->get_rules(), &copy->get_rules());
+    EXPECT_EQ(300.0, copy->get_rules().get_pin_edge_to_turn_dist());
+    copy->mutable_rules().set_pin_edge_to_turn_dist(-1);
+    EXPECT_EQ(300.0, board->get_rules().get_pin_edge_to_turn_dist());
+    EXPECT_EQ(board->get_traces().size(), copy->get_traces().size());
+}
+
 TEST(RoutingBoardFacadeTest, ConnectivityQueriesAndSets)
 {
     auto board = make_board();

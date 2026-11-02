@@ -28,6 +28,11 @@
 - **NetClass**: added `layer_count()`, `set_trace_half_width(int)` (all layers), `set_trace_half_width_on_inner(int)`, `set_all_layers_active(bool)`, `set_all_inner_layers_active(bool)`, `trace_width_is_layer_dependent()`.
 - **ViaInfos**: `add`, `count`, `get(int)`, `get(String)`, `name_exists`, `remove` — verified complete; only `print_info` (ObjectInfoPanel / GUI) is out of scope.
 - **ViaRule**: the duplicate drill/layer-based `rules::ViaInfo` that previously collided with `ViaInfo.h` was removed; `ViaRule` now stores `std::shared_ptr<rules::ViaInfo>` (padstack-based, identical to Java). Added `contains`, `contains_padstack`, `swap`, and defined `ViaRule::EMPTY`. `get_layer_range(from, to)` remains unimplemented because it requires `padstack->from_layer()/to_layer()` on a complete `rules::Padstack`.
+- **BoardRules::deep_copy** (T613): Java copies the rules with the board (`RoutingBoard.deepCopy` serializes it), so
+  `RoutingBoard::deep_copy` now copies them too: own clearance matrix, nets, net classes (incl. removed ones), via
+  infos and via rules, with `Net -> NetClass -> ViaRule -> ViaInfo` remapped onto the copy; padstacks stay shared.
+  `NetClass(const NetClass&, const ClearanceMatrix&)` rebinds the matrix reference. `Nets` now owns its `Net`s
+  (they used to leak). Guard: `BoardRulesTest.DeepCopyIsIndependentAndRemapsItsReferences`.
 
 ## Known Gaps
 - `ClearanceMatrix::get_value(c1, c2, layer, /*p_for_safety_check=*/true)` adds `clearance_safety_margin` (16), like Java `ClearanceMatrix.getValue(..., true)`; the port had the sign inverted. `RoutingBoard::clearance_value()` is the port of Java `BasicBoard.clearanceValue()`, which always adds the margin, so it now calls the 4-argument overload. Verified against the Java baseline (the shove offset of a half-width-50 / clearance-10 trace is `50 + 10 + 16 + 1 = 77`).

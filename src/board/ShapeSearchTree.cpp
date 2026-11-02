@@ -23,7 +23,6 @@
 #include "rules/ClearanceMatrix.h"
 
 #include <algorithm>
-#include <climits>
 #include <cmath>
 
 namespace freerouting::board {
@@ -53,20 +52,6 @@ struct EntrySortedByClearanceLess
         return p_a.entry_id_no < p_b.entry_id_no;
     }
 };
-
-int next_entry_id_no()
-{
-    static int last_generated_id_no = 0;
-    if (last_generated_id_no == INT_MAX)
-    {
-        last_generated_id_no = 0;
-    }
-    else
-    {
-        ++last_generated_id_no;
-    }
-    return last_generated_id_no;
-}
 
 } // namespace
 
@@ -266,6 +251,10 @@ void ShapeSearchTree::overlapping_tree_entries_with_clearance_exact(const fp::Ti
     std::set<Leaf*, LeafLess> tmp_list = overlaps(offset_bounds);
     // sort the found items by their clearance to p_cl_type on layer p_layer
     std::set<EntrySortedByClearance, EntrySortedByClearanceLess> sorted_items;
+    // Java numbers the entries of each call from 0 (local nextEntryId). A process-wide counter
+    // is shared by the optimizer worker threads: two threads could draw the same number, and the
+    // set then drops one of two entries with equal clearance.
+    int next_entry_id = 0;
 
     for (Leaf* curr_leaf : tmp_list)
     {
@@ -295,7 +284,7 @@ void ShapeSearchTree::overlapping_tree_entries_with_clearance_exact(const fp::Ti
             {
                 curr_clearance = cl_matrix.get_value(p_cl_type, curr_item->get_clearance_class(), p_layer, true);
             }
-            sorted_items.insert(EntrySortedByClearance{curr_leaf, curr_clearance, next_entry_id_no()});
+            sorted_items.insert(EntrySortedByClearance{curr_leaf, curr_clearance, next_entry_id++});
         }
     }
     int curr_half_clearance = 0;

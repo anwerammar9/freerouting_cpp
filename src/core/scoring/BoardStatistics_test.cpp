@@ -258,6 +258,23 @@ TEST(BoardStatisticsTest, NormalizedScoreUsesMmLength) {
     EXPECT_LE(normalized, 1000.0f);
 }
 
+// Java parity: the weighted trace length uses board.clearanceValue() (clearance plus the safety
+// margin 16), and the mil -> mm conversion is (float) Unit.scale(value, ...), i.e. computed in
+// double. A length of 1007 rounds differently when the float is multiplied by a float factor.
+TEST(BoardStatisticsTest, WeightedTraceLengthLikeJava) {
+    auto board = make_test_board();
+    insert_trace_on_layer0(board.get(), {IntPoint(200, 200), IntPoint(1207, 200)}, {1});
+
+    BoardStatistics stats(board.get());
+    // Half width 50 + matrix clearance + safety margin 16.
+    const int clearance = board->get_rules().get_clearance_matrix().get_value(1, 1, 0);
+    const float weighted_in_mil =
+        static_cast<float>(1007.0 * (50 + clearance + ClearanceMatrix::clearance_safety_margin));
+    EXPECT_EQ(static_cast<float>(UnitHelper::scale(weighted_in_mil, Unit::MIL, Unit::MM)),
+              stats.total_weighted_trace_length());
+    EXPECT_EQ(static_cast<float>(UnitHelper::scale(1007.0f, Unit::MIL, Unit::MM)), stats.total_trace_length());
+}
+
 TEST(BoardStatisticsTest, NormalizedScoreZeroForNoConnections) {
     auto board = make_test_board();
     BoardStatistics stats(board.get());

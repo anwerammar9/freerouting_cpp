@@ -1,6 +1,7 @@
 #include "rules/BoardRules.h"
 
 #include <algorithm>
+#include <map>
 #include <sstream>
 
 #include "rules/ClearanceMatrix.h"
@@ -138,6 +139,83 @@ BoardRules::BoardRules(const board::LayerStructure& p_layer_structure, const Cle
 BoardRules::BoardRules(const board::LayerStructure& p_layer_structure, int p_default_clearance_value)
     : BoardRules(p_layer_structure, ClearanceMatrix::get_default_instance(p_layer_structure, p_default_clearance_value))
 {
+}
+
+std::unique_ptr<BoardRules> BoardRules::deep_copy() const
+{
+    auto result = std::make_unique<BoardRules>(layer_structure_, *clearance_matrix_);
+
+    std::map<const ViaInfo*, std::shared_ptr<ViaInfo>> via_info_map;
+    auto copy_via_info = [&](const std::shared_ptr<ViaInfo>& p_via_info) -> std::shared_ptr<ViaInfo> {
+        if (!p_via_info)
+        {
+            return nullptr;
+        }
+        auto found = via_info_map.find(p_via_info.get());
+        if (found != via_info_map.end())
+        {
+            return found->second;
+        }
+        auto copy = std::make_shared<ViaInfo>(p_via_info->get_name(), p_via_info->get_padstack(),
+            p_via_info->get_clearance_class(), p_via_info->attach_smd_allowed(), result.get());
+        via_info_map.emplace(p_via_info.get(), copy);
+        return copy;
+    };
+    for (int i = 0; i < via_infos_.count(); ++i)
+    {
+        result->via_infos_.add(copy_via_info(via_infos_.get(i)));
+    }
+
+    std::map<const ViaRule*, const ViaRule*> via_rule_map;
+    for (const auto& curr_rule : via_rules_)
+    {
+        auto copy = std::make_unique<ViaRule>(curr_rule->get_name());
+        for (int i = 0; i < curr_rule->via_count(); ++i)
+        {
+            copy->append_via(copy_via_info(curr_rule->get_via(i)));
+        }
+        via_rule_map.emplace(curr_rule.get(), result->add_via_rule(std::move(copy)));
+    }
+    // A rule outside via_rules_ (ViaRule::EMPTY) is not owned by the rules and stays shared.
+    auto map_via_rule = [&](const ViaRule* p_via_rule) {
+        auto found = via_rule_map.find(p_via_rule);
+        return found != via_rule_map.end() ? found->second : p_via_rule;
+    };
+
+    std::map<const NetClass*, NetClass*> net_class_map;
+    auto copy_net_classes = [&](const std::vector<std::unique_ptr<NetClass>>& p_from,
+                                std::vector<std::unique_ptr<NetClass>>& p_to) {
+        for (const auto& curr_class : p_from)
+        {
+            auto copy = std::make_unique<NetClass>(*curr_class, *result->clearance_matrix_);
+            copy->set_via_rule(map_via_rule(curr_class->get_via_rule()));
+            net_class_map.emplace(curr_class.get(), copy.get());
+            p_to.push_back(std::move(copy));
+        }
+    };
+    copy_net_classes(net_classes_.classes_, result->net_classes_.classes_);
+    copy_net_classes(net_classes_.removed_, result->net_classes_.removed_);
+
+    for (const Net* curr_net : nets_.get_nets())
+    {
+        if (curr_net == nullptr)
+        {
+            continue;
+        }
+        auto* copy = new Net(*curr_net);
+        auto found = net_class_map.find(curr_net->get_net_class());
+        copy->set_net_class(found != net_class_map.end() ? found->second : curr_net->get_net_class());
+        result->nets_.add(copy);
+    }
+
+    result->trace_angle_restriction_ = trace_angle_restriction_;
+    result->ignore_conduction_ = ignore_conduction_;
+    result->min_trace_half_width_ = min_trace_half_width_;
+    result->max_trace_half_width_ = max_trace_half_width_;
+    result->pin_edge_to_turn_dist_ = pin_edge_to_turn_dist_;
+    result->use_slow_autoroute_algorithm_ = use_slow_autoroute_algorithm_;
+    result->hole_clearance_ = hole_clearance_;
+    return result;
 }
 
 ViaRule* BoardRules::add_via_rule(std::unique_ptr<ViaRule> p_via_rule)

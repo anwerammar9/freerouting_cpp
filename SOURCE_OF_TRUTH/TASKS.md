@@ -865,7 +865,7 @@ stacking the rest of the pipeline on top.
     1381/1381. Other boards unchanged vs before (pass-1 SES: Issue143/Issue558 equal to Java, Issue026/Issue107
     differ exactly as before); see T613, T603, T604.
 
-- [ ] T613 | deps: - | Later-pass divergence on Issue143 and Issue558 (pass 1 already equal to Java)
+- [x] T613 | deps: - | Later-pass divergence on Issue143 and Issue558 (pass 1 already equal to Java)
   - java: autoroute/pipeline (BatchAutorouter, AutoroutePassRunner), board/optimize
   - cpp: src/autoroute, src/board
   - what: found 2026-11-01. With `-mt 1` and default passes the pass-1 SES (`-mp 1`) of both boards is byte-identical
@@ -874,6 +874,33 @@ stacking the rest of the pipeline on top.
     with tools/java_ref/maze_trace.sh + tools/route_trace_diff.py at that pass count; T611i (MIGRATION_board.md)
     describes how to narrow a geometry divergence with temporary env-keyed traces on both sides.
   - done when: Issue143 and Issue558 full-route SES equal Java's (or a narrower task per remaining divergence); ctest green.
+  - result (2026-11-01): full-route SES (`-mt 1`, defaults) byte-identical to Java 2.1 for Issue143 (15 wires / 2 vias),
+    Issue558 (196 / 32) and still Issue034 (368 / 49); `-mp 1` of Issue143/Issue558 still identical. The routing stage
+    (`--router.optimizer.enabled=false`) was already equal; all divergences were in the optimizer. `-mt 1` does not set
+    `router.optimizer.max_threads` (Java 2.1 too), so both sides optimize on 11 threads; the C++ matched Java with
+    `--router.optimizer.max_threads=1` and diverged with >= 2. Fixes: (1) `RoutingBoard::deep_copy` shared the
+    `BoardRules` with its source, so `FoundConnectionInserter`'s temporary `pin_edge_to_turn_dist = -1` on one worker
+    board leaked into concurrent workers (and stuck: a worker saved -1 and restored it) -> new `BoardRules::deep_copy`
+    (Java serializes the rules with the board; `Nets` now owns its nets); (2) `ItemRouteResult` improvement percentage
+    uses Java's int division `viaCountAfter / viaCountBefore` and ties are ordered by item id like `compareTo`;
+    (3) `BoardStatistics` weighted trace length uses `board.clearanceValue()` (+ safety margin 16) and rescales
+    units like `(float) Unit.scale(...)`; (4) `ShapeSearchTree` clearance-sorted entries are numbered per call like
+    Java (was a process-wide non-atomic counter). 5 new tests, 2 ItemRouteResult tests got same-id inputs; ctest
+    1386/1386. Remaining per-candidate difference (no SES effect on these boards): T614.
+- [ ] T614 | deps: T613 | Optimizer worker-board reuse (Java WorkerBoardState snapshot/undo) vs per-candidate deep copy
+  - java: autoroute/pipeline/BatchOptimizer.java (WorkerBoardState, OptimizeCandidateTask), board/facade/RoutingBoardUndoFacade
+  - cpp: src/autoroute/BatchOptimizer.cpp (opt_route_pass), src/board/BoardSnapshotManager
+  - what: found 2026-11-01 (T613). Java deep-copies the baseline once per worker thread and undoes every rejected
+    candidate on it; the undo leaves the item id generator advanced and re-inserts removed items into the search
+    trees at new positions, so a candidate's result depends on the candidates that thread ran before (with >= 2
+    optimizer threads, on the task-to-thread scheduling). C++ deep-copies the baseline per candidate. Evidence
+    (Issue143, `-mt 1 --router.optimizer.max_threads=1`, per-candidate `CSD_OPT` records from a patched Java
+    BatchOptimizer): first divergent record = pass 1, candidate item 89: Java `vias=7 inc=1 len=9946610688`, C++
+    `vias=5 inc=2 len=6258078720`; later passes have the same candidates under ids offset by 26 (Java 612 vs C++ 586).
+    Java patched to deep-copy every candidate (`acquire` always `deepCopy`) gives records identical to C++ (65/65).
+    The SES of Issue034/143/558 is not affected (the divergent candidates do not win).
+  - done when: decided and recorded (port the snapshot/undo reuse for the single-thread case, or document that
+    per-candidate copies are kept because Java's multi-thread result is scheduling dependent); ctest green.
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 
@@ -1246,6 +1273,8 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
 - [ ] T604 | deps: T601 | E2E: Issue026-J2_reference.dsn
   - note (2026-11-01): pass-1 SES (`-mt 1 -mp 1`) differs from Java 2.1 (100 diff lines); full route C++ 94 wires /
     14 vias vs Java 95 / 14, 0 unrouted on both. Start with the pass-1 trace diff.
+  - note (2026-11-02, after T613): full route (`-mt 1`, defaults) SES now byte-identical to Java 2.1 (95 wires / 14 vias);
+    the pass-1 SES (`-mp 1`, 96 / 14 on both sides) still differs (239 `diff` lines), so the pass-1 divergence remains.
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T604)
 - [ ] T605 | deps: T601 | E2E: Issue103-Board-Unrouted.dsn
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T605)

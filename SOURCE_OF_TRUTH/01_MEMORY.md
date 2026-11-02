@@ -144,6 +144,12 @@ ctest --test-dir build --output-on-failure
     builds a line from a direction (`Line.getInstance(p, l.direction())`, `new Line(p, dir)`), go through
     `Direction::get_instance(l.direction())` - the raw vector gives the same line through other points and later
     rounding drifts by 1 unit.
+48. **The optimizer is multi-threaded even with `-mt 1` (T613)**: `-mt` sets only `router.max_threads`;
+    `router.optimizer.max_threads` stays at cores - 1 on both sides, and the candidates run concurrently on
+    `RoutingBoard::deep_copy` copies. Java's copy is a full serialization; whatever a C++ copy still shares with its
+    source (components, library, communication; the `BoardRules` until T613) must never be written during routing,
+    or workers see each other's state. If a C++ result changes with `--router.optimizer.max_threads=1` vs `2`, look
+    for shared mutable state (shared objects, function `static`s) before reading routing records.
 
 ## Dependency Graph (What to Migrate Next)
 

@@ -33,6 +33,24 @@ NetClass::NetClass(const std::string& p_name,
     }
 }
 
+NetClass::NetClass(const NetClass& p_other, const ClearanceMatrix& p_clearance_matrix)
+    : clearance_matrix_(p_clearance_matrix),
+      board_layer_structure_(p_other.board_layer_structure_),
+      trace_half_width_arr_(p_other.trace_half_width_arr_),
+      active_routing_layer_arr_(p_other.active_routing_layer_arr_),
+      name_(p_other.name_),
+      via_rule_(p_other.via_rule_),
+      trace_clearance_class_(p_other.trace_clearance_class_),
+      is_ignored_by_autorouter_(p_other.is_ignored_by_autorouter_),
+      shove_fixed_(p_other.shove_fixed_),
+      pull_tight_(p_other.pull_tight_),
+      ignore_cycles_with_areas_(p_other.ignore_cycles_with_areas_),
+      minimum_trace_length_(p_other.minimum_trace_length_),
+      maximum_trace_length_(p_other.maximum_trace_length_),
+      default_item_clearance_classes_(p_other.default_item_clearance_classes_)
+{
+}
+
 std::string NetClass::get_name() const
 {
     return name_;

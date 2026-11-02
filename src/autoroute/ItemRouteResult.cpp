@@ -80,8 +80,8 @@ std::strong_ordering ItemRouteResult::operator<=>(const ItemRouteResult& other) 
         return std::strong_ordering::greater;
     }
     
-    // Equal
-    return std::strong_ordering::equal;
+    // Java compareTo breaks the tie by item id, so improved_over() picks the smaller id.
+    return item_id_ <=> other.item_id_;
 }
 
 bool ItemRouteResult::operator==(const ItemRouteResult& other) const {
@@ -97,17 +97,12 @@ bool ItemRouteResult::improved_over(const ItemRouteResult& r) const {
 }
 
 float ItemRouteResult::calculate_improvement_percentage() const {
-    // Calculate improvement based on via and trace length reduction
+    // Java parity: (viaCountAfter / viaCountBefore) is an int division (8 / 9 == 0), so one via
+    // less counts as a 50 % improvement.
     if (via_count_before_ != 0 && trace_length_before_ != 0) {
-        double via_ratio = (via_count_before_ > 0) ? 
-            static_cast<double>(via_count_after_) / via_count_before_ : 1.0;
-        double trace_ratio = (trace_length_before_ > 0) ? 
-            trace_length_after_ / trace_length_before_ : 1.0;
-        
-        double avg_ratio = (via_ratio + trace_ratio) / 2.0;
-        return static_cast<float>(1.0 - avg_ratio);
+        return static_cast<float>(
+            1.0 - ((via_count_after_ / via_count_before_) + (trace_length_after_ / trace_length_before_)) / 2);
     }
-    
     return 0.0f;
 }
 

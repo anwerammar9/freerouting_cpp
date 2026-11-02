@@ -1719,9 +1719,11 @@ bool RoutingBoard::connect_to_trace(const geometry::planar::IntPoint& p_from_poi
 }
 
 RoutingBoard::RoutingBoard(const RoutingBoard& source, DeepCopyTag)
+    // Java parity: the serialized copy has its own rules. Routing on a copy changes them (e.g.
+    // FoundConnectionInserter switches pinEdgeToTurnDist off while inserting), and the optimizer
+    // routes on several copies at once.
     : BasicBoard(source.get_layer_structure(),
-                 std::shared_ptr<rules::BoardRules>(
-                     const_cast<RoutingBoard&>(source).rules_shared()))
+                 std::shared_ptr<rules::BoardRules>(source.get_rules().deep_copy()))
     , bounding_box_(source.bounding_box_)
     , board_communication_(source.board_communication_)
     , owned_communication_(source.owned_communication_)

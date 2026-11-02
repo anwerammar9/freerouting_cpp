@@ -351,9 +351,10 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
     for (board::Trace* curr_trace : all_traces) {
         board::FixedState fixed_state = curr_trace->get_fixed_state();
         if (fixed_state == board::FixedState::NOT_FIXED || fixed_state == board::FixedState::SHOVE_FIXED) {
+            // Java board.clearanceValue(): includes the clearance safety margin.
             double weighted_trace_length = curr_trace->get_length() *
-                (curr_trace->get_half_width() + board->get_rules().get_clearance_matrix().get_value(
-                    curr_trace->get_clearance_class(), default_clearance_class, curr_trace->get_layer(), false));
+                (curr_trace->get_half_width() + board->clearance_value(
+                    curr_trace->get_clearance_class(), default_clearance_class, curr_trace->get_layer()));
             if (fixed_state == board::FixedState::SHOVE_FIXED) {
                 weighted_trace_length /= 2;
             }
@@ -500,18 +501,21 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
     // Convert board and trace length values from the board unit to the
     // preferred unit. Mirrors the unit-conversion block in the Java
     // constructor.
+    // Java: (float) Unit.scale(value, fromUnit, toUnit), i.e. value * from / to in double.
     if (requested_unit != board_unit) {
-        double factor = board::UnitHelper::scale(1.0, board_unit, requested_unit);
-        board_.boundingBox.x *= static_cast<float>(factor);
-        board_.boundingBox.y *= static_cast<float>(factor);
-        board_.size.x *= static_cast<float>(factor);
-        board_.size.y *= static_cast<float>(factor);
-        traces_.totalLength *= static_cast<float>(factor);
-        traces_.totalWeightedLength *= static_cast<float>(factor);
-        traces_.averageLength *= static_cast<float>(factor);
-        traces_.totalHorizontalLength *= static_cast<float>(factor);
-        traces_.totalVerticalLength *= static_cast<float>(factor);
-        traces_.totalAngledLength *= static_cast<float>(factor);
+        auto scale = [&](auto& p_value) {
+            p_value = static_cast<float>(board::UnitHelper::scale(p_value, board_unit, requested_unit));
+        };
+        scale(board_.boundingBox.x);
+        scale(board_.boundingBox.y);
+        scale(board_.size.x);
+        scale(board_.size.y);
+        scale(traces_.totalLength);
+        scale(traces_.totalWeightedLength);
+        scale(traces_.averageLength);
+        scale(traces_.totalHorizontalLength);
+        scale(traces_.totalVerticalLength);
+        scale(traces_.totalAngledLength);
     }
 
     // Lower bounds for V2 optimizer score. Computed eagerly from the board
