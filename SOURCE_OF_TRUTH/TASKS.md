@@ -980,6 +980,32 @@ stacking the rest of the pipeline on top.
     1398/1398; Issue034/143/558/026/155 full-route SES and Issue143/558 `-mp 1` still byte-identical, Issue026
     `-mp 1` unchanged (240 diff lines).
 
+## Phase 9 — Production readiness (M10: measure first)
+
+Plan, gates and order: `SOURCE_OF_TRUTH/plans/M10_production.md`. These tasks sit before Phase 1 so the loop picks
+them first; open decisions D1–D4 (M10 §3) use their recommended defaults until the owner decides.
+
+- [ ] T619 | deps: - | Parity regression test: the parity boards' SES byte-identical to Java 2.1, in ctest
+  - spec: SOURCE_OF_TRUTH/plans/M10_production.md (section T619)
+  - cpp: tests/data/expected/parity/*.java21.ses, tests/parity/compare_ses.cmake, tests/CMakeLists.txt
+  - what: route Issue143, Issue558, Issue026, Issue155 and Issue034 with `-mt 1` and compare the SES byte for byte
+    with stored Java 2.1 output (label `parity`; Issue034 also `slow`; RUN_SERIAL because of the TraceTightener
+    time limits).
+  - done when: `ctest --test-dir build -L parity` green; a deliberately reverted routing fix makes it fail.
+- [ ] T618 | deps: - | Sanitizer builds (ASan + UBSan, TSan) and a first run
+  - spec: SOURCE_OF_TRUTH/plans/M10_production.md (section T618)
+  - cpp: CMakeLists.txt (`FREEROUTING_SANITIZE` option), tools/sanitizers/ (suppressions), CLAUDE.md build commands
+  - what: never run so far; T613 found two data races in the multi-threaded optimizer. ASan/UBSan on ctest and on
+    Issue143/558/026 (`-mt 1`); TSan on Issue558/155 with the default optimizer threads.
+  - done when: no sanitizer report left, or each one fixed (gtest) or filed as T618a, T618b, …; ctest green.
+- [ ] T610 | deps: T619 | E2E sweep over all 117 `tests/data/**/*.dsn`
+  - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T610) and SOURCE_OF_TRUTH/plans/M10_production.md (section T610)
+  - what: load parity (T118 results) for every DSN; route every board Java finishes within 60 s and record
+    pass/fail + unrouted counts in E2E_STATUS.md. The DAC2020 `bm01-bm11` set (5-80 KB) is the best bit-exact corpus.
+  - note (2026-11-09): moved here from Phase 6, deps changed from T609 to T619 (M10): the sweep runs first as a
+    measurement (crash, hang, gate Q per board, Java DRC on the C++ SES) and files one task per failure class
+    (T610a, …); the per-board tasks T603–T609 follow it.
+
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 
 **THIS IS THE HEADLESS BLOCKER (found 2026-10-08, see T417):** the current loader
@@ -1178,7 +1204,7 @@ net classes, keepouts) equal Java's. T110 adds the count dump used as acceptance
   - spec: SOURCE_OF_TRUTH/plans/M1_dsn_reader.md (section T114a)
   - java: parser/Network.java readViaInfo/readViaRule/insertViaInfos/createDefaultViaInfos/insertViaRules/addViaRule (255-422) + readScope via-padstack block (1273-1318)
   - result: Ported read_via_info (three NAME reads, padstack lookup falls back to padstacks + add_via_padstack, ATTACH handling), read_via_rule, insert_via_infos, create_default_via_infos (name = padstack or padstack+'-'+class for non-default classes), insert_via_rules + add_via_rule (replaces an existing same-named rule) into parser/Network.{h,cpp}. Ported the readScope via-padstack block: names cleaned with `\.\d+`, missing padstacks dropped with the Java warning, `setViaPadstacks`. Added `BoardRules::remove_via_rule` (Java viaRules.remove, pointer identity). The net-class `use_via` → viaPadstackNames loop is deferred to T114b (NetClass reader not ported yet), marked with a T114b comment. 4 new NetworkTest cases (via info+rule, default via infos from padstacks, missing padstack dropped, via rule without via infos falls back). Network_test 13, ctest 966/966, run_tests PASSED.
- - [x] T114b | deps: T114a | Network part 2b: net classes and class pairs → BoardRules
+- [x] T114b | deps: T114a | Network part 2b: net classes and class pairs → BoardRules
   - spec: SOURCE_OF_TRUTH/plans/M1_dsn_reader.md (section T114b)
   - java: parser/NetClass.java (197), parser/Network.java insertNetClasses … getClearanceClass (423-831)
   - result: Ported parser.NetClass (readScope, readClassClassScope, ClassClass) as NetClass.{h,cpp}; wired the CLASS/CLASS_CLASS branches in Network::read_scope; ported insertNetClasses/insertNetClass, insertClassPairs/insertClassPairInfo, addMixedClearanceRule, addClearanceRule, createDefaultClearanceClasses, getClearanceClass, createViaRule, createActiveTraceLayers and the use_via → via_padstack_names append (incl. the Java aliasing quirk). KiCad default-name helpers live in Network.cpp. 7 NetClassTest + 6 NetworkTest cases. ctest 979/979, run_tests PASSED.
@@ -1289,11 +1315,15 @@ net classes, keepouts) equal Java's. T110 adds the count dump used as acceptance
 - [ ] T204a | deps: T202,T114b | RulesReader (+ readRouterSettings for RulesFileSettings)
   - spec: SOURCE_OF_TRUTH/plans/M2_ses_io.md (section T204a)
   - java: io/specctra/RulesReader.java (376)
-- [ ] T204b | deps: T204a | RulesWriter + the write halves it needs (Rule, Library.writePadstackScope, Network via/net-class writes, snap angle)
+- [!] T204b | deps: T204a | RulesWriter + the write halves it needs (Rule, Library.writePadstackScope, Network via/net-class writes, snap angle)
   - spec: SOURCE_OF_TRUTH/plans/M2_ses_io.md (section T204b)
+  - blocked (2026-11-09): waits for decision D3 (plans/M10_production.md §3); the router only needs to read
+    `.rules` (T204a, T306a) unless a use case needs the writers. Set back to `[ ]` when D3 asks for them.
   - java: io/specctra/RulesWriter.java (104), parser/Rule.java 119-343, Library.java 54-100, Network.java 58-192, Structure.java 510-524
-- [ ] T204c | deps: T204b | DsnWriter + the remaining parser write halves (Structure, Layer, Library, Package, PartLibrary, Placement, Component, Network, Net, Wiring)
+- [!] T204c | deps: T204b | DsnWriter + the remaining parser write halves (Structure, Layer, Library, Package, PartLibrary, Placement, Component, Network, Net, Wiring)
   - spec: SOURCE_OF_TRUTH/plans/M2_ses_io.md (section T204c)
+  - blocked (2026-11-09): waits for decision D3 (plans/M10_production.md §3); the router only needs to read
+    `.rules` (T204a, T306a) unless a use case needs the writers. Set back to `[ ]` when D3 asks for them.
   - java: io/specctra/DsnWriter.java (92) and the writeScope methods listed in plans/M2_ses_io.md
   - done when: DSN → board → DSN round-trips token-equal to Java's DsnWriter output on the 8 E2E boards.
 
@@ -1375,10 +1405,6 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T608)
 - [ ] T609 | deps: T608 | E2E: Issue029-hw48na.dsn (the original "19% headless" benchmark)
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T609)
-- [ ] T610 | deps: T609 | E2E sweep over all 117 `tests/data/**/*.dsn`
-  - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T610)
-  - what: load parity (T118 results) for every DSN; route every board Java finishes within 60 s and record
-    pass/fail + unrouted counts in E2E_STATUS.md. The DAC2020 `bm01-bm11` set (5-80 KB) is the best bit-exact corpus.
 
 ## Phase 7 — DRC, jobs, scoring stragglers, final docs
 
@@ -1483,6 +1509,16 @@ RAM, ~1.3 GB free: fixed `-Xmx` for Java, no builds in parallel), report in-prog
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T809)
 - [ ] T810 | deps: T809,T804,T423 | Final benchmark run (st + mt, all tiers that pass G4) and write-up in docs/migration/BENCHMARK.md
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T810)
+
+## Phase 10 — Delivery (M10)
+
+- [ ] T620 | deps: T618,T619 | Continuous integration: build, ctest and parity per push, nightly sanitizer job
+  - spec: SOURCE_OF_TRUTH/plans/M10_production.md (section T620)
+  - cpp: .github/workflows/ci.yml
+  - done when: the workflow runs green on the pushed branch and turns red on a failing test (needs push credentials
+    and GitHub Actions enabled, owner).
+  - note: the KiCad plugin tasks T900–T933 (`plans/M9_kicad_plugin.md` §8) are filed in this phase once decision D1
+    (M10 §3) is made.
 
 ---
 
