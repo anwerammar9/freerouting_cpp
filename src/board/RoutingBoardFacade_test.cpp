@@ -5,9 +5,12 @@
 #include "board/Layer.h"
 #include "board/PolylineTrace.h"
 #include "board/RoutingBoard.h"
+#include "board/ShapeSearchTree.h"
 #include "autoroute/RoutingFailureLog.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Polyline.h"
+#include "geometry/planar/TileShape.h"
+#include "geometry/planar/Simplex.h"
 #include "gtest/gtest.h"
 #include "rules/BoardRules.h"
 
@@ -69,6 +72,36 @@ TEST(RoutingBoardFacadeTest, DeepCopyCopiesTheFailureLog)
     copy->failure_log().record_failure(copied_trace, 3, autoroute::AutorouteAttemptState::FAILED, "third");
     EXPECT_EQ(3, copy->failure_log().get_failure_count(copied_trace));
     EXPECT_EQ(2, board->failure_log().get_failure_count(trace));
+}
+
+// Java serializes BasicBoard.minTraceHalfWidth / maxTraceHalfWidth with the board; the copy keeps
+// them (they are not recomputed from the copied items).
+TEST(RoutingBoardFacadeTest, DeepCopyKeepsTheTraceHalfWidthBounds)
+{
+    auto board = make_board();
+    add_trace(board.get(), IntPoint(1000, 1000), IntPoint(2000, 1000), 1);
+    ASSERT_EQ(50, board->get_min_trace_half_width());
+    std::unique_ptr<RoutingBoard> copy = board->deep_copy();
+    ASSERT_NE(nullptr, copy);
+    EXPECT_EQ(board->get_min_trace_half_width(), copy->get_min_trace_half_width());
+    EXPECT_EQ(board->get_max_trace_half_width(), copy->get_max_trace_half_width());
+}
+
+// Java Shape.intersects is exact for a Simplex: a trace inside the 45 degree bounding octagon of a
+// triangle but outside the triangle is no clearance obstacle (the C++ compared bounding octagons).
+TEST(ShapeSearchTreeClearanceTest, SimplexShapeIsIntersectedExactly)
+{
+    auto board = make_board();
+    // Above the hypotenuse (1000,3000)-(7000,1000), but inside its bounding octagon.
+    PolylineTrace* outside = add_trace(board.get(), IntPoint(4000, 2800), IntPoint(4100, 2800), 2);
+    PolylineTrace* inside = add_trace(board.get(), IntPoint(2000, 1500), IntPoint(2100, 1500), 2);
+    std::unique_ptr<geometry::planar::TileShape> triangle = geometry::planar::TileShape::get_instance(
+        std::vector<IntPoint>{IntPoint(1000, 1000), IntPoint(7000, 1000), IntPoint(1000, 3000)});
+    ASSERT_NE(nullptr, dynamic_cast<const geometry::planar::Simplex*>(triangle.get()));
+    auto overlaps = board->search_tree_manager().get_default_tree()->overlapping_items_with_clearance(
+        *triangle, 0, {}, 1);
+    EXPECT_EQ(0u, overlaps.count(outside));
+    EXPECT_EQ(1u, overlaps.count(inside));
 }
 
 TEST(RoutingBoardFacadeTest, ConnectivityQueriesAndSets)

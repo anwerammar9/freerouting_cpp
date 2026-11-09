@@ -932,7 +932,7 @@ stacking the rest of the pipeline on top.
     the 110 `Pass #N: Failed to route …` lines are identical to Java (counts and the `>= 3` extra lines); the first
     divergence is now T616 (record 5415); SES of Issue034/143/558/026/155 unchanged. 3 new tests,
     RoutingFailureLog_test calls take `item.get()`; ctest 1391/1391.
-- [ ] T616 | deps: - | Item id drift from routing pass 2 on Issue034 (C++ draws fewer ids than Java)
+- [x] T616 | deps: - | Item id drift from routing pass 2 on Issue034 (C++ draws fewer ids than Java)
   - java: board/actions/ItemIdGenerator.java (newId) and its callers; autoroute ripup / insert paths
   - cpp: src/board/BasicBoard (generate_item_id) and the matching callers
   - what: found 2026-11-02 (T602). Issue034, `-mt 1 -mp 2`, TRACE: the `compare_trace_route_item` records of pass 1 are
@@ -944,6 +944,30 @@ stacking the rest of the pipeline on top.
     `BasicBoard::generate_item_id` with `backtrace_symbols` for ids 20290..20302; the first id Java draws that the C++
     does not names the missing call (T611f/T611h recipe in MIGRATION_autoroute.md).
   - done when: pass-2 `maxItemId` values equal Java on Issue034 (`-mp 2`), or a narrower task names the call; ctest green.
+  - result (2026-11-09): Issue034 full route (`-mt 1`, spec flags): all 64139 `compare_trace_insert_forced_sub` /
+    `compare_trace_shove_shape` / `compare_trace_route_item` records equal to Java, incl. every `idMax`/`maxItemId`
+    (was: pass 2 off by 2, growing to 34). Three causes, found by tracing `ItemIdGenerator.newId` /
+    `generate_item_id` call sites in the drifting id window on both sides: (1) `ForcedViaAlgo` (check_layer, check,
+    insert) used the rules' `min_trace_half_width` where Java uses `board.getMinTraceHalfWidth()` (BasicBoard: the
+    smallest half width of the traces inserted on the board) -> a different from-side check radius, a via on layer 1 of
+    drill (597583,-310107) was NOT_DRILLABLE in C++; (2) `RoutingBoard::deep_copy` did not keep the board's trace
+    half width bounds (Java serializes them); (3) `ShapeSearchTree::shapes_intersect` compared bounding octagons for a
+    Simplex (a "conservative fallback") where Java's `Shape.intersects` is exact, so a via near a diagonal trace shape
+    was a shove obstacle in C++ only. Ported Java's forced-insert id records into `insert_forced_trace_polyline` (TRACE
+    level only). 3 new tests; `MazeExpansionEngineTest.ExpandToOtherLayersAddsViaElementOnFreeSpaceDrill` now inserts
+    a trace so the board has a trace width (Java semantics), assertions unchanged. ctest 1394/1394; full-route SES of
+    Issue034/143/558/026/155 and `-mp 1` of Issue143/558 still byte-identical; Issue026 `-mp 1` and Issue107 unchanged.
+- [ ] T617 | deps: - | Remaining C++-only shortcuts on the routing path (found by grep in T616)
+  - java: board/searchtree/ShapeTraceEntries.java:207, board/searchtree/ShapeSearchTree.java (room reuse containment)
+  - cpp: src/board/ShapeTraceEntries.cpp:202, src/board/ShapeSearchTree.h:364 (`shape_contains`), src/board/RoutingBoard.cpp:802 (`intersect_tiles` fallback)
+  - what: T616's id drift came from a labelled "conservative fallback". Others still in the code:
+    `ShapeTraceEntries::store_items` treats every Pin as a pad-check obstacle ("Pin::drill_allowed not yet ported"),
+    Java exempts `pin.drillAllowed()` pins (and `Pin::drill_allowed` exists now); `ShapeSearchTree::shape_contains`
+    returns false for non-regular shapes instead of Java's containment test; `intersect_tiles` falls back to a
+    bounding-box intersection (probably unreachable: tile shapes are always IntBox/IntOctagon/Simplex). Port each to
+    the Java code, with a test, and re-check the parity boards (Issue034/143/558/026/155 SES, Issue026 pass 1).
+  - done when: no labelled approximation is left on the routing path (`grep -rni "conservative\|not yet ported" src`
+    reviewed); ctest green; parity boards still byte-identical.
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 

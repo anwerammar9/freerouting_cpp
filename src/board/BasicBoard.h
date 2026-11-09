@@ -188,6 +188,12 @@ public:
 
 protected:
     void set_last_item_id(int p_id) { last_item_id_ = p_id; }
+    /** Java serializes the trace half width bounds with the board (RoutingBoard.deepCopy). */
+    void copy_trace_half_width_bounds(const BasicBoard& p_other)
+    {
+        max_trace_half_width_ = p_other.max_trace_half_width_;
+        min_trace_half_width_ = p_other.min_trace_half_width_;
+    }
 
 private:
     LayerStructure layer_structure_;

@@ -451,3 +451,15 @@ All Java DrillItemMover methods already live in `MoveDrillItemAlgo` (check, inse
 `Item.toString`; `Pin` keeps its own override like Java). `Item::simple_class_name()` is Java `getClass().getSimpleName()`
 (demangled dynamic type; the C++ item classes carry Java's names). The non-Java overrides of Trace, Via, ObstacleArea,
 ComponentOutline and BoardOutline were removed (Java has none). Test: `ItemTest.ToStringMatchesJava`.
+
+## T616: board trace widths, exact Simplex intersection (2026-11-09)
+- Java keeps two minimum trace half widths: `BoardRules.minTraceHalfWidth` (from the net classes) and
+  `BasicBoard.minTraceHalfWidth` (the smallest half width of the traces inserted on the board, 10000 on an empty
+  board). `ForcedViaInserter` (check_layer / check / insert) uses the board's: `BasicBoard::get_min_trace_half_width()`.
+  `RoutingBoard::deep_copy` keeps the board's min/max trace half width (`copy_trace_half_width_bounds`), Java
+  serializes them. Tests: `ForcedViaAlgoCheckLayerTest.FromSideUsesTheBoardMinTraceHalfWidth`,
+  `RoutingBoardFacadeTest.DeepCopyKeepsTheTraceHalfWidthBounds`.
+- `ShapeSearchTree::shapes_intersect` (clearance and plain overlap searches) is `TileShape::intersects`, Java's exact
+  test; it compared bounding octagons for a Simplex. Test: `ShapeSearchTreeClearanceTest.SimplexShapeIsIntersectedExactly`.
+- `insert_forced_trace_polyline` writes Java's `compare_trace_insert_forced_sub` / `compare_trace_shove_shape` records
+  (id counter per step) at TRACE level.

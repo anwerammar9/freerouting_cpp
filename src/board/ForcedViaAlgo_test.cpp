@@ -328,5 +328,20 @@ TEST(ForcedViaAlgoHoleClearanceTest, HoleShapeRadiusCoversTheDrillRadius)
     EXPECT_TRUE(check_via(far_via_info, far_board.get()));
 }
 
+// Java ForcedViaInserter.checkLayer measures the from side with board.getMinTraceHalfWidth(), the
+// smallest half width of the traces inserted on the board, not the rules' value (whose default is
+// 100000 when no trace width is set, like here).
+TEST(ForcedViaAlgoCheckLayerTest, FromSideUsesTheBoardMinTraceHalfWidth)
+{
+    auto board = make_routing_board();
+    ASSERT_EQ(100000, board->get_rules().get_min_trace_half_width());
+    insert_foreign_trace(board.get(), 9500, FixedState::NOT_FIXED);
+    ASSERT_EQ(kForeignTraceHalfWidth, board->get_min_trace_half_width());
+    const ForcedPadAlgo::CheckDrillResult result = ForcedViaAlgo::check_layer(
+        100.0, 1, true, IntBox(1000, 1000, 9000, 6000), IntPoint(kViaCenter, kViaCenter), 0, {1},
+        kMaxRecursionDepth, kMaxViaRecursionDepth, board.get(), 0, 1);
+    EXPECT_NE(ForcedPadAlgo::CheckDrillResult::NOT_DRILLABLE, result);
+}
+
 } // namespace
 } // namespace freerouting::board

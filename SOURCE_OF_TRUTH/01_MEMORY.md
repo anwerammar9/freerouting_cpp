@@ -154,6 +154,12 @@ ctest --test-dir build --output-on-failure
     for shared mutable state (shared objects, function `static`s) before reading routing records. The C++ copies
     the board per candidate, which equals Java only when each candidate gets its own pool thread (T614): if an SES
     differs only after the optimizer, compare against Java `--router.optimizer.max_threads=1024` first.
+49. **C++-only shortcuts are parity bugs, and Java has two "min trace half widths" (T616)**: comments like
+    "conservative fallback" / "not yet ported" mark places where the port approximates Java (e.g.
+    `ShapeSearchTree::shapes_intersect` compared bounding octagons for a Simplex); they change obstacle sets and item
+    ids without changing most SES files, so look there when ids drift (T617 lists the rest). Java
+    `board.getMinTraceHalfWidth()` is `BasicBoard`'s (smallest inserted trace, 10000 on an empty board), not
+    `BoardRules.getMinTraceHalfWidth()`; check which one a Java call site uses.
 
 ## Dependency Graph (What to Migrate Next)
 

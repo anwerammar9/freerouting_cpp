@@ -317,11 +317,7 @@ private:
     void overlapping_tree_entries_with_clearance_exact(const ::freerouting::geometry::planar::TileShape& p_shape,
         int p_layer, const std::vector<int>& p_ignore_net_nos, int p_cl_type, std::vector<TreeEntry>& p_obstacle_entries);
 
-    /**
-     * Polymorphic intersection of two tile shapes. Exact for regular tile
-     * shapes (IntBox/IntOctagon); falls back to a bounding octagon check for
-     * arbitrary shapes.
-     */
+    /** Java Shape.intersects of two tile shapes (TileShape::intersects, exact for a Simplex). */
     static bool shapes_intersect(const ::freerouting::geometry::planar::TileShape& p_a,
         const ::freerouting::geometry::planar::TileShape& p_b);
 

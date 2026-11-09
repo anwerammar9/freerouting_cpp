@@ -18,8 +18,10 @@
 #include "board/Layer.h"
 #include "board/Padstack.h"
 #include "board/RoutingBoard.h"
+#include "board/PolylineTrace.h"
 #include "board/SearchTreeObject.h"
 #include "board/ShapeSearchTree.h"
+#include "geometry/planar/Polyline.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Shape.h"
 #include "geometry/planar/IntOctagon.h"
@@ -464,6 +466,16 @@ TEST(MazeExpansionEngineTest, ExpandToOtherLayersIgnoresNonDrillDoor)
 TEST(MazeExpansionEngineTest, ExpandToOtherLayersAddsViaElementOnFreeSpaceDrill)
 {
     auto board = make_routing_board();
+    // Java ForcedViaInserter.checkLayer measures with board.getMinTraceHalfWidth(), the smallest
+    // half width of the traces inserted on the board (10000 on an empty board), not the rules'
+    // default width. A trace of the default width far right of the walls gives the board the
+    // trace width a routed board has, without touching the drill rooms.
+    auto width_trace_polyline = std::make_shared<fr::geometry::planar::Polyline>(
+        fr::geometry::planar::Polyline::from_corners(
+            {fr::geometry::planar::IntPoint(8000, 9500), fr::geometry::planar::IntPoint(9500, 9500)}));
+    ASSERT_NE(nullptr, board->insert_trace_without_cleaning(width_trace_polyline, 0, 100, {1}, 1,
+                                                            fr::board::FixedState::NOT_FIXED));
+    ASSERT_EQ(100, board->get_min_trace_half_width());
     fr::autoroute::AutorouteEngine engine(board.get(), 1, false);
     engine.set_net_no(1);
 

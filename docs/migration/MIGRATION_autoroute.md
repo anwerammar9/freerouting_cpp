@@ -1217,3 +1217,17 @@ the detailed logs:
   (<k> items remaining, <f> failures). State: <s>` whenever `itemsToGo <= 5 || failures >= 3`; on Issue034 all 110
   lines equal Java's.
 - `RoutingFailureLog` takes `const Item*` (the board owns its items) and `ItemFailureInfo::to_string` is Java's format.
+
+## T616 (done, 2026-11-09) — item id parity through the whole Issue034 route
+The ids drifted from pass 2 on (C++ fewer). Causes and fixes in MIGRATION_board.md (T616). Recipe that found them:
+1. Compare the `compare_trace_insert_forced_sub` / `compare_trace_shove_shape` / `compare_trace_route_item` messages
+   (Java writes them as plain TRACE text; strip everything before `compare_trace_`); the first differing `idMax`
+   bounds the id window.
+2. Log every id in the window with its call stack on both sides: a patched copy of Java `ItemIdGenerator.newId`
+   (`new Throwable().getStackTrace()`, first on the class path) and a temporary trace in
+   `BasicBoard::generate_item_id` (`backtrace_symbols`; resolve the `(+0x…)` offsets with `nm -C` of the binary, the
+   Release build has no line info). Compare the sequences of method names (lower case, no `_`) with difflib: the
+   inserted/deleted run names the call that one side makes and the other does not.
+3. Trace that call's decision points on both sides (exit number of every `return` in `TraceShover.check`, obstacle
+   ids, from-side inputs) until the first differing value.
+Result: all 64139 records equal to Java over the full route, SES unchanged (byte-identical).

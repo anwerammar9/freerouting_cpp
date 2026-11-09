@@ -372,17 +372,9 @@ std::set<Item*, TreeStorableLess> ShapeSearchTree::overlapping_items_with_cleara
 
 bool ShapeSearchTree::shapes_intersect(const fp::TileShape& p_a, const fp::TileShape& p_b)
 {
-    const auto* a_regular = dynamic_cast<const fp::RegularTileShape*>(&p_a);
-    const auto* b_regular = dynamic_cast<const fp::RegularTileShape*>(&p_b);
-    if (a_regular != nullptr && b_regular != nullptr)
-    {
-        return a_regular->intersects(*b_regular);
-    }
-    // conservative fallback for non-regular shapes (e.g. Simplex): exact
-    // intersection is not yet ported for the tile hierarchy
-    fp::IntOctagon a_bounds = p_a.bounding_shape(fp::FortyfiveDegreeBoundingDirections::INSTANCE);
-    fp::IntOctagon b_bounds = p_b.bounding_shape(fp::FortyfiveDegreeBoundingDirections::INSTANCE);
-    return a_bounds.intersects(b_bounds);
+    // Java Shape.intersects (type dispatch, exact for a Simplex). Comparing bounding octagons
+    // found obstacles near a diagonal trace shape that Java does not see (T616).
+    return p_a.intersects(p_b);
 }
 
 std::unique_ptr<fp::TileShape> ShapeSearchTree::enlarge_tile(const fp::TileShape& p_shape, int p_offset)

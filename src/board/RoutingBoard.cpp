@@ -1375,6 +1375,18 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
     Trace* picked_trace = nullptr;
     ItemSelectionFilter trace_filter(ItemSelectionFilter::SelectableChoices::TRACES);
     ItemSet picked_items = pick_items(from_corner, p_layer, &trace_filter);
+    // Java writes the compare_trace_insert_forced_sub / compare_trace_shove_shape records for every
+    // net; they track the item id counter through the insert (built only at TRACE level here).
+    const bool trace_ids = !p_net_no_arr.empty()
+        && logger::FRLogger::instance().current_level() == logger::LogLevel::Trace;
+    const std::string trace_net = trace_ids ? std::to_string(p_net_no_arr.front()) : std::string();
+    if (trace_ids)
+    {
+        logger::FRLogger::instance().trace("compare_trace_insert_forced_sub net=" + trace_net
+            + ", step=start, pickedSize=" + std::to_string(picked_items.size()) + ", from="
+            + from_corner.to_string() + ", to=" + to_corner.to_string()
+            + ", idMax=" + std::to_string(get_max_generated_id()));
+    }
     if (picked_items.size() == 1)
     {
         auto* current_picked_trace = dynamic_cast<Trace*>(*picked_items.begin());
@@ -1442,6 +1454,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
         }
         return *shape;
     };
+    const int id_before_shove_loop = get_max_generated_id();
     for (int i = 0; i < static_cast<int>(trace_shapes.size()); ++i)
     {
         const geometry::planar::TileShape& current_trace_shape = shape_at(i);
@@ -1465,16 +1478,34 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
                 break;
             }
         }
+        const int id_before_shove = get_max_generated_id();
         const bool insert_ok = shove_trace_algo.insert(
             current_trace_shape, &from_side, p_layer, p_net_no_arr, p_clearance_class_index,
             std::vector<Item*>(), p_max_recursion_depth, p_max_via_recursion_depth,
             p_max_spring_over_recursion_depth);
+        if (trace_ids)
+        {
+            const int id_after_shove = get_max_generated_id();
+            logger::FRLogger::instance().trace("compare_trace_shove_shape net=" + trace_net
+                + ", shapeIdx=" + std::to_string(i) + ", idBefore=" + std::to_string(id_before_shove)
+                + ", idAfter=" + std::to_string(id_after_shove)
+                + ", delta=" + std::to_string(id_after_shove - id_before_shove));
+        }
         if (!insert_ok)
         {
             return std::nullopt;
         }
     }
     geometry::planar::IntPoint new_corner = to_corner;
+    if (trace_ids)
+    {
+        logger::FRLogger::instance().trace("compare_trace_insert_forced_sub net=" + trace_net
+            + ", step=after_shove_loop, shoveLoopDelta="
+            + std::to_string(get_max_generated_id() - id_before_shove_loop)
+            + ", lastShapeNo=" + std::to_string(last_shape_no)
+            + ", traceShapes.length=" + std::to_string(trace_shapes.size())
+            + ", idMax=" + std::to_string(get_max_generated_id()));
+    }
 
     if (last_shape_no < static_cast<int>(trace_shapes.size()))
     {
@@ -1563,15 +1594,23 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
         join_changed_area(new_polyline.corner_approx(i), p_layer);
     }
     auto new_polyline_ptr = std::make_shared<geometry::planar::Polyline>(new_polyline);
+    const int id_before_insert = get_max_generated_id();
     PolylineTrace* new_trace = insert_trace_without_cleaning(
         new_polyline_ptr, p_layer, p_half_width, p_net_no_arr, p_clearance_class_index,
         FixedState::NOT_FIXED);
+    const int id_after_insert = get_max_generated_id();
     // Divergence: Java dereferences the result of insertTraceWithoutCleaning
     // without a null check, which would raise an NPE; the C++ port skips the
     // combine in that case.
-    if (new_trace != nullptr)
+    const bool combine_result = new_trace != nullptr && new_trace->combine();
+    if (trace_ids)
     {
-        new_trace->combine();
+        const int id_after_combine = get_max_generated_id();
+        logger::FRLogger::instance().trace("compare_trace_insert_forced_sub net=" + trace_net
+            + ", step=insert_and_combine, insertDelta=" + std::to_string(id_after_insert - id_before_insert)
+            + ", combineDelta=" + std::to_string(id_after_combine - id_after_insert)
+            + ", combined=" + (combine_result ? "true" : "false")
+            + ", idMax=" + std::to_string(id_after_combine));
     }
 
     std::unique_ptr<geometry::planar::IntOctagon> tidy_region;
@@ -1591,10 +1630,28 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
     {
         changed_layer_area = std::make_unique<geometry::planar::IntOctagon>(changed_area_->get_area(p_layer));
     }
+    const int id_before_norm = get_max_generated_id();
     const bool normalize_result = new_trace != nullptr && new_trace->normalize(changed_layer_area.get());
+    if (trace_ids)
+    {
+        const int id_after_norm = get_max_generated_id();
+        logger::FRLogger::instance().trace("compare_trace_insert_forced_sub net=" + trace_net
+            + ", step=normalize, result=" + (normalize_result ? "true" : "false")
+            + ", idBefore=" + std::to_string(id_before_norm) + ", idAfter=" + std::to_string(id_after_norm)
+            + ", delta=" + std::to_string(id_after_norm - id_before_norm));
+    }
     if (normalize_result)
     {
+        const int id_before_split = get_max_generated_id();
         pull_tight_algo->split_traces_at_keep_point();
+        if (trace_ids)
+        {
+            const int id_after_split = get_max_generated_id();
+            logger::FRLogger::instance().trace("compare_trace_insert_forced_sub net=" + trace_net
+                + ", step=split_at_keep, idBefore=" + std::to_string(id_before_split)
+                + ", idAfter=" + std::to_string(id_after_split)
+                + ", delta=" + std::to_string(id_after_split - id_before_split));
+        }
         // otherwise the new corner may no more be contained in the new trace after optimizing
         ItemSet current_picked_items = pick_items(new_corner, p_layer, &trace_filter);
         new_trace = nullptr;
@@ -1606,9 +1663,24 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
 
     // To avoid, that a separate handling for moving backwards in the own trace
     // line becomes necessary, pull tight is called here.
+    if (trace_ids)
+    {
+        logger::FRLogger::instance().trace("compare_trace_insert_forced_sub net=" + trace_net
+            + ", step=before_pull_tight, pickedAtEndCorner="
+            + std::to_string(pick_items(new_corner, p_layer, &trace_filter).size())
+            + ", new_trace_null=" + (new_trace == nullptr ? "true" : "false")
+            + ", newCorner=" + new_corner.to_string());
+    }
     if (p_tidy_width > 0 && new_trace != nullptr)
     {
         new_trace->pull_tight(pull_tight_algo.get());
+    }
+    if (trace_ids)
+    {
+        logger::FRLogger::instance().trace("compare_trace_insert_forced_sub net=" + trace_net
+            + ", step=after_pull_tight, pickedAtEndCorner="
+            + std::to_string(pick_items(new_corner, p_layer, &trace_filter).size())
+            + ", newCorner=" + new_corner.to_string());
     }
     return new_corner;
 }
@@ -1743,6 +1815,7 @@ RoutingBoard::RoutingBoard(const RoutingBoard& source, DeepCopyTag)
         }
     }
     set_last_item_id(source.get_max_generated_id());
+    copy_trace_half_width_bounds(source);
     // Java serializes the failure log with the board; its entries refer to the copied items.
     failure_log_ = std::make_unique<autoroute::RoutingFailureLog>(*source.failure_log_, [this](int p_id) -> const Item* {
         auto found = std::lower_bound(items_.begin(), items_.end(), p_id,
