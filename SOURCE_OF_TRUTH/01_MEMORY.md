@@ -157,7 +157,7 @@ ctest --test-dir build --output-on-failure
 49. **C++-only shortcuts are parity bugs, and Java has two "min trace half widths" (T616)**: comments like
     "conservative fallback" / "not yet ported" mark places where the port approximates Java (e.g.
     `ShapeSearchTree::shapes_intersect` compared bounding octagons for a Simplex); they change obstacle sets and item
-    ids without changing most SES files, so look there when ids drift (T617 lists the rest). Java
+    ids without changing most SES files, so look there when ids drift (T617 removed the rest on the routing path). Java
     `board.getMinTraceHalfWidth()` is `BasicBoard`'s (smallest inserted trace, 10000 on an empty board), not
     `BoardRules.getMinTraceHalfWidth()`; check which one a Java call site uses.
 

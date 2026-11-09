@@ -957,7 +957,7 @@ stacking the rest of the pipeline on top.
     level only). 3 new tests; `MazeExpansionEngineTest.ExpandToOtherLayersAddsViaElementOnFreeSpaceDrill` now inserts
     a trace so the board has a trace width (Java semantics), assertions unchanged. ctest 1394/1394; full-route SES of
     Issue034/143/558/026/155 and `-mp 1` of Issue143/558 still byte-identical; Issue026 `-mp 1` and Issue107 unchanged.
-- [ ] T617 | deps: - | Remaining C++-only shortcuts on the routing path (found by grep in T616)
+- [x] T617 | deps: - | Remaining C++-only shortcuts on the routing path (found by grep in T616)
   - java: board/searchtree/ShapeTraceEntries.java:207, board/searchtree/ShapeSearchTree.java (room reuse containment)
   - cpp: src/board/ShapeTraceEntries.cpp:202, src/board/ShapeSearchTree.h:364 (`shape_contains`), src/board/RoutingBoard.cpp:802 (`intersect_tiles` fallback)
   - what: T616's id drift came from a labelled "conservative fallback". Others still in the code:
@@ -968,6 +968,17 @@ stacking the rest of the pipeline on top.
     the Java code, with a test, and re-check the parity boards (Issue034/143/558/026/155 SES, Issue026 pass 1).
   - done when: no labelled approximation is left on the routing path (`grep -rni "conservative\|not yet ported" src`
     reviewed); ctest green; parity boards still byte-identical.
+  - result (2026-11-09): `ShapeTraceEntries::store_items` follows Java: in a pad check an own-net item blocks unless
+    it is a pin with `drill_allowed()` (the C++ blocked every pin and no other item), and Java's unparenthesised
+    `!isPadCheck && ViaObstacleArea || ComponentObstacleArea` skips component keepouts in pad checks too (the C++
+    only outside them). `ShapeSearchTree::shape_contains` is Java `TileShape.contains(TileShape)` (new
+    `TileShape::contains(const TileShape&)`, corner containment with the line-intersection corners of a Simplex),
+    not "false for non-regular shapes". `intersect_tiles`' unreachable bounding-box fallback is a Simplex
+    intersection. Remaining grep hits are not on the routing path (BoardSnapshotManager::restore_last has no
+    callers, AutorouteBatchLoop metrics/log text, descriptive comments). Not changed: `Line::intersection` returns
+    a FloatPoint where Java has a RationalPoint (the codebase-wide "exact corner" convention). 4 new tests, ctest
+    1398/1398; Issue034/143/558/026/155 full-route SES and Issue143/558 `-mp 1` still byte-identical, Issue026
+    `-mp 1` unchanged (240 diff lines).
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 

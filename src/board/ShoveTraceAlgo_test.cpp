@@ -8,6 +8,8 @@
 #include "board/CalcFromSide.h"
 #include "board/ShapeTraceEntries.h"
 #include "board/Layer.h"
+#include "board/ComponentObstacleArea.h"
+#include "board/ObstacleArea.h"
 #include "board/Padstack.h"
 #include "board/Pin.h"
 #include "board/PolylineTrace.h"
@@ -736,6 +738,68 @@ TEST(ShapeTraceEntriesCutoutTest, CutoutReusesTheTreeEntriesOfTheUntouchedSegmen
     EXPECT_EQ(end_leaves[1], obstacle_leaves[2]);
     EXPECT_EQ(start_leaves[0]->object, start_piece);
     EXPECT_EQ(end_leaves[1]->shape_index_in_object, 1);
+}
+
+/** A pin of net p_net on the layers p_from_layer..p_to_layer (a through pin if they differ). */
+Pin* make_pin(RoutingBoard* p_board, int p_net, int p_from_layer, int p_to_layer)
+{
+    auto* pin = new Pin(7, 1, {p_net}, 1, p_board->generate_item_id(), FixedState::NOT_FIXED, p_board);
+    pin->set_center(IntPoint(5000, 5000));
+    auto* padstack = new Padstack("pad");
+    padstack->set_from_layer(p_from_layer);
+    padstack->set_to_layer(p_to_layer);
+    for (int layer = p_from_layer; layer <= p_to_layer; ++layer)
+    {
+        padstack->add_shape(layer, new PolygonShape(std::vector<IntPoint>{{-100, -100}, {100, -100}, {100, 100}, {-100, 100}}));
+    }
+    pin->set_padstack(padstack);
+    return pin;
+}
+
+std::shared_ptr<geometry::planar::Area> make_square_area()
+{
+    return std::make_shared<geometry::planar::PolygonArea>(
+        std::vector<IntPoint>{IntPoint(4000, 4000), IntPoint(6000, 4000), IntPoint(6000, 6000), IntPoint(4000, 6000)});
+}
+
+// Java ShapeTraceEntries.storeItems, pad check (a via): an own net item blocks the pad unless it is a
+// pin that allows drills (Pin.drillAllowed: an SMD pin).
+TEST(ShapeTraceEntriesPadCheckTest, OwnNetSmdPinAllowsTheDrillButAThroughPinDoesNot)
+{
+    auto board = make_routing_board();
+    const IntBox via_shape(4900, 4900, 5100, 5100);
+    std::unique_ptr<Pin> smd_pin(make_pin(board.get(), 1, 0, 0));
+    ASSERT_TRUE(smd_pin->drill_allowed());
+    ShapeTraceEntries smd_entries(via_shape, 0, {1}, 1, nullptr, board.get());
+    EXPECT_TRUE(smd_entries.store_items({static_cast<Item*>(smd_pin.get())}, true, true));
+
+    std::unique_ptr<Pin> through_pin(make_pin(board.get(), 1, 0, 1));
+    ASSERT_FALSE(through_pin->drill_allowed());
+    ShapeTraceEntries through_entries(via_shape, 0, {1}, 1, nullptr, board.get());
+    EXPECT_FALSE(through_entries.store_items({static_cast<Item*>(through_pin.get())}, true, true));
+    EXPECT_EQ(through_pin.get(), through_entries.get_found_obstacle());
+}
+
+TEST(ShapeTraceEntriesPadCheckTest, OwnNetObstacleAreaBlocksThePad)
+{
+    auto board = make_routing_board();
+    ObstacleArea area(make_square_area(), 0, geometry::planar::IntVector(0, 0), 0.0, false, {1}, 1,
+                      board->generate_item_id(), 0, "own net area", FixedState::NOT_FIXED, board.get());
+    ShapeTraceEntries entries(IntBox(4900, 4900, 5100, 5100), 0, {1}, 1, nullptr, board.get());
+    EXPECT_FALSE(entries.store_items({static_cast<Item*>(&area)}, true, true));
+    EXPECT_EQ(&area, entries.get_found_obstacle());
+}
+
+// Java `!isPadCheck && item instanceof ViaObstacleArea || item instanceof ComponentObstacleArea` binds
+// as (!isPadCheck && ViaObstacleArea) || ComponentObstacleArea: a component keepout is skipped in a pad
+// check too.
+TEST(ShapeTraceEntriesPadCheckTest, ComponentKeepoutIsSkippedInAPadCheck)
+{
+    auto board = make_routing_board();
+    ComponentObstacleArea keepout(make_square_area(), 0, geometry::planar::IntVector(0, 0), 0.0, false, 1,
+                                  board->generate_item_id(), 5, "keepout", FixedState::NOT_FIXED, board.get());
+    ShapeTraceEntries entries(IntBox(4900, 4900, 5100, 5100), 0, {1}, 1, nullptr, board.get());
+    EXPECT_TRUE(entries.store_items({static_cast<Item*>(&keepout)}, true, true));
 }
 
 } // namespace

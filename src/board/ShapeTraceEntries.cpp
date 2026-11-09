@@ -162,8 +162,11 @@ bool ShapeTraceEntries::store_items(const std::vector<Item*>& p_item_list,
     for (Item* curr_item : p_item_list)
     {
         if (!curr_item) continue;
-        if (!p_is_pad_check &&
-            (dynamic_cast<ViaObstacleArea*>(curr_item) || dynamic_cast<ComponentObstacleArea*>(curr_item)))
+        // Java parity: `!isPadCheck && item instanceof ViaObstacleArea || item instanceof
+        // ComponentObstacleArea` binds as (!isPadCheck && ViaObstacleArea) || ComponentObstacleArea, so a
+        // component keepout is skipped in a pad check too.
+        if ((!p_is_pad_check && dynamic_cast<ViaObstacleArea*>(curr_item) != nullptr)
+            || dynamic_cast<ComponentObstacleArea*>(curr_item) != nullptr)
         {
             continue;
         }
@@ -197,14 +200,12 @@ bool ShapeTraceEntries::store_items(const std::vector<Item*>& p_item_list,
                     found_obstacle_ = curr_item;
                     return false;
                 }
-                if (p_is_pad_check)
+                // Java: an own net item blocks a pad unless it is a pin that allows drills (SMD pin).
+                const auto* pin = dynamic_cast<const Pin*>(curr_item);
+                if (p_is_pad_check && (pin == nullptr || !pin->drill_allowed()))
                 {
-                    // Pin::drill_allowed not yet ported – treat any Pin as non-drillable for pad check (conservative headless)
-                    if (dynamic_cast<Pin*>(curr_item))
-                    {
-                        found_obstacle_ = curr_item;
-                        return false;
-                    }
+                    found_obstacle_ = curr_item;
+                    return false;
                 }
             }
             else

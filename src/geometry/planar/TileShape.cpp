@@ -35,6 +35,40 @@ bool TileShape::is_outside(const IntPoint& p_point) const
     return false;
 }
 
+bool TileShape::contains(const TileShape& p_other) const
+{
+    const int line_count = border_line_count();
+    const int other_line_count = p_other.border_line_count();
+    for (int i = 0; i < other_line_count; ++i)
+    {
+        if (dynamic_cast<const Simplex*>(&p_other) == nullptr)
+        {
+            if (is_outside(p_other.corner(i)))
+            {
+                return false;
+            }
+            continue;
+        }
+        // Java Simplex.corner(i) = lines[i].intersection(lines[i - 1]).
+        const Line prev = p_other.border_line(i == 0 ? other_line_count - 1 : i - 1);
+        const std::unique_ptr<Point> corner = p_other.border_line(i).intersection(prev);
+        if (corner == nullptr || line_count == 0)
+        {
+            return false;
+        }
+        for (int j = 0; j < line_count; ++j)
+        {
+            // Java isOutside: borderLine(j).sideOf(corner) == ON_THE_LEFT, i.e. the point form
+            // Point::side_of(Line) is ON_THE_RIGHT (gotcha 43).
+            if (corner->side_of(border_line(j)) == Side::ON_THE_RIGHT)
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 bool TileShape::contains_inside(const IntPoint& p_point) const
 {
     int line_count = border_line_count();

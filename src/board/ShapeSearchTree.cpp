@@ -403,16 +403,9 @@ std::unique_ptr<fp::TileShape> ShapeSearchTree::intersection_of_two_shapes(
 
 bool ShapeSearchTree::shape_contains(const fp::TileShape& p_outer, const fp::TileShape& p_inner)
 {
-    const auto* outer_regular = dynamic_cast<const fp::RegularTileShape*>(&p_outer);
-    const auto* inner_regular = dynamic_cast<const fp::RegularTileShape*>(&p_inner);
-    if (outer_regular == nullptr || inner_regular == nullptr)
-    {
-        // Conservative: expansion rooms are only ignored when the containment
-        // is exact. For arbitrary shapes (e.g. Simplex) containment is not
-        // verified here.
-        return false;
-    }
-    return outer_regular->contains(*inner_regular);
+    // Java ignoreShape.contains(intersection): both are TileShapes, so Java resolves it to
+    // TileShape.contains(TileShape) (corner containment), also for a Simplex.
+    return p_outer.contains(p_inner);
 }
 
 void ShapeSearchTree::restrain_shape(const CompleteShapePiece& p_room,

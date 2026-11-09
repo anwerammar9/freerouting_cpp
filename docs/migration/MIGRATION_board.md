@@ -463,3 +463,13 @@ ComponentOutline and BoardOutline were removed (Java has none). Test: `ItemTest.
   test; it compared bounding octagons for a Simplex. Test: `ShapeSearchTreeClearanceTest.SimplexShapeIsIntersectedExactly`.
 - `insert_forced_trace_polyline` writes Java's `compare_trace_insert_forced_sub` / `compare_trace_shove_shape` records
   (id counter per step) at TRACE level.
+
+## T617: labelled shortcuts on the routing path (2026-11-09)
+- `ShapeTraceEntries::store_items` pad check (via insertion): an own-net item blocks the pad unless it is a `Pin` with
+  `drill_allowed()` (Java `!((item instanceof Pin pin) && pin.drillAllowed())`). Java's
+  `!isPadCheck && item instanceof ViaObstacleArea || item instanceof ComponentObstacleArea` has no parentheses, so a
+  component keepout is skipped in pad checks too. Tests: `ShapeTraceEntriesPadCheckTest.*`.
+- `TileShape::contains(const TileShape&)` = Java `TileShape.contains(TileShape)` (every corner not outside); used by
+  `ShapeSearchTree::shape_contains` (Java `ignoreShape.contains(intersection)`, statically that overload), which
+  returned false for every Simplex. Test: `TileShapeContainsTest.ContainsATileShapeByItsExactCorners`.
+- `intersect_tiles` (RoutingBoard.cpp): the unreachable bounding-box fallback is a Simplex intersection.

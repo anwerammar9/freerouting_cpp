@@ -361,10 +361,8 @@ protected:
 private:
 
     /**
-     * Conservatively checks whether p_outer contains p_inner. Exact for regular
-     * tile shapes; returns false for arbitrary shapes so that expansion rooms
-     * are only ignored if containment is guaranteed. Used to decide whether an
-     * already completed free space room may be reused as ignore shape.
+     * Java ignoreShape.contains(intersection) (TileShape.contains(TileShape)): decides whether an
+     * already completed free space room may be ignored.
      */
     static bool shape_contains(const ::freerouting::geometry::planar::TileShape& p_outer,
         const ::freerouting::geometry::planar::TileShape& p_inner);

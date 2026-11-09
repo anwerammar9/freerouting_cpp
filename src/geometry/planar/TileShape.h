@@ -76,6 +76,12 @@ public:
     // border-inclusive test, while the generic version excludes points on a border line.
     virtual bool contains(const FloatPoint& p_point) const;
     bool contains(const FloatPoint& p_point, double p_tolerance) const;
+    /**
+     * Java TileShape.contains(TileShape): every corner of p_other is not outside this shape (border
+     * included). A Simplex corner is the border line intersection (Line::intersection: an IntPoint, or
+     * a FloatPoint where Java has a RationalPoint), not the rounded Simplex::corner.
+     */
+    bool contains(const TileShape& p_other) const;
     Side side_of_border(const FloatPoint& p_point, double p_tolerance) const;
     int contains_on_border_line_no(const IntPoint& p_point) const;
     /** Java containsOnBorderLineNo(Point): exact for a RationalPoint too. */

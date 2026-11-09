@@ -749,9 +749,8 @@ int RoutingBoard::clearance_value(int p_class_1, int p_class_2, int p_layer) con
 namespace {
 
 /**
- * Polymorphic intersection of two tile shapes. Exact for the regular
- * geometry::planar::IntBox/geometry::planar::IntOctagon/geometry::planar::Simplex combinations; falls back to the bounding-box
- * intersection (conservative) for anything else.
+ * Polymorphic intersection of two tile shapes with the result type of the Java double dispatch
+ * (IntBox/IntOctagon/Simplex combinations).
  */
 std::unique_ptr<geometry::planar::TileShape> intersect_tiles(
     const geometry::planar::TileShape& p_a,
@@ -799,8 +798,9 @@ std::unique_ptr<geometry::planar::TileShape> intersect_tiles(
     {
         return std::make_unique<geometry::planar::Simplex>(a_sim->intersection(*b_sim));
     }
-    // Conservative fallback: bounding-box intersection.
-    return std::make_unique<geometry::planar::IntBox>(p_a.bounding_box().intersection(p_b.bounding_box()));
+    // IntBox, IntOctagon and Simplex are the only tile shapes, so the cases above are exhaustive; any
+    // other shape would intersect like a Simplex, as in Java.
+    return std::make_unique<geometry::planar::Simplex>(p_a.to_Simplex().intersection(p_b.to_Simplex()));
 }
 
 geometry::planar::IntPoint to_int_point(const geometry::planar::Point& p_point)

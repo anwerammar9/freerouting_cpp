@@ -451,6 +451,23 @@ TEST(TileShapeDiagonalCornerSegmentTest, EmptyOctagonHasNoCornerSegment)
     EXPECT_FALSE(static_cast<const TileShape&>(IntOctagon::EMPTY).diagonal_corner_segment().has_value());
 }
 
+// Java TileShape.contains(TileShape): every corner of the other shape is not outside this one. A
+// Simplex corner is the line intersection, not the rounded corner: (10.4, 0) is outside the box
+// (0,0)-(10,10) although it rounds into it.
+TEST(TileShapeContainsTest, ContainsATileShapeByItsExactCorners)
+{
+    const Simplex triangle = Simplex::get_instance({Line(IntPoint(0, 0), IntPoint(1, 0)),
+        Line(IntPoint(52, -40), IntPoint(0, 10)), Line(IntPoint(0, 10), IntPoint(0, 0))});
+    ASSERT_EQ(2, triangle.dimension());
+    const TileShape& triangle_shape = triangle;
+    const TileShape& small_box = IntBox(10, 10, 100, 100);
+    EXPECT_FALSE(static_cast<const TileShape&>(IntBox(0, 0, 10, 10)).contains(triangle_shape));
+    EXPECT_TRUE(static_cast<const TileShape&>(IntBox(0, 0, 11, 10)).contains(triangle_shape));
+    EXPECT_FALSE(static_cast<const TileShape&>(IntBox(1, 0, 11, 10)).contains(triangle_shape));
+    EXPECT_TRUE(triangle_shape.contains(static_cast<const TileShape&>(IntBox(2, 2, 3, 3))));
+    EXPECT_FALSE(triangle_shape.contains(small_box));
+}
+
 } // namespace
 } // namespace planar
 } // namespace geometry
