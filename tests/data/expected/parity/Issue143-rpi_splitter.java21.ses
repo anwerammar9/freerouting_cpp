@@ -1,0 +1,148 @@
+(session "Issue143-rpi_splitter"
+  (base_design "Issue143-rpi_splitter")
+  (placement
+    (resolution mil 2540)
+    (component "USB-A-S-NOSILK-FEMALE$SparkFun-Connectors"
+      (place J1 1016000 127000 front 90)
+    )
+    (component "USB-MINIB$SparkFun-Connectors"
+      (place J2 977900 2044700 front 180)
+      (place J3 1016000 3556000 front 270)
+    )
+  )
+  (was_is
+  )
+  (routes 
+    (resolution mil 2540)
+    (parser
+      (host_cad CadSoft)
+      (host_version "Eagle V 9.5 - Using eagle2freerouting.ulp, version 2022-09-01, on 9/20/2022 9:56 PM")
+    )
+    (library_out 
+      (padstack Round1$13
+        (shape
+          (circle "1#Top" 75640 0 0)
+        )
+        (shape
+          (circle "16#Bottom" 75640 0 0)
+        )
+        (attach off)
+      )
+    )
+    (network_out 
+      (net D+
+        (wire
+          (path "1#Top" 40640
+            1016000 3306000
+            1016000 2921310
+          )
+        )
+        (wire
+          (path "16#Bottom" 40640
+            1116000 1005711
+            1170749 1060460
+            1170749 2766561
+            1016000 2921310
+          )
+        )
+        (wire
+          (path "1#Top" 40640
+            1116000 1003017
+            1116000 1005711
+          )
+        )
+        (wire
+          (path "1#Top" 40640
+            1116000 802200
+            1116000 1003017
+          )
+        )
+        (via Round1$13 1116000 1005711
+        )
+        (via Round1$13 1016000 2921310
+        )
+      )
+      (net "D-"
+        (wire
+          (path "1#Top" 40640
+            916000 1003017
+            983371 1003017
+            1453717 1473363
+            1453717 2615822
+            1096000 2973539
+            1096000 3306000
+          )
+        )
+        (wire
+          (path "1#Top" 40640
+            916000 802200
+            916000 1003017
+          )
+        )
+      )
+      (net N$5
+        (wire
+          (path "1#Top" 40640
+            551807 2204700
+            480939 2133832
+            480939 719673
+            599229 601383
+            1366000 601383
+          )
+        )
+        (wire
+          (path "1#Top" 40640
+            569872 2204700
+            551807 2204700
+          )
+        )
+        (wire
+          (path "1#Top" 40640
+            856000 3130183
+            551807 2825990
+            551807 2204700
+          )
+        )
+        (wire
+          (path "1#Top" 40640
+            856000 3306000
+            856000 3130183
+          )
+        )
+        (wire
+          (path "1#Top" 40640
+            1366000 802200
+            1366000 601383
+          )
+        )
+        (wire
+          (path "1#Top" 40640
+            727900 2204700
+            569872 2204700
+          )
+        )
+      )
+      (net VCC
+        (wire
+          (path "1#Top" 40640
+            666000 802200
+            666000 1003017
+          )
+        )
+        (wire
+          (path "1#Top" 40640
+            727900 1884700
+            552083 1884700
+          )
+        )
+        (wire
+          (path "1#Top" 40640
+            552083 1884700
+            552083 1116934
+            666000 1003017
+          )
+        )
+      )
+    )
+  )
+)

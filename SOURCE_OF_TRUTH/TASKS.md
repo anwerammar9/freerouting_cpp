@@ -985,19 +985,30 @@ stacking the rest of the pipeline on top.
 Plan, gates and order: `SOURCE_OF_TRUTH/plans/M10_production.md`. These tasks sit before Phase 1 so the loop picks
 them first; open decisions D1–D4 (M10 §3) use their recommended defaults until the owner decides.
 
-- [ ] T619 | deps: - | Parity regression test: the parity boards' SES byte-identical to Java 2.1, in ctest
+- [x] T619 | deps: - | Parity regression test: the parity boards' SES byte-identical to Java 2.1, in ctest
   - spec: SOURCE_OF_TRUTH/plans/M10_production.md (section T619)
   - cpp: tests/data/expected/parity/*.java21.ses, tests/parity/compare_ses.cmake, tests/CMakeLists.txt
   - what: route Issue143, Issue558, Issue026, Issue155 and Issue034 with `-mt 1` and compare the SES byte for byte
     with stored Java 2.1 output (label `parity`; Issue034 also `slow`; RUN_SERIAL because of the TraceTightener
     time limits).
   - done when: `ctest --test-dir build -L parity` green; a deliberately reverted routing fix makes it fail.
+  - result: 5 tests `Parity.<board>` (`add_parity_test` in tests/CMakeLists.txt; labels `parity`, Issue034 also `slow`;
+    RUN_SERIAL; 120 s / 300 s) run `cmake -P tests/parity/compare_ses.cmake`: the binary routes a copy of the DSN alone
+    with `-mt 1` and a fresh `--user_data_path`, the SES must equal `tests/data/expected/parity/<board>.java21.ses`
+    (made by the new `tools/parity_regen.sh`: two Java runs per board, written only when identical; 4 Java runs per
+    board were identical, no paths or dates in the SES); a mismatch prints the first differing line and the wire/via
+    counts of both files. `ctest -L parity` 70 s, `-L parity -LE slow` 35 s. Red check: reverting T613's
+    BoardStatistics weighted length (no safety margin) fails `Parity.Issue143` (Java 15 wires / 2 vias, C++ 16 / 4) and
+    nothing else; the T613 int division and item-id tie-break change none of the five SES (Issue034 included).
+    Full build and `ctest -j12` 1403/1403 (AllTests included). T618: run sanitizer builds with `ctest -LE parity`.
 - [ ] T618 | deps: - | Sanitizer builds (ASan + UBSan, TSan) and a first run
   - spec: SOURCE_OF_TRUTH/plans/M10_production.md (section T618)
   - cpp: CMakeLists.txt (`FREEROUTING_SANITIZE` option), tools/sanitizers/ (suppressions), CLAUDE.md build commands
   - what: never run so far; T613 found two data races in the multi-threaded optimizer. ASan/UBSan on ctest and on
     Issue143/558/026 (`-mt 1`); TSan on Issue558/155 with the default optimizer threads.
   - done when: no sanitizer report left, or each one fixed (gtest) or filed as T618a, T618b, …; ctest green.
+  - note (T619): in the sanitizer builds run `ctest -LE parity`; the `Parity.*` tests compare the SES with Java and
+    fail on any timing-induced route change (see MIGRATION_autoroute.md, T619).
 - [ ] T610 | deps: T619 | E2E sweep over all 117 `tests/data/**/*.dsn`
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T610) and SOURCE_OF_TRUTH/plans/M10_production.md (section T610)
   - what: load parity (T118 results) for every DSN; route every board Java finishes within 60 s and record

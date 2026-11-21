@@ -643,4 +643,32 @@ if(BUILD_TESTS)
                     $<TARGET_FILE:freerouting> ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR}/dsn_counts_compare)
         set_tests_properties(DsnReaderJavaOracle PROPERTIES TIMEOUT 600)
     endif()
+
+    # ---- Routing parity: the full-route SES equals the Java 2.1 SES byte for byte (T619) ----
+    # Expected files: tests/data/expected/parity/<board>.java21.ses, made by tools/parity_regen.sh. The script
+    # tests/parity/compare_ses.cmake routes the DSN with `-mt 1` and prints the first differing line on a mismatch.
+    # RUN_SERIAL: TraceTightener stops after 1000 ms per call, so CPU contention changes the routes.
+    # Label `parity` so that builds that distort timing (sanitizers are 2-15x slower, T618) can leave the tests
+    # out with `ctest -LE parity`; `slow` marks the ones above ~20 s (`ctest -L parity -LE slow` is the fast set).
+    function(add_parity_test p_board p_timeout)
+        math(EXPR script_timeout "${p_timeout} - 10")
+        add_test(NAME Parity.${p_board}
+            COMMAND ${CMAKE_COMMAND}
+                    -DFREEROUTING=$<TARGET_FILE:freerouting>
+                    -DDSN=${CMAKE_SOURCE_DIR}/tests/data/${p_board}.dsn
+                    -DEXPECTED=${CMAKE_SOURCE_DIR}/tests/data/expected/parity/${p_board}.java21.ses
+                    -DWORK_DIR=${CMAKE_BINARY_DIR}/parity/${p_board}
+                    -DTIMEOUT=${script_timeout}
+                    -P ${CMAKE_SOURCE_DIR}/tests/parity/compare_ses.cmake)
+        set_tests_properties(Parity.${p_board} PROPERTIES
+            LABELS "parity;${ARGN}"
+            RUN_SERIAL TRUE
+            TIMEOUT ${p_timeout})
+    endfunction()
+
+    add_parity_test(Issue143-rpi_splitter 120)
+    add_parity_test(Issue558-dev-board 120)
+    add_parity_test(Issue026-J2_reference 120)
+    add_parity_test(Issue155-CH376_MCP795_Module 120)
+    add_parity_test(Issue034-Green14SegLED 300 slow)
 endif()

@@ -1231,3 +1231,28 @@ The ids drifted from pass 2 on (C++ fewer). Causes and fixes in MIGRATION_board.
 3. Trace that call's decision points on both sides (exit number of every `return` in `TraceShover.check`, obstacle
    ids, from-side inputs) until the first differing value.
 Result: all 64139 records equal to Java over the full route, SES unchanged (byte-identical).
+
+## T619 (done, 2026-11-11) — parity regression test in ctest
+`ctest --test-dir build -L parity` routes Issue143, Issue558, Issue026, Issue155 and Issue034 with `-mt 1` and compares
+the SES byte for byte with `tests/data/expected/parity/<board>.java21.ses` (Java 2.1 output, made by
+`tools/parity_regen.sh`). Test `Parity.<board>` runs `cmake -P tests/parity/compare_ses.cmake`: the binary sees a copy of
+the DSN only (no sibling `.rules`/`.ses`), a fresh `--user_data_path` and a scratch dir `build/parity/<board>/`; on a
+difference it prints the first differing line, line counts and the wire/via counts of both files. Labels: `parity` on all
+five, `slow` on Issue034; `RUN_SERIAL` (TraceTightener's 1000 ms limit). Times: 4 fast boards 35 s, Issue034 35 s.
+- **Sanitizer and other slow builds (T618):** run `ctest -LE parity`; 2–15x slower binaries change the routes.
+- **Regenerating** (`tools/parity_regen.sh [board ...]`, no arguments = every existing expected file): needs the Java 2.1
+  jar and JDK 25, runs Java twice per board with `-mt 1` and a fresh user data dir and refuses to overwrite the file
+  when the two runs differ. Do it only for a deliberate behaviour change (a Java-parity fix that changes the route, a
+  new Java version), review `git diff --stat tests/data/expected/parity`, and say in the commit message why the routes
+  moved. Never regenerate to make a red test green without knowing which routing change caused the difference.
+- **New parity board:** run `tools/parity_regen.sh <board>` once, add `add_parity_test(<board> <timeout> [slow])` in
+  `tests/CMakeLists.txt`, check `grep -E '/home|/tmp|20[0-9][0-9]'` finds nothing the DSN did not put there (the SES
+  holds no paths or dates; the session name is the DSN's design name, not the output file name).
+- **Checked that it can fail:** reverting T613's `BoardStatistics` weighted trace length to the clearance matrix value
+  (without the safety margin of `board.clearanceValue()`) turns `Parity.Issue143` red (Java 15 wires / 2 vias, C++
+  16 / 4; first difference at line 37) and leaves the other three fast boards green. Reverting the T613 int division
+  in `ItemRouteResult::calculate_improvement_percentage` or the tie-break by item id does *not* change any of the five
+  SES (Issue034 included), so those two are guarded by `ItemRouteResult_test`, not by the parity set.
+- **Timing:** the expected files hold on this machine because no TraceTightener call reaches its 1000 ms limit. Run
+  times vary by 2x with machine load (Issue558: 8 s alone, 16 s after other jobs); if a parity test fails on a loaded
+  or slower machine with a few lines of difference, rerun it alone before looking for a routing bug (T620: CI runners).
