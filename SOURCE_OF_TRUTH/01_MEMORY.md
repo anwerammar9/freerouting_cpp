@@ -165,6 +165,9 @@ ctest --test-dir build --output-on-failure
     arithmetic with `datastructures::BigInt` (int64 only where `__builtin_*_overflow` proves it fits, see
     `Line::intersection`); never call static-buffer libc functions (`std::localtime`, `gmtime`, `strtok`): the optimizer
     runs on several threads; and give every object Java leaves to the GC a C++ owner (raw `new` leaks, T618a/b).
+    Owner of the autoroute room graph (T618a): the `AutorouteEngine`; rooms and doors die with it, never in
+    `remove_all_doors()`/`clear()` (maze list, backtrack pointers and cached drills still point at them). LSan keeps only
+    5000 leak groups and then drops the rest, SUMMARY included: on long routes add `malloc_context_size=12`.
 
 ## Dependency Graph (What to Migrate Next)
 

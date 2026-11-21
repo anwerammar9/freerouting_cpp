@@ -177,13 +177,14 @@ fp::IntOctagon make_cut_square()
 
 TEST(SortedOrthogonalRoomNeighboursTest, EmptyTreeHasNoNeighbours)
 {
+    fr::autoroute::AutorouteEngine door_owner(nullptr, 0, false); // owns the doors (T618a)
     auto board = make_routing_board();
     fr::board::ShapeSearchTree90Degree tree(board.get(), 0);
     ASSERT_EQ(tree.get_bounding_directions().count(), 4);
 
     auto room = make_incomplete_room();
     auto neighbours = fr::autoroute::SortedOrthogonalRoomNeighbours::calculate_neighbours(
-        room.get(), 1, &tree, 7);
+        room.get(), 1, &tree, 7, &door_owner);
     ASSERT_NE(neighbours, nullptr);
     EXPECT_TRUE(neighbours->get_sorted_neighbours().empty());
     EXPECT_EQ(neighbours->get_room_shape(), room_box());
@@ -198,12 +199,15 @@ TEST(SortedOrthogonalRoomNeighboursTest, EmptyTreeHasNoNeighbours)
     EXPECT_EQ(completed_room->get_room_id(), 7);
     EXPECT_EQ(completed_room->get_shape(), room_box());
     EXPECT_TRUE(completed_room->get_doors().empty());
-    EXPECT_EQ(neighbours->release_completed_room(), completed_room);
+    // The released room is owned by the caller.
+    std::unique_ptr<fr::autoroute::CompleteFreeSpaceExpansionRoom> released(neighbours->release_completed_room());
+    EXPECT_EQ(released.get(), completed_room);
     EXPECT_EQ(neighbours->release_completed_room(), nullptr);
 }
 
 TEST(SortedOrthogonalRoomNeighboursTest, UnexpectedRoomTypeReturnsNull)
 {
+    fr::autoroute::AutorouteEngine door_owner(nullptr, 0, false); // owns the doors (T618a)
     auto board = make_routing_board();
     fr::board::ShapeSearchTree90Degree tree(board.get(), 0);
     fr::autoroute::AutorouteEngine engine(board.get(), 1, true);
@@ -211,15 +215,18 @@ TEST(SortedOrthogonalRoomNeighboursTest, UnexpectedRoomTypeReturnsNull)
 
     // A plain IncompleteExpansionRoom is not a supported from room type.
     fr::autoroute::IncompleteExpansionRoom room(nullptr, 0, room_box());
-    EXPECT_EQ(fr::autoroute::SortedOrthogonalRoomNeighbours::calculate_neighbours(&room, 1, &tree, 1), nullptr);
+    EXPECT_EQ(fr::autoroute::SortedOrthogonalRoomNeighbours::calculate_neighbours(
+        &room, 1, &tree, 1, &door_owner), nullptr);
     EXPECT_EQ(fr::autoroute::SortedOrthogonalRoomNeighbours::calculate(&room, &engine), nullptr);
     EXPECT_EQ(fr::autoroute::SortedOrthogonalRoomNeighbours::calculate(nullptr, &engine), nullptr);
     EXPECT_EQ(fr::autoroute::SortedOrthogonalRoomNeighbours::calculate(&room, nullptr), nullptr);
-    EXPECT_EQ(fr::autoroute::SortedOrthogonalRoomNeighbours::calculate_neighbours(&room, 1, nullptr, 1), nullptr);
+    EXPECT_EQ(fr::autoroute::SortedOrthogonalRoomNeighbours::calculate_neighbours(
+        &room, 1, nullptr, 1, &door_owner), nullptr);
 }
 
 TEST(SortedOrthogonalRoomNeighboursTest, NonBoxRoomShapeIsRejected)
 {
+    fr::autoroute::AutorouteEngine door_owner(nullptr, 0, false); // owns the doors (T618a)
     auto board = make_routing_board();
     fr::board::ShapeSearchTree90Degree tree(board.get(), 0);
 
@@ -228,11 +235,13 @@ TEST(SortedOrthogonalRoomNeighboursTest, NonBoxRoomShapeIsRejected)
     const fp::Simplex shape = make_cut_square().to_Simplex();
     ASSERT_FALSE(shape.is_IntBox());
     fr::autoroute::IncompleteFreeSpaceExpansionRoom room(nullptr, 0, shape, shape);
-    EXPECT_EQ(fr::autoroute::SortedOrthogonalRoomNeighbours::calculate_neighbours(&room, 1, &tree, 1), nullptr);
+    EXPECT_EQ(fr::autoroute::SortedOrthogonalRoomNeighbours::calculate_neighbours(
+        &room, 1, &tree, 1, &door_owner), nullptr);
 }
 
 TEST(SortedOrthogonalRoomNeighboursTest, NonBoxNeighbourShapeAbortsTheCalculation)
 {
+    fr::autoroute::AutorouteEngine door_owner(nullptr, 0, false); // owns the doors (T618a)
     auto board = make_routing_board();
     fr::board::ShapeSearchTree90Degree tree(board.get(), 0);
     // A neighbour with a non IntBox tree shape cannot be handled by the
@@ -241,18 +250,20 @@ TEST(SortedOrthogonalRoomNeighboursTest, NonBoxNeighbourShapeAbortsTheCalculatio
     tree.insert(octagon_object);
 
     auto room = make_incomplete_room();
-    EXPECT_EQ(fr::autoroute::SortedOrthogonalRoomNeighbours::calculate_neighbours(room.get(), 1, &tree, 1), nullptr);
+    EXPECT_EQ(fr::autoroute::SortedOrthogonalRoomNeighbours::calculate_neighbours(
+        room.get(), 1, &tree, 1, &door_owner), nullptr);
 }
 
 TEST(SortedOrthogonalRoomNeighboursTest, LeftNeighbourTouchesTheLeftSideOnly)
 {
+    fr::autoroute::AutorouteEngine door_owner(nullptr, 0, false); // owns the doors (T618a)
     auto board = make_routing_board();
     fr::board::ShapeSearchTree90Degree tree(board.get(), 0);
     auto room_2 = insert_box_room(&tree, 2, left_neighbour_box());
 
     auto room = make_incomplete_room();
     auto neighbours = fr::autoroute::SortedOrthogonalRoomNeighbours::calculate_neighbours(
-        room.get(), 1, &tree, 1);
+        room.get(), 1, &tree, 1, &door_owner);
     ASSERT_NE(neighbours, nullptr);
     ASSERT_EQ(neighbours->get_sorted_neighbours().size(), 1u);
 
@@ -285,6 +296,7 @@ TEST(SortedOrthogonalRoomNeighboursTest, LeftNeighbourTouchesTheLeftSideOnly)
 
 TEST(SortedOrthogonalRoomNeighboursTest, NeighboursAreSortedCounterclockwise)
 {
+    fr::autoroute::AutorouteEngine door_owner(nullptr, 0, false); // owns the doors (T618a)
     auto board = make_routing_board();
     fr::board::ShapeSearchTree90Degree tree(board.get(), 0);
     auto right = insert_box_room(&tree, 2, fp::IntBox(100, 0, 300, 100));
@@ -294,7 +306,7 @@ TEST(SortedOrthogonalRoomNeighboursTest, NeighboursAreSortedCounterclockwise)
 
     auto room = make_incomplete_room();
     auto neighbours = fr::autoroute::SortedOrthogonalRoomNeighbours::calculate_neighbours(
-        room.get(), 1, &tree, 1);
+        room.get(), 1, &tree, 1, &door_owner);
     ASSERT_NE(neighbours, nullptr);
 
     const auto& sorted = neighbours->get_sorted_neighbours();
@@ -337,6 +349,7 @@ TEST(SortedOrthogonalRoomNeighboursTest, NeighboursAreSortedCounterclockwise)
 
 TEST(SortedOrthogonalRoomNeighboursTest, TryRemoveEdgeEnlargesTheRoom)
 {
+    fr::autoroute::AutorouteEngine door_owner(nullptr, 0, false); // owns the doors (T618a)
     auto board = make_routing_board();
     fr::board::ShapeSearchTree90Degree tree(board.get(), 0);
     auto left = insert_box_room(&tree, 2, left_neighbour_box());
@@ -344,7 +357,7 @@ TEST(SortedOrthogonalRoomNeighboursTest, TryRemoveEdgeEnlargesTheRoom)
 
     auto room = make_incomplete_room();
     auto neighbours = fr::autoroute::SortedOrthogonalRoomNeighbours::calculate_neighbours(
-        room.get(), 1, &tree, 1);
+        room.get(), 1, &tree, 1, &door_owner);
     ASSERT_NE(neighbours, nullptr);
     ASSERT_EQ(neighbours->get_sorted_neighbours().size(), 2u);
     const std::array<bool, 4> side_flags = {false, true, false, true};
@@ -368,6 +381,7 @@ TEST(SortedOrthogonalRoomNeighboursTest, TryRemoveEdgeEnlargesTheRoom)
 
 TEST(SortedOrthogonalRoomNeighboursTest, TryRemoveEdgeIsSkippedForObstacleFromRoom)
 {
+    fr::autoroute::AutorouteEngine door_owner(nullptr, 0, false); // owns the doors (T618a)
     auto board = make_routing_board();
     fr::board::ShapeSearchTree90Degree tree(board.get(), 0);
     fr::board::PolylineTrace* trace = insert_trace(board.get(), {fp::IntPoint(0, 0), fp::IntPoint(200, 0)}, {1});
@@ -376,7 +390,7 @@ TEST(SortedOrthogonalRoomNeighboursTest, TryRemoveEdgeIsSkippedForObstacleFromRo
     // Only the shape of an incomplete free space room may be enlarged.
     fr::autoroute::ObstacleExpansionRoom obstacle_room(trace, 0, 0, room_box());
     auto neighbours = fr::autoroute::SortedOrthogonalRoomNeighbours::calculate_neighbours(
-        &obstacle_room, 1, &tree, 1);
+        &obstacle_room, 1, &tree, 1, &door_owner);
     ASSERT_NE(neighbours, nullptr);
     EXPECT_TRUE(neighbours->is_obstacle_expansion_room());
     EXPECT_EQ(neighbours->get_completed_room(), &obstacle_room);
@@ -386,6 +400,7 @@ TEST(SortedOrthogonalRoomNeighboursTest, TryRemoveEdgeIsSkippedForObstacleFromRo
 
 TEST(SortedOrthogonalRoomNeighboursTest, NewIncompleteRoomsAreCreatedBetweenNeighbours)
 {
+    fr::autoroute::AutorouteEngine door_owner(nullptr, 0, false); // owns the doors (T618a)
     auto board = make_routing_board();
     fr::board::ShapeSearchTree90Degree tree(board.get(), 0);
     fr::autoroute::AutorouteEngine engine(board.get(), 1, true);
@@ -395,7 +410,7 @@ TEST(SortedOrthogonalRoomNeighboursTest, NewIncompleteRoomsAreCreatedBetweenNeig
 
     auto room = make_incomplete_room();
     auto neighbours = fr::autoroute::SortedOrthogonalRoomNeighbours::calculate_neighbours(
-        room.get(), 1, &tree, 1);
+        room.get(), 1, &tree, 1, &door_owner);
     ASSERT_NE(neighbours, nullptr);
     ASSERT_EQ(neighbours->get_sorted_neighbours().size(), 2u);
 
@@ -459,8 +474,10 @@ TEST(SortedOrthogonalRoomNeighboursTest, CalculateEnlargesRoomAndReturnsComplete
     auto right = insert_box_room(tree, 3, right_neighbour_box());
 
     auto room = make_incomplete_room();
-    fr::autoroute::CompleteExpansionRoom* completed =
-        fr::autoroute::SortedOrthogonalRoomNeighbours::calculate(room.get(), &engine);
+    // The new complete room is owned by the caller (AutorouteEngine::add_complete_room in the router).
+    std::unique_ptr<fr::autoroute::CompleteExpansionRoom> owned_completed(
+        fr::autoroute::SortedOrthogonalRoomNeighbours::calculate(room.get(), &engine));
+    fr::autoroute::CompleteExpansionRoom* completed = owned_completed.get();
     ASSERT_NE(completed, nullptr);
     // The bottom and the top side of the room are free, so the room is enlarged
     // down to the board border before the room calculation is completed.

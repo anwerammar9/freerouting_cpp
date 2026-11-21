@@ -316,8 +316,14 @@ bool SortedRoomNeighbours::insert_door_ok(ExpansionRoom* p_room1, ExpansionRoom*
 }
 
 std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours(ExpansionRoom* p_room,
-    int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree, int p_room_id_no)
+    int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree, int p_room_id_no,
+    AutorouteEngine* p_autoroute_engine)
 {
+    // The engine owns the doors created here (T618a).
+    if (p_autoroute_engine == nullptr)
+    {
+        return nullptr;
+    }
     const fp::TileShape& room_simplex = p_room->get_shape_tile();
     CompleteExpansionRoom* completed_room = nullptr;
     std::unique_ptr<CompleteFreeSpaceExpansionRoom> owned_completed_room;
@@ -404,7 +410,7 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
                     ObstacleExpansionRoom* current_overlap_room =
                         item_info->get_expansion_room(current_entry.shape_index_in_object,
                             p_autoroute_search_tree);
-                    obstacle_room->create_overlap_door(current_overlap_room);
+                    obstacle_room->create_overlap_door(current_overlap_room, p_autoroute_engine);
                 }
             }
             else
@@ -451,7 +457,9 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
             {
                 if (insert_door_ok(completed_room, neighbour_room, *intersection))
                 {
-                    auto* new_door = new ExpansionDoor(completed_room, neighbour_room, 1);
+                    ExpansionDoor* new_door =
+                        p_autoroute_engine->own_door(
+                            std::make_unique<ExpansionDoor>(completed_room, neighbour_room, 1));
                     neighbour_room->add_door(new_door);
                     completed_room->add_door(new_door);
                 }
@@ -543,7 +551,7 @@ void SortedRoomNeighbours::calculate_incomplete_rooms_with_empty_neighbours(Obst
         {
             continue;
         }
-        auto* new_door = new ExpansionDoor(p_room, new_room, 1);
+        ExpansionDoor* new_door = p_autoroute_engine->own_door(std::make_unique<ExpansionDoor>(p_room, new_room, 1));
         p_room->add_door(new_door);
         new_room->add_door(new_door);
     }
@@ -598,7 +606,7 @@ CompleteExpansionRoom* SortedRoomNeighbours::calculate(ExpansionRoom* p_room, Au
     }
 
     std::unique_ptr<SortedRoomNeighbours> room_neighbours = calculate_neighbours(
-        p_room, net_no, autoroute_search_tree, p_autoroute_engine->generate_room_id_no());
+        p_room, net_no, autoroute_search_tree, p_autoroute_engine->generate_room_id_no(), p_autoroute_engine);
     if (room_neighbours == nullptr)
     {
         // Unexpected expansion room type (already reported).
@@ -645,7 +653,7 @@ CompleteExpansionRoom* SortedRoomNeighbours::calculate(ExpansionRoom* p_room, Au
         // door is created for every such object.
         for (const datastructures::ShapeTree::TreeEntry& current_entry : room_neighbours->get_own_net_objects())
         {
-            free_room->calculate_target_doors(current_entry, net_no, autoroute_search_tree);
+            free_room->calculate_target_doors(current_entry, net_no, autoroute_search_tree, p_autoroute_engine);
         }
     }
 
@@ -929,7 +937,9 @@ void SortedRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngine* p_aut
                             new_room_shape, from_room_->get_layer(), *new_contained_shape);
                         if (new_room != nullptr)
                         {
-                            auto* new_door = new ExpansionDoor(completed_room_, new_room, 1);
+                            ExpansionDoor* new_door =
+                                p_autoroute_engine->own_door(
+                                    std::make_unique<ExpansionDoor>(completed_room_, new_room, 1));
                             completed_room_->add_door(new_door);
                             new_room->add_door(new_door);
                         }

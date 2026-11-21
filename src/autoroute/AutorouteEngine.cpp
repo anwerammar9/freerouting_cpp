@@ -379,8 +379,40 @@ void AutorouteEngine::clear()
     // Java keeps alive).
     if (board_)
     {
+        bury_item_expansion_rooms();
         board_->clear_all_item_temporary_autoroute_data();
     }
+}
+
+void AutorouteEngine::bury_item_expansion_rooms()
+{
+    for (board::Item* item : board_->get_items())
+    {
+        if (item == nullptr)
+        {
+            continue;
+        }
+        if (const std::shared_ptr<ItemAutorouteInfo> autoroute_info = item->get_autoroute_info_pur())
+        {
+            autoroute_info->release_expansion_rooms(room_graveyard_);
+        }
+    }
+}
+
+bool AutorouteEngine::owns_door(const ExpansionDoor* p_door) const
+{
+    return std::any_of(door_store_.begin(), door_store_.end(),
+        [p_door](const std::unique_ptr<ExpansionDoor>& p_owned) { return p_owned.get() == p_door; });
+}
+
+ExpansionDoor* AutorouteEngine::own_door(std::unique_ptr<ExpansionDoor> p_door)
+{
+    ExpansionDoor* result = p_door.get();
+    if (result != nullptr)
+    {
+        door_store_.push_back(std::move(p_door));
+    }
+    return result;
 }
 
 void AutorouteEngine::bury_all_rooms()
@@ -487,7 +519,7 @@ void AutorouteEngine::remove_complete_expansion_room(CompleteFreeSpaceExpansionR
         {
             continue;
         }
-        auto* new_door = new ExpansionDoor(current_neighbour, new_incomplete_room, 1);
+        ExpansionDoor* new_door = own_door(std::make_unique<ExpansionDoor>(current_neighbour, new_incomplete_room, 1));
         current_neighbour->add_door(new_door);
         new_incomplete_room->add_door(new_door);
     }
@@ -858,10 +890,15 @@ CompleteFreeSpaceExpansionRoom* AutorouteEngine::add_complete_room(int p_layer,
     IncompleteFreeSpaceExpansionRoom incomplete_room(nullptr, p_layer, shape, contained_shape);
     CompleteExpansionRoom* calculated_room = SortedRoomNeighbours::calculate(&incomplete_room, this);
     auto* completed_room = dynamic_cast<CompleteFreeSpaceExpansionRoom*>(calculated_room);
-    if (completed_room == nullptr || completed_room->get_shape().dimension() != 2)
+    if (completed_room == nullptr)
     {
-        // The room was not created by the door calculation, so no ownership is
-        // transferred here.
+        return nullptr;
+    }
+    if (completed_room->get_shape().dimension() != 2)
+    {
+        // Java drops the room, but its neighbours may already hold doors to it, which keep it alive
+        // in Java. Kept until the engine dies, like the rooms dropped by clear() (T618a).
+        room_graveyard_.push_back(std::unique_ptr<ExpansionRoom>(completed_room));
         return nullptr;
     }
     std::unique_ptr<CompleteFreeSpaceExpansionRoom> owned_room(completed_room);

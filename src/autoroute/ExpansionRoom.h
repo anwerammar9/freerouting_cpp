@@ -25,6 +25,7 @@ class ShapeSearchTree;
 
 namespace freerouting::autoroute {
 
+class AutorouteEngine;
 class ExpansionDoor;
 
 class ExpansionRoom
@@ -140,9 +141,12 @@ public:
      * of the (dead) C++ `Connectable` interface; here a connectable object is
      * any routeable item (trace, drill or conduction area) and its connection
      * shape is approximated by its tree shape.
+     *
+     * The doors are owned by p_autoroute_engine (T618a); nothing is created
+     * without an engine.
      */
     void calculate_target_doors(const datastructures::ShapeTree::TreeEntry& p_own_net_object,
-        int p_net_no, board::ShapeSearchTree* p_autoroute_tree);
+        int p_net_no, board::ShapeSearchTree* p_autoroute_tree, AutorouteEngine* p_autoroute_engine);
 
 private:
     std::unique_ptr<geometry::planar::TileShape> shape_tile_;
@@ -174,9 +178,10 @@ public:
      * A door is only created for routable items sharing a net; two rooms of
      * the same item are only connected if their shapes are neighbouring along
      * a trace polyline. Returns true if a door was created. Port of Java
-     * ObstacleExpansionRoom.createOverlapDoor().
+     * ObstacleExpansionRoom.createOverlapDoor(). The door is owned by
+     * p_autoroute_engine (T618a); nothing is created without an engine.
      */
-    bool create_overlap_door(ObstacleExpansionRoom* p_other);
+    bool create_overlap_door(ObstacleExpansionRoom* p_other, AutorouteEngine* p_autoroute_engine);
 
 private:
     board::Item* item_;

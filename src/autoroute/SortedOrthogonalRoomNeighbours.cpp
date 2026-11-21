@@ -225,7 +225,8 @@ CompleteExpansionRoom* SortedOrthogonalRoomNeighbours::calculate(ExpansionRoom* 
     }
 
     std::unique_ptr<SortedOrthogonalRoomNeighbours> room_neighbours =
-        calculate_neighbours(p_room, net_no, autoroute_search_tree, p_autoroute_engine->generate_room_id_no());
+        calculate_neighbours(
+        p_room, net_no, autoroute_search_tree, p_autoroute_engine->generate_room_id_no(), p_autoroute_engine);
     if (room_neighbours == nullptr)
     {
         // Unexpected expansion room type or room shape (already reported).
@@ -264,9 +265,11 @@ CompleteExpansionRoom* SortedOrthogonalRoomNeighbours::calculate(ExpansionRoom* 
 }
 
 std::unique_ptr<SortedOrthogonalRoomNeighbours> SortedOrthogonalRoomNeighbours::calculate_neighbours(
-    ExpansionRoom* p_room, int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree, int p_room_id_no)
+    ExpansionRoom* p_room, int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree, int p_room_id_no,
+    AutorouteEngine* p_autoroute_engine)
 {
-    if (p_room == nullptr || p_autoroute_search_tree == nullptr)
+    // The engine owns the doors created here (T618a).
+    if (p_room == nullptr || p_autoroute_search_tree == nullptr || p_autoroute_engine == nullptr)
     {
         return nullptr;
     }
@@ -333,7 +336,7 @@ std::unique_ptr<SortedOrthogonalRoomNeighbours> SortedOrthogonalRoomNeighbours::
         {
             if (!current_object->is_trace_obstacle(p_net_no))
             {
-                free_room->calculate_target_doors(current_entry, p_net_no, p_autoroute_search_tree);
+                free_room->calculate_target_doors(current_entry, p_net_no, p_autoroute_search_tree, p_autoroute_engine);
                 continue;
             }
         }
@@ -363,7 +366,7 @@ std::unique_ptr<SortedOrthogonalRoomNeighbours> SortedOrthogonalRoomNeighbours::
                     auto item_info = current_item->get_autoroute_info();
                     ObstacleExpansionRoom* current_overlap_room =
                         item_info->get_expansion_room(current_entry.shape_index_in_object, p_autoroute_search_tree);
-                    obstacle_room->create_overlap_door(current_overlap_room);
+                    obstacle_room->create_overlap_door(current_overlap_room, p_autoroute_engine);
                 }
             }
             continue;
@@ -396,7 +399,8 @@ std::unique_ptr<SortedOrthogonalRoomNeighbours> SortedOrthogonalRoomNeighbours::
             {
                 if (SortedRoomNeighbours::insert_door_ok(completed_room, neighbour_room, intersection))
                 {
-                    auto* new_door = new ExpansionDoor(completed_room, neighbour_room);
+                    ExpansionDoor* new_door =
+                        p_autoroute_engine->own_door(std::make_unique<ExpansionDoor>(completed_room, neighbour_room));
                     neighbour_room->add_door(new_door);
                     completed_room->add_door(new_door);
                 }
@@ -482,7 +486,7 @@ void SortedOrthogonalRoomNeighbours::calculate_incomplete_rooms_with_empty_neigh
         {
             continue;
         }
-        auto* new_door = new ExpansionDoor(p_room, new_room, 1);
+        ExpansionDoor* new_door = p_autoroute_engine->own_door(std::make_unique<ExpansionDoor>(p_room, new_room, 1));
         p_room->add_door(new_door);
         new_room->add_door(new_door);
     }
@@ -535,7 +539,8 @@ void SortedOrthogonalRoomNeighbours::insert_incomplete_room(
     {
         return;
     }
-    auto* new_door = new ExpansionDoor(completed_room_, new_room, door_dimension);
+    ExpansionDoor* new_door =
+        p_autoroute_engine->own_door(std::make_unique<ExpansionDoor>(completed_room_, new_room, door_dimension));
     completed_room_->add_door(new_door);
     new_room->add_door(new_door);
 }

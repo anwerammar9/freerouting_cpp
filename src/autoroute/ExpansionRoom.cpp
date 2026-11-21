@@ -173,9 +173,9 @@ ObstacleExpansionRoom::ObstacleExpansionRoom(board::Item* p_item, int p_index_in
     }
 }
 
-bool ObstacleExpansionRoom::create_overlap_door(ObstacleExpansionRoom* p_other)
+bool ObstacleExpansionRoom::create_overlap_door(ObstacleExpansionRoom* p_other, AutorouteEngine* p_autoroute_engine)
 {
-    if (p_other == nullptr || door_exists(p_other))
+    if (p_other == nullptr || p_autoroute_engine == nullptr || door_exists(p_other))
     {
         return false;
     }
@@ -201,7 +201,7 @@ bool ObstacleExpansionRoom::create_overlap_door(ObstacleExpansionRoom* p_other)
             return false;
         }
     }
-    auto* new_door = new ExpansionDoor(this, p_other, 2);
+    ExpansionDoor* new_door = p_autoroute_engine->own_door(std::make_unique<ExpansionDoor>(this, p_other, 2));
     add_door(new_door);
     p_other->add_door(new_door);
     return true;
@@ -209,9 +209,13 @@ bool ObstacleExpansionRoom::create_overlap_door(ObstacleExpansionRoom* p_other)
 
 void CompleteFreeSpaceExpansionRoom::calculate_target_doors(
     const datastructures::ShapeTree::TreeEntry& p_own_net_object, int p_net_no,
-    board::ShapeSearchTree* p_autoroute_tree)
+    board::ShapeSearchTree* p_autoroute_tree, AutorouteEngine* p_autoroute_engine)
 {
     set_net_dependent();
+    if (p_autoroute_engine == nullptr)
+    {
+        return;
+    }
 
     // C++ analogue of the Java `instanceof Connectable` guard: the C++
     // Connectable interface is a dead draft implemented by no real item, so a
@@ -251,8 +255,8 @@ void CompleteFreeSpaceExpansionRoom::calculate_target_doors(
     {
         return;
     }
-    auto* new_target_door = new TargetItemExpansionDoor(
-        this, current_item, p_own_net_object.shape_index_in_object, p_autoroute_tree);
+    ExpansionDoor* new_target_door = p_autoroute_engine->own_door(std::make_unique<TargetItemExpansionDoor>(
+        this, current_item, p_own_net_object.shape_index_in_object, p_autoroute_tree));
     add_target_door(new_target_door);
 }
 

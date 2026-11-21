@@ -29,6 +29,7 @@ class IncompleteFreeSpaceExpansionRoom;
 class CompleteExpansionRoom;
 class CompleteFreeSpaceExpansionRoom;
 class DrillPageArray;
+class ExpansionDoor;
 class ExpansionRoom;
 /** Tag for whole-plane incomplete rooms (defined in ExpansionRoom.h). */
 struct WholePlaneShapeTag;
@@ -190,6 +191,20 @@ public:
      */
     std::vector<CompleteFreeSpaceExpansionRoom*> complete_expansion_room(IncompleteFreeSpaceExpansionRoom* p_room);
 
+    /**
+     * Takes ownership of p_door, a new door (or target door) of the room graph of this engine, and
+     * returns it. Java creates doors with `new` and leaves them to the garbage collector; here every
+     * door is freed with the engine (see door_store_). The rooms keep raw pointers.
+     */
+    ExpansionDoor* own_door(std::unique_ptr<ExpansionDoor> p_door);
+
+    /** Test hook (T618a): the number of doors owned by this engine. */
+    std::size_t owned_door_count() const { return door_store_.size(); }
+    /** Test hook (T618a): true if p_door is owned by this engine (linear search). */
+    bool owns_door(const ExpansionDoor* p_door) const;
+    /** Test hook (T618a): the number of rooms dropped by clear() / reset() and kept until the engine dies. */
+    std::size_t buried_room_count() const { return room_graveyard_.size(); }
+
     static constexpr int TRACE_WIDTH_TOLERANCE = 2;
 
     std::string to_string() const { return "AutorouteEngine"; }
@@ -254,13 +269,28 @@ private:
      * Rooms dropped by clear() / reset(). Java's garbage collector keeps such rooms alive while the
      * cached drills of the drill pages still reference them (Java clear() keeps the drill pages), so
      * they are only freed with the engine. Freeing them earlier let a new room reuse the address and
-     * a stale drill compare equal to it.
+     * a stale drill compare equal to it. clear() also moves the obstacle rooms of the items' autoroute
+     * infos here (T618a): the drills of via drill pages point at them as well.
      */
     std::vector<std::unique_ptr<ExpansionRoom>> room_graveyard_;
+    /**
+     * Every door created for this engine (T618a). Java drops a door when no room, maze list element or
+     * backtrack pointer references it any more. Here removed doors stay alive until the engine dies,
+     * because the maze list, the backtrack pointers of the maze search elements and the drills of the
+     * kept drill pages may still point at them after remove_all_doors() and clear(). An engine lives
+     * for one connection (fanout: up to three), so the cost is bounded.
+     */
+    std::vector<std::unique_ptr<ExpansionDoor>> door_store_;
     int expansion_room_instance_count_ = 0;
 
     /** Moves all room vectors into room_graveyard_ (Java: the rooms become unreferenced garbage). */
     void bury_all_rooms();
+
+    /**
+     * Moves the obstacle rooms of the autoroute infos of all board items into room_graveyard_ before
+     * clear() drops the infos (Java board.clearAllItemTemporaryAutorouteData()).
+     */
+    void bury_item_expansion_rooms();
 };
 
 } // namespace freerouting::autoroute

@@ -20,6 +20,7 @@ class ShapeSearchTree;
 
 namespace freerouting::autoroute {
 
+class AutorouteEngine;
 class CompleteExpansionRoom;
 class CompleteFreeSpaceExpansionRoom;
 class ExpansionRoom;
@@ -149,9 +150,13 @@ public:
      * room. Port of Java SortedRoomNeighbours.calculateNeighbours().
      *
      * Returns nullptr if p_room is of an unexpected type.
+     *
+     * The doors created here are owned by p_autoroute_engine (T618a); without an
+     * engine nothing is calculated and nullptr is returned.
      */
     static std::unique_ptr<SortedRoomNeighbours> calculate_neighbours(ExpansionRoom* p_room,
-        int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree, int p_room_id_no);
+        int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree, int p_room_id_no,
+        AutorouteEngine* p_autoroute_engine);
 
     /**
      * Creates the incomplete free space rooms for the border lines of p_room

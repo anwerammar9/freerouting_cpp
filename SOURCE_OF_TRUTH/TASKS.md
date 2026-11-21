@@ -1021,7 +1021,7 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     Issue558/155 (default threads and max_threads=4) report nothing; Release ctest 1406/1406, parity SES unchanged.
     Filed: leaks T618a/T618b (LSan: 45-87 MB per board), convex hull T621. Under ASan Issue143/558 still route to the
     Java SES, Issue026 differs locally (one via moved: TraceTightener time limits, expected).
-- [ ] T618a | deps: T618 | Leaks: autoroute expansion rooms and doors are never freed
+- [x] T618a | deps: T618 | Leaks: autoroute expansion rooms and doors are never freed
   - java: autoroute/AutorouteEngine.java (clear, room lists), Sorted45DegreeRoomNeighbours.java, ExpansionRoom /
     CompleteFreeSpaceExpansionRoom.java (target doors) - Java relies on the GC
   - cpp: src/autoroute/AutorouteEngine.{h,cpp}, Sorted45DegreeRoomNeighbours.cpp, ExpansionRoom.cpp
@@ -1035,6 +1035,22 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     so long boards can run out of memory in the sweep.
   - done when: the three ASan routes show no leak from src/autoroute; build-asan ctest -LE parity green with
     detect_leaks=1 for the autoroute tests; parity tests green; BBD_Mars-64 max RSS before/after in the result.
+  - result: every room and door of an AutorouteEngine is freed with the engine (rule and reasons in
+    MIGRATION_autoroute.md, T618a): `AutorouteEngine::own_door()` owns all doors and target doors (`door_store_`;
+    `Sorted*RoomNeighbours::calculate_neighbours`, `create_overlap_door`, `calculate_target_doors` take the engine);
+    `ItemAutorouteInfo` owns its obstacle rooms (`unique_ptr`) and `clear()` moves them into `room_graveyard_` (the kept
+    drill pages and the doors still point at them); a completed room of dimension < 2 goes there too. Not freed in
+    remove_all_doors()/clear(): the maze list, backtrack pointers and cached drills may still reference a door.
+    LSan (build-asan, `-mt 1`): Issue143 9.8 MB direct + 35.3 indirect -> 2.2 + 27.6; Issue026 9.6 + 36.2 -> 0.9 + 15.0;
+    Issue558 (complete report with malloc_context_size=12; the T618 report was cut at 5000 leak groups) 15.0 MB direct;
+    no leak site in src/autoroute on any of the three, no ASan/UBSan report; every remaining site is src/board (T618b).
+    BBD_Mars-64 Release max RSS 1507 MB -> 962 MB (-36 %), SES byte-identical to the pre-change binary; Issue034
+    173 -> 102 MB, same run time (33.1/28.5 s before, 33.4/26.0 s after). The "autoroute tests with detect_leaks=1"
+    part moved to T618b: the 41 autoroute test executables have no leak rooted in src/autoroute any more (Sorted45 test
+    leak-free), the remaining ones hang off board items that ~RoutingBoard never deletes. tools/lsan_summary.py now
+    warns when LSan truncated a report. 4 new gtests; NetIncompletes/RatsNest tests link freerouting_settings (the
+    autoroute lib needs it once AutorouteEngine.o is pulled in). Release ctest 1410/1410 (parity included), build-asan
+    ctest -LE parity 1405/1405 (detect_leaks=0).
 - [ ] T618b | deps: T618a | Leaks: board items created and dropped without delete
   - cpp: src/board/BasicBoard.cpp (insert_trace_without_cleaning), ShapeTraceEntries.cpp
     (next_substitute_trace_piece, fast_cutout_trace), ComponentOutline.cpp, PolylineTrace.cpp, Via.cpp,
@@ -1042,7 +1058,15 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
   - what: LSan: ~1-2 MB direct per board: temporary PolylineTrace pieces that TraceShover only inspects, traces/vias
     removed from the board and never deleted. Decide the owner per site (Java: GC; removed items may still be
     referenced by undo/history), fix, keep item ids unchanged (T616 id parity).
-  - done when: no leak from src/board in the three ASan routes; ctest (Release and build-asan) green; parity green.
+  - found in T618a: `RoutingBoard::items_` is a raw `std::vector<Item*>` and `~RoutingBoard` is defaulted, so every item
+    of every board (test boards, optimizer `deep_copy` boards) leaks with its autoroute info; on Issue558 the largest
+    direct site is `ComponentOutline::copy` in `RoutingBoard::deep_copy` (11.3 MB); `Padstack::add_shape(Shape*)` does
+    not own the shape (`shapes_` raw, `owned_shapes_` separate). Deleting an item frees its ItemAutorouteInfo and
+    obstacle rooms: never while an AutorouteEngine still has doors/drills pointing at them (only after its clear()).
+    Long routes: `ASAN_OPTIONS=...:malloc_context_size=12`, LSan keeps only 5000 leak groups otherwise.
+  - done when: no leak from src/board in the three ASan routes; ctest (Release and build-asan) green; parity green;
+    the 41 autoroute test executables (src/autoroute/*_test.cpp) pass under build-asan with detect_leaks=1 (moved
+    here from T618a).
 - [ ] T610 | deps: T619 | E2E sweep over all 117 `tests/data/**/*.dsn`
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T610) and SOURCE_OF_TRUTH/plans/M10_production.md (section T610)
   - what: load parity (T118 results) for every DSN; route every board Java finishes within 60 s and record

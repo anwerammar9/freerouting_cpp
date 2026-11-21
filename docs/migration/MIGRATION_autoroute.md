@@ -1256,3 +1256,31 @@ five, `slow` on Issue034; `RUN_SERIAL` (TraceTightener's 1000 ms limit). Times: 
 - **Timing:** the expected files hold on this machine because no TraceTightener call reaches its 1000 ms limit. Run
   times vary by 2x with machine load (Issue558: 8 s alone, 16 s after other jobs); if a parity test fails on a loaded
   or slower machine with a few lines of difference, rerun it alone before looking for a routing bug (T620: CI runners).
+
+## T618a (done, 2026-11-21) — owners for the expansion rooms and doors
+Java creates rooms and doors with `new` and leaves them to the garbage collector; the C++ leaked every door, every target
+door and every obstacle room (LSan: ~10 MB direct + most of 35–77 MB indirect per board). Ownership rule now: **every
+room and door created for an `AutorouteEngine` is freed with that engine, never earlier.**
+- **Doors:** `AutorouteEngine::own_door(std::unique_ptr<ExpansionDoor>)` stores every door and target door in
+  `door_store_` and returns the raw pointer the rooms keep. All creation sites go through it: the three
+  `Sorted*RoomNeighbours` (their `calculate_neighbours` takes the engine as last parameter, nullptr = nothing
+  calculated), `ObstacleExpansionRoom::create_overlap_door(other, engine)`,
+  `CompleteFreeSpaceExpansionRoom::calculate_target_doors(…, engine)` and `remove_complete_expansion_room`.
+- **Why not free a door in `remove_all_doors()` / `clear()` (Java's lifetime):** after a door leaves both rooms it can
+  still be in the maze list, in a `MazeSearchElement::backtrack_door`, or reachable from a cached drill of the drill
+  pages, which `clear()` keeps (Java parity, see `room_graveyard_`). Engines are locals that live for one connection
+  (`AutorouteConnectionRouter`, `RoutingBoard::autoroute_item`; fanout reuses one for ≤ 3 searches), so the extra
+  lifetime is bounded and nothing is ever freed while the search that made it still runs.
+- **Obstacle rooms:** `ItemAutorouteInfo` owns them (`unique_ptr`); rooms dropped when an item's tree shape count shrinks
+  stay in the info. `clear()` moves them into `room_graveyard_` (`ItemAutorouteInfo::release_expansion_rooms`) before
+  `board->clear_all_item_temporary_autoroute_data()` drops the infos: via drills hold them in `room_arr`, and a freed
+  room whose address is reused would make a stale drill compare equal to a new room (same trap as the free space rooms).
+- **Completed room with dimension < 2** (`add_complete_room`): Java drops it, but the neighbours may already hold doors
+  to it, so it goes into `room_graveyard_` too.
+- Item deletion (T618b): an item deleted while an engine still has doors/drills pointing at its obstacle rooms would free
+  them early. Today the board modifies items only after `clear()` (which harvests the rooms), keep it that way.
+- Tests: `AutorouteEngineTest.OwnedDoorsLiveUntilTheEngineIsDestroyed` (counting door), `…RoomCalculationDoorsAreOwned…`,
+  `…ClearKeepsTheObstacleRoomsOfTheItems…`, `ItemAutorouteInfoTest.ReleaseExpansionRoomsHandsOverTheRooms`; tests that
+  call `calculate_neighbours` directly pass a board-less `AutorouteEngine door_owner(nullptr, 0, false)`.
+- Result: no LSan site in src/autoroute on Issue143/026/558 (`-mt 1`, build-asan); BBD_Mars-64 Release max RSS
+  1507 MB -> 962 MB with a byte-identical SES, no run-time change. The leaks left are board items (T618b).

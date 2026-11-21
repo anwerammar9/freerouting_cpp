@@ -6,6 +6,10 @@ Usage: tools/lsan_summary.py <report> [<report> ...] [--top N]
 A report is what an ASan binary writes with ASAN_OPTIONS=detect_leaks=1:log_path=<prefix> (file <prefix>.<pid>).
 Direct leaks are the dropped owners, indirect leaks hang off them. Both are grouped by the first three frames in
 src/ (allocation machinery and std:: frames skipped) and listed by bytes.
+
+LSan keeps at most 5000 leak groups (distinct stack, direct/indirect) and drops every chunk after that ("Too many
+leaks!"): the report and its SUMMARY total are then incomplete and may miss every direct leak. The script warns; rerun
+with ASAN_OPTIONS=...:malloc_context_size=12 (fewer distinct stacks) to get a complete report.
 """
 import collections
 import re
@@ -28,6 +32,7 @@ def summarize(path, top):
     totals = {"Direct": collections.Counter(), "Indirect": collections.Counter()}
     objects = {"Direct": collections.Counter(), "Indirect": collections.Counter()}
     kind, size, count, frames = None, 0, 0, []
+    truncated, lsan_total = False, None
 
     def flush():
         if kind is not None:
@@ -47,9 +52,17 @@ def summarize(path, top):
         elif line.startswith("SUMMARY"):
             flush()
             kind = None
+            lsan_total = line.split(":", 2)[-1].strip()
+        elif line.startswith("Too many leaks!"):
+            truncated = True
     flush()
 
     print(f"=== {path}")
+    if lsan_total is not None:
+        print(f"  LSan total: {lsan_total}")
+    if truncated:
+        print("  WARNING: LSan truncated the report to 5000 leak groups; all totals (LSan's too) are incomplete, "
+              "rerun with malloc_context_size=12")
     for leak_kind in ("Direct", "Indirect"):
         counter = totals[leak_kind]
         print(f"  {leak_kind}: {sum(counter.values()) / 1e6:.1f} MB in {sum(objects[leak_kind].values())} objects, "
