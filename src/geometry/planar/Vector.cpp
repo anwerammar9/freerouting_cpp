@@ -4,12 +4,15 @@
 #include "geometry/planar/Limits.h"
 #include "geometry/planar/Rational.h"
 #include "geometry/planar/Side.h"
+#include "datastructures/BigIntAux.h"
 #include "datastructures/Signum.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <limits>
 #include <numeric>
+#include <optional>
 #include <stdexcept>
 #include <sstream>
 
@@ -35,7 +38,65 @@ namespace {
 // Java parity: Integer.MAX_VALUE is the parallel-lines sentinel of
 // Line.intersection_approx.
 constexpr int64_t INTEGER_MAX_VALUE = 2147483647;
+
+/** p_a * p_b - p_c * p_d, or nullopt when int64 overflows (or would overflow on negation). */
+std::optional<int64_t> checked_cross(int64_t p_a, int64_t p_b, int64_t p_c, int64_t p_d)
+{
+#if defined(__GNUC__) || defined(__clang__)
+    int64_t first = 0;
+    int64_t second = 0;
+    int64_t result = 0;
+    if (__builtin_mul_overflow(p_a, p_b, &first) || __builtin_mul_overflow(p_c, p_d, &second)
+        || __builtin_sub_overflow(first, second, &result) || result == std::numeric_limits<int64_t>::min())
+    {
+        return std::nullopt;
+    }
+    return result;
+#else
+    (void)p_a; (void)p_b; (void)p_c; (void)p_d;
+    return std::nullopt; // no cheap overflow check: always take the exact path
+#endif
 }
+
+/** Java Line.intersection after the BigInteger products: (isX / det, isY / det) if exact and inside CRIT_INT. */
+template <typename Int>
+std::optional<IntPoint> exact_quotient(Int p_is_x, Int p_is_y, Int p_det)
+{
+    if (p_det < 0)
+    {
+        p_det = -p_det;
+        p_is_x = -p_is_x;
+        p_is_y = -p_is_y;
+    }
+    if (p_is_x % p_det != 0 || p_is_y % p_det != 0)
+    {
+        return std::nullopt;
+    }
+    p_is_x /= p_det;
+    p_is_y /= p_det;
+    const Int limit = Limits::CRIT_INT;
+    if (p_is_x > limit || p_is_x < -limit || p_is_y > limit || p_is_y < -limit)
+    {
+        return std::nullopt;
+    }
+    return IntPoint(static_cast<int64_t>(p_is_x), static_cast<int64_t>(p_is_y));
+}
+
+/** The exact integer intersection of two non-parallel lines (p_det != 0), computed like Java's BigInteger code. */
+std::optional<IntPoint> exact_intersection(int64_t p_det_1, int64_t p_det_2, int64_t p_det,
+                                           const IntVector& p_delta_1, const IntVector& p_delta_2)
+{
+    const std::optional<int64_t> is_x = checked_cross(p_det_1, p_delta_2.x, p_det_2, p_delta_1.x);
+    const std::optional<int64_t> is_y = checked_cross(p_det_1, p_delta_2.y, p_det_2, p_delta_1.y);
+    if (is_x && is_y && p_det != std::numeric_limits<int64_t>::min())
+    {
+        return exact_quotient<int64_t>(*is_x, *is_y, p_det);
+    }
+    using datastructures::BigInt;
+    return exact_quotient<BigInt>(BigInt(p_det_1) * p_delta_2.x - BigInt(p_det_2) * p_delta_1.x,
+                                  BigInt(p_det_1) * p_delta_2.y - BigInt(p_det_2) * p_delta_1.y, BigInt(p_det));
+}
+} // namespace
 
 // ============== IntVector Implementation ==============
 
@@ -683,29 +744,17 @@ std::unique_ptr<Point> Line::intersection(const Line& p_other) const
         }
     }
 
-    // General case. Computed with int64; the coordinates are expected to
-    // stay inside Limits::CRIT_INT so the products do not overflow.
-    int64_t det_1 = a.x * b.y - a.y * b.x;
-    int64_t det_2 = p_other.a.x * p_other.b.y - p_other.a.y * p_other.b.x;
-    int64_t det = delta_2.x * delta_1.y - delta_2.y * delta_1.x;
-    int64_t is_x = det_1 * delta_2.x - det_2 * delta_1.x;
-    int64_t is_y = det_1 * delta_2.y - det_2 * delta_1.y;
+    // General case. det_1, det_2 and det fit in int64 (Java long: products of two ints), but Java computes
+    // isX / isY with BigInteger: det_1 * delta_2.x needs up to ~96 bits and overflowed int64 on large
+    // coordinates (T618, UBSan on Issue208). int64 when it provably fits, else BigInt.
+    const int64_t det_1 = a.x * b.y - a.y * b.x;
+    const int64_t det_2 = p_other.a.x * p_other.b.y - p_other.a.y * p_other.b.x;
+    const int64_t det = delta_2.x * delta_1.y - delta_2.y * delta_1.x;
     if (det != 0)
     {
-        if (det < 0)
+        if (std::optional<IntPoint> exact = exact_intersection(det_1, det_2, det, delta_1, delta_2))
         {
-            det = -det;
-            is_x = -is_x;
-            is_y = -is_y;
-        }
-        if (is_x % det == 0 && is_y % det == 0)
-        {
-            is_x /= det;
-            is_y /= det;
-            if (std::abs(is_x) <= Limits::CRIT_INT && std::abs(is_y) <= Limits::CRIT_INT)
-            {
-                return std::make_unique<IntPoint>(is_x, is_y);
-            }
+            return std::make_unique<IntPoint>(*exact);
         }
     }
     // Not an exact integer intersection (Java would return a RationalPoint

@@ -5,6 +5,7 @@
 #include <cctype>
 #include <sstream>
 #include <iomanip>
+#include <ctime>
 #include <fstream>
 #include <filesystem>
 
@@ -251,7 +252,13 @@ std::string RoutingJob::to_string() const
     
     // Format timestamp
     auto time_t = std::chrono::system_clock::to_time_t(created_at_);
-    oss << ", created_at=" << std::put_time(std::localtime(&time_t), "%Y-%m-%d %H:%M:%S");
+    std::tm created{};
+#if defined(_WIN32)
+    localtime_s(&created, &time_t);
+#else
+    localtime_r(&time_t, &created); // std::localtime shares one buffer between threads (T618, TSan)
+#endif
+    oss << ", created_at=" << std::put_time(&created, "%Y-%m-%d %H:%M:%S");
     
     oss << "}";
     return oss.str();

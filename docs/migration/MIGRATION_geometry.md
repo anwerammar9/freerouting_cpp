@@ -160,3 +160,18 @@ Effect: every `offset_shapes` / `lines are parallel` warning gone on Issue026; I
   normalized direction.
 - Tests: `PolylineTest.LineCopiesKeepTheIdentityAndConstructedLinesGetANewOne`,
   `LineTranslateByZeroIsANewLineWithTheNormalizedDirectionLikeJava`, `ShortenEndsWithAStubOfTheNormalizedDirectionLikeJava`.
+
+## T618: sanitizer findings in geometry (2026-11-21)
+- `PolygonShape::is_convex` dropped Java's third branch (`ind == length - 1` wraps to `corners[1]`) and read
+  `corners[n + 1]` on the last iteration: an ASan heap-buffer-overflow on every DSN load (padstack polygons via
+  `Library::to_convex_pad_shape`). The value was never used, so results were unchanged. Test:
+  `PolygonShapeTest.IsConvexStaysInsideTheCornerList` (its build-asan run guards the read).
+- `Line::intersection` (general case) computed Java's BigInteger `isX = det1 * delta2.x - det2 * delta1.x` in int64,
+  which overflows once coordinates reach ~2^21 (UBSan: Issue208 load, `2116542 * 4917208197300`); the garbage usually
+  fell back to the approximation, but could also return a wrong exact point. Now int64 when
+  `__builtin_mul_overflow` / `__builtin_sub_overflow` prove it fits, else `datastructures::BigInt` (always BigInt on
+  compilers without the builtins). Test: `LineIntersectionTest.ExactWhenTheProductsOverflowInt64` (fails with the old
+  code in a normal build: the result is the approximate FloatPoint). The other Java BigInteger sites
+  (`IntPoint::perpendicular_projection`, `RationalPoint`, `RationalVector`, `BigIntDirection`) already use BigInt.
+- Parity SES unchanged (no overflow on those boards).
+- Open (T621): `PolygonShape::convex_hull` uses Andrew's monotone chain instead of Java's vertex removal.

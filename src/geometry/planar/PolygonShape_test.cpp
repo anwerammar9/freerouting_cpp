@@ -96,6 +96,17 @@ TEST_F(PolygonShapeTest, IsConvexAndConvexHull)
     EXPECT_EQ(4, hull.border_line_count());
 }
 
+// T618: the corner loop wrapped to corners[ind + 2] on its last iteration, two past the end (ASan:
+// heap-buffer-overflow on every DSN load). Java wraps to corners[1]; the build-asan run of this test guards it.
+TEST_F(PolygonShapeTest, IsConvexStaysInsideTheCornerList)
+{
+    const PolygonShape triangle(std::vector<IntPoint>{IntPoint(0, 0), IntPoint(100, 0), IntPoint(0, 100)});
+    EXPECT_TRUE(triangle.is_convex());
+    const PolygonShape l_shape(std::vector<IntPoint>{IntPoint(0, 0), IntPoint(200, 0), IntPoint(200, 100),
+                                                     IntPoint(100, 100), IntPoint(100, 200), IntPoint(0, 200)});
+    EXPECT_FALSE(l_shape.is_convex());
+}
+
 TEST_F(PolygonShapeTest, BoundingBoxAndOctagon)
 {
     const PolygonShape shape = rectangle();

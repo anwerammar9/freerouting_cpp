@@ -412,6 +412,19 @@ if(BUILD_TESTS)
     )
     gtest_discover_tests(JavaHashMapOrder_test)
 
+    add_executable(FRLogger_test
+        ${CMAKE_SOURCE_DIR}/src/logger/FRLogger_test.cpp
+    )
+    target_include_directories(FRLogger_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/src
+    )
+    target_link_libraries(FRLogger_test PRIVATE
+        freerouting_logger
+        GTest::gtest_main
+    )
+    gtest_discover_tests(FRLogger_test)
+
     add_executable(JavaFormat_test
         ${CMAKE_SOURCE_DIR}/src/datastructures/JavaFormat_test.cpp
     )
@@ -642,6 +655,10 @@ if(BUILD_TESTS)
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/dsn_counts_compare.py
                     $<TARGET_FILE:freerouting> ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR}/dsn_counts_compare)
         set_tests_properties(DsnReaderJavaOracle PROPERTIES TIMEOUT 600)
+        if(FREEROUTING_SANITIZE)
+            # Sanitized loads are ~14x slower (Issue208: 348 s under ASan), keep every board in the run (T618).
+            set_tests_properties(DsnReaderJavaOracle PROPERTIES TIMEOUT 1800 ENVIRONMENT DSN_COUNTS_TIMEOUT=900)
+        endif()
     endif()
 
     # ---- Routing parity: the full-route SES equals the Java 2.1 SES byte for byte (T619) ----

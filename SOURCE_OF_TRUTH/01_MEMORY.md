@@ -160,6 +160,11 @@ ctest --test-dir build --output-on-failure
     ids without changing most SES files, so look there when ids drift (T617 removed the rest on the routing path). Java
     `board.getMinTraceHalfWidth()` is `BasicBoard`'s (smallest inserted trace, 10000 on an empty board), not
     `BoardRules.getMinTraceHalfWidth()`; check which one a Java call site uses.
+50. **Sanitizer bugs leave the SES byte-identical (T618)**: an out-of-bounds read or an int64 overflow did not change a
+    single parity route, so only build-asan / build-tsan find them (commands in CLAUDE.md). Port Java `BigInteger`
+    arithmetic with `datastructures::BigInt` (int64 only where `__builtin_*_overflow` proves it fits, see
+    `Line::intersection`); never call static-buffer libc functions (`std::localtime`, `gmtime`, `strtok`): the optimizer
+    runs on several threads; and give every object Java leaves to the GC a C++ owner (raw `new` leaks, T618a/b).
 
 ## Dependency Graph (What to Migrate Next)
 

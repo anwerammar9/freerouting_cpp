@@ -24,3 +24,10 @@ _(none)_
 - **Done**: 4/4 classes (100%)
 - **Remaining**: 0
 - **Notes**: This is the **only fully completed module**. All Java files have C++ counterparts. No tests exist yet but this is the most mature module in the migration.
+
+## T618 (2026-11-21): timestamp data race
+TSan on Issue558 (default optimizer threads): `FRLogger::get_timestamp` used `std::localtime`, whose result buffer
+(and `tzset` state) is shared by all threads, while the optimizer workers log concurrently. Now `localtime_r`
+(`localtime_s` on Windows); the same fix in `TextManager`, `RoutingJob` (`localtime`) and `DrcReport` (`gmtime`).
+Test: `FRLoggerTest.ConcurrentLinesKeepTheirTimestamp` (8 threads; its build-tsan run reports the race with the old
+code).

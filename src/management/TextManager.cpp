@@ -1,6 +1,7 @@
 #include "management/TextManager.h"
 
 #include <chrono>
+#include <ctime>
 #include <iomanip>
 #include <sstream>
 
@@ -22,7 +23,12 @@ std::string TextManager::convert_instant_to_string(const std::chrono::system_clo
 {
     // Simple datetime to string conversion
     auto time_t = std::chrono::system_clock::to_time_t(instant);
-    std::tm tm = *std::localtime(&time_t);
+    std::tm tm{};
+#if defined(_WIN32)
+    localtime_s(&tm, &time_t);
+#else
+    localtime_r(&time_t, &tm); // std::localtime shares one buffer between threads (T618, TSan)
+#endif
     std::ostringstream ss;
     ss << std::put_time(&tm, "%Y%m%d_%H%M%S");
     return ss.str();

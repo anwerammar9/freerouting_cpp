@@ -11,6 +11,27 @@ set(CMAKE_CXX_FLAGS_RELEASE "-O3")
 
 option(BUILD_TESTS "Build unit tests" ON)
 
+# `conan install` creates the CMakeDeps files for Release only; without this mapping the imported Boost/GTest targets
+# have no include directories in a RelWithDebInfo build (gtest/gtest.h not found). Must precede find_package().
+set(CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release)
+
+# ============== Sanitizers (T618) ==============
+# One sanitizer family per build directory (address and thread cannot be combined), RelWithDebInfo:
+#   -DFREEROUTING_SANITIZE=address,undefined   build-asan
+#   -DFREEROUTING_SANITIZE=thread              build-tsan
+# Sanitized binaries are 2-15x slower; run their ctest with `-LE parity` (the TraceTightener time limits change the
+# routes). Runtime options and the commands are in CLAUDE.md ("Sanitizer builds").
+set(FREEROUTING_SANITIZE "" CACHE STRING "Sanitizers to build with: address,undefined | thread | empty (none)")
+set_property(CACHE FREEROUTING_SANITIZE PROPERTY STRINGS "" "address,undefined" "thread")
+if(FREEROUTING_SANITIZE)
+    if(FREEROUTING_SANITIZE MATCHES "thread" AND FREEROUTING_SANITIZE MATCHES "address")
+        message(FATAL_ERROR "FREEROUTING_SANITIZE: 'thread' and 'address' cannot be combined, use one build directory each")
+    endif()
+    message(STATUS "Sanitizers: -fsanitize=${FREEROUTING_SANITIZE}")
+    add_compile_options(-fsanitize=${FREEROUTING_SANITIZE} -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=${FREEROUTING_SANITIZE})
+endif()
+
 include_directories(
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/src

@@ -36,6 +36,27 @@ cmake --build build --target freerouting_board -j$(nproc)
 ctest --test-dir build --output-on-failure
 ```
 
+### Sanitizer builds (T618)
+
+Own build dirs, RelWithDebInfo (mapped to Conan's Release packages). ASan objects need ~2x memory (`-j5` on 8 GB),
+and `build-asan` takes ~20 GB on disk (every test executable is ~110 MB).
+
+```bash
+cmake -B build-asan -S . \
+  -DCMAKE_TOOLCHAIN_FILE=build/build/Release/generators/conan_toolchain.cmake \
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DCMAKE_POLICY_DEFAULT_CMP0091=NEW \
+  -DCMAKE_PREFIX_PATH=build/build/Release/generators \
+  -DFREEROUTING_SANITIZE=address,undefined          # build-tsan: -DFREEROUTING_SANITIZE=thread
+cmake --build build-asan -j5
+# Never the parity tests here (slow binaries change the routes). Leaks off until T618a/T618b are done.
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+  ctest --test-dir build-asan -LE parity -j6
+# TSan: the optimizer runs its candidates on cores - 1 threads even with -mt 1
+cmake --build build-tsan --target freerouting -j5
+build-tsan/freerouting -de tests/data/Issue558-dev-board.dsn -do /tmp/x.ses -mt 1
+```
+
 ## Key Rules
 
 1. **Java files in `java/app/freerouting/**`** are the reference — port faithfully

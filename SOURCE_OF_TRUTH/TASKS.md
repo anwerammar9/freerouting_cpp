@@ -1001,7 +1001,7 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     BoardStatistics weighted length (no safety margin) fails `Parity.Issue143` (Java 15 wires / 2 vias, C++ 16 / 4) and
     nothing else; the T613 int division and item-id tie-break change none of the five SES (Issue034 included).
     Full build and `ctest -j12` 1403/1403 (AllTests included). T618: run sanitizer builds with `ctest -LE parity`.
-- [ ] T618 | deps: - | Sanitizer builds (ASan + UBSan, TSan) and a first run
+- [x] T618 | deps: - | Sanitizer builds (ASan + UBSan, TSan) and a first run
   - spec: SOURCE_OF_TRUTH/plans/M10_production.md (section T618)
   - cpp: CMakeLists.txt (`FREEROUTING_SANITIZE` option), tools/sanitizers/ (suppressions), CLAUDE.md build commands
   - what: never run so far; T613 found two data races in the multi-threaded optimizer. ASan/UBSan on ctest and on
@@ -1009,6 +1009,40 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
   - done when: no sanitizer report left, or each one fixed (gtest) or filed as T618a, T618b, …; ctest green.
   - note (T619): in the sanitizer builds run `ctest -LE parity`; the `Parity.*` tests compare the SES with Java and
     fail on any timing-induced route change (see MIGRATION_autoroute.md, T619).
+  - result: `FREEROUTING_SANITIZE` option (address,undefined | thread; RelWithDebInfo mapped to Conan's Release
+    packages via CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO); commands in CLAUDE.md "Sanitizer builds"; no suppressions
+    needed. Fixed (gtest each): PolygonShape::is_convex read corners[n + 1] (ASan, every DSN load); Line::intersection
+    did Java's BigInteger isX/isY in int64 and overflowed (UBSan, Issue208 load) - now int64 when it provably fits,
+    else BigInt; FRLogger timestamps used std::localtime from concurrent optimizer workers (TSan, Issue558) - now
+    localtime_r, also TextManager/RoutingJob/DrcReport; CompleteFreeSpaceExpansionRoom_test freed tree leaves still
+    linked in the tree and read drills after DrillPage::invalidate (ASan, test-only). DsnReaderJavaOracle gets
+    DSN_COUNTS_TIMEOUT=900 in sanitizer builds and reports the sanitizer line instead of discarding stderr. Result:
+    build-asan `ctest -LE parity` 1401/1401 with detect_leaks=0; ASan routes of Issue143/558/026 and TSan routes of
+    Issue558/155 (default threads and max_threads=4) report nothing; Release ctest 1406/1406, parity SES unchanged.
+    Filed: leaks T618a/T618b (LSan: 45-87 MB per board), convex hull T621. Under ASan Issue143/558 still route to the
+    Java SES, Issue026 differs locally (one via moved: TraceTightener time limits, expected).
+- [ ] T618a | deps: T618 | Leaks: autoroute expansion rooms and doors are never freed
+  - java: autoroute/AutorouteEngine.java (clear, room lists), Sorted45DegreeRoomNeighbours.java, ExpansionRoom /
+    CompleteFreeSpaceExpansionRoom.java (target doors) - Java relies on the GC
+  - cpp: src/autoroute/AutorouteEngine.{h,cpp}, Sorted45DegreeRoomNeighbours.cpp, ExpansionRoom.cpp
+  - what: LSan on Issue143/026/558 (`ASAN_OPTIONS=detect_leaks=1:log_path=...`, build-asan; summarize the report with
+    `tools/lsan_summary.py`): 4-10 MB direct per board plus most of
+    the 35-77 MB indirect, from `new ExpansionDoor` / incomplete rooms in Sorted45DegreeRoomNeighbours
+    (insert_incomplete_room, calculate_neighbours) and `new TargetItemExpansionDoor` in
+    CompleteFreeSpaceExpansionRoom::calculate_target_doors (raw `new`, no owner). Give the engine ownership of every
+    room and door it creates (freed where Java drops them: clear() / reset of the room lists), keep raw pointers in
+    the graph. Placed before T610: BBD_Mars-64 peaks at 1.5 GB RSS in Release and the leak grows with routing time,
+    so long boards can run out of memory in the sweep.
+  - done when: the three ASan routes show no leak from src/autoroute; build-asan ctest -LE parity green with
+    detect_leaks=1 for the autoroute tests; parity tests green; BBD_Mars-64 max RSS before/after in the result.
+- [ ] T618b | deps: T618a | Leaks: board items created and dropped without delete
+  - cpp: src/board/BasicBoard.cpp (insert_trace_without_cleaning), ShapeTraceEntries.cpp
+    (next_substitute_trace_piece, fast_cutout_trace), ComponentOutline.cpp, PolylineTrace.cpp, Via.cpp,
+    autoroute/ItemAutorouteInfo.cpp
+  - what: LSan: ~1-2 MB direct per board: temporary PolylineTrace pieces that TraceShover only inspects, traces/vias
+    removed from the board and never deleted. Decide the owner per site (Java: GC; removed items may still be
+    referenced by undo/history), fix, keep item ids unchanged (T616 id parity).
+  - done when: no leak from src/board in the three ASan routes; ctest (Release and build-asan) green; parity green.
 - [ ] T610 | deps: T619 | E2E sweep over all 117 `tests/data/**/*.dsn`
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T610) and SOURCE_OF_TRUTH/plans/M10_production.md (section T610)
   - what: load parity (T118 results) for every DSN; route every board Java finishes within 60 s and record
@@ -1016,6 +1050,15 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
   - note (2026-11-09): moved here from Phase 6, deps changed from T609 to T619 (M10): the sweep runs first as a
     measurement (crash, hang, gate Q per board, Java DRC on the C++ SES) and files one task per failure class
     (T610a, …); the per-board tasks T603–T609 follow it.
+- [ ] T621 | deps: - | PolygonShape::convex_hull: port Java's algorithm (C++ uses Andrew's monotone chain)
+  - java: java/app/freerouting/geometry/planar/PolygonShape.java (convexHull, lines 367-395)
+  - cpp: src/geometry/planar/PolygonShape.{cpp,_test.cpp}
+  - what: a C++-only substitute (gotcha 49) found in T618: Java removes the first corner that is not a left turn
+    (`!= ON_THE_LEFT`, so collinear corners go too) and recurses, keeping the original corner order; the C++ builds a
+    monotone-chain hull that starts at another corner, and its comment misdescribes Java. Used by
+    Library::to_convex_pad_shape (polygon pads at DSN load) and PolygonShape::bounding_tile.
+  - done when: faithful port with gtests against Java results on concave, collinear and self-touching corner lists;
+    DsnReaderJavaOracle 117/117 and the parity tests green.
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 

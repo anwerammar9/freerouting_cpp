@@ -508,7 +508,19 @@ bool PolygonShape::is_convex() const
         }
         prev_point = curr_point;
         curr_point = next_point;
-        next_point = (ind == n - 2) ? corners[0] : corners[ind + 2];
+        // Java parity: the last iteration wraps to corners[1] (never used); corners[ind + 2] would read past the end.
+        if (ind == n - 2)
+        {
+            next_point = corners[0];
+        }
+        else if (ind == n - 1)
+        {
+            next_point = corners[1];
+        }
+        else
+        {
+            next_point = corners[ind + 2];
+        }
     }
 
     // Check that the sum of interior angles is at most 2*pi.

@@ -55,14 +55,32 @@ public:
     {
     }
 
+    // T618 (ASan heap-use-after-free): unlink the leaves before freeing them, as the board removes an item from its
+    // trees before deleting it. The obstacles are declared after the engine, so they die first, and the engine
+    // destructor (AutorouteEngine::clear) walks the tree next to their leaves.
+    ~FakeObstacle() override
+    {
+        if (tree_ == nullptr)
+        {
+            return;
+        }
+        std::vector<fr::datastructures::ShapeTree::Leaf*> leaves;
+        for (const auto& leaf : tree_entries_)
+        {
+            leaves.push_back(leaf.get());
+        }
+        tree_->remove(leaves);
+    }
+
     int tree_shape_count(const fr::datastructures::ShapeTree&) const override { return 1; }
     const fp::TileShape* get_tree_shape(const fr::datastructures::ShapeTree&, int) const override { return &shape_; }
     void set_search_tree_entries(std::vector<std::unique_ptr<fr::datastructures::ShapeTree::Leaf>> p_entries,
-        fr::datastructures::ShapeTree&) override
+        fr::datastructures::ShapeTree& p_tree) override
     {
         // Own the leaves like board::Item does so the search tree keeps
         // referencing live nodes until the object is destroyed.
         tree_entries_ = std::move(p_entries);
+        tree_ = &p_tree;
     }
 
     int compare_to(const fr::datastructures::ShapeTree::Storable& p_other) const override
@@ -88,6 +106,7 @@ private:
     fp::IntBox shape_;
     int id_;
     std::vector<std::unique_ptr<fr::datastructures::ShapeTree::Leaf>> tree_entries_;
+    fr::datastructures::ShapeTree* tree_ = nullptr;
 };
 
 /** True if p_piece's interior does not overlap the interior of p_obstacle. */
@@ -276,19 +295,23 @@ TEST(CompleteFreeSpaceExpansionRoomTest, DrillRoomIsStoredInTreeAndReusedAfterRe
         tree->overlapping_objects(room_l0->get_shape(), -1);
     EXPECT_EQ(overlaps.count(static_cast<fr::board::SearchTreeObject*>(room_l0)), 1u);
 
-    // The same drill location on the same net is reused after invalidation.
+    // The same drill location on the same net is reused after invalidation. invalidate() frees the page's drills
+    // (Java drops the references and the GC keeps them while referenced), so keep the rooms, not the drills
+    // (T618: ASan heap-use-after-free).
+    auto* const first_room = drills[0]->room_arr[0];
+    auto* const second_room = drills[0]->room_arr[1];
     page.invalidate();
     auto cached = page.get_drills(&engine, false);
     ASSERT_EQ(cached.size(), 1u);
-    EXPECT_EQ(cached[0]->room_arr[0], drills[0]->room_arr[0]);
-    EXPECT_EQ(cached[0]->room_arr[1], drills[0]->room_arr[1]);
+    EXPECT_EQ(cached[0]->room_arr[0], first_room);
+    EXPECT_EQ(cached[0]->room_arr[1], second_room);
 
     // Net change purges nothing, but a fresh net keeps the database intact.
     engine.init_connection(2, nullptr, 0);
     page.invalidate();
     auto after_net_change = page.get_drills(&engine, false);
     ASSERT_EQ(after_net_change.size(), 1u);
-    EXPECT_EQ(after_net_change[0]->room_arr[0], drills[0]->room_arr[0]);
+    EXPECT_EQ(after_net_change[0]->room_arr[0], first_room);
 
     // The engine rooms live in the board search tree; remove them while the
     // fixture objects linked into the tree still exist (Java calls clear() too).
