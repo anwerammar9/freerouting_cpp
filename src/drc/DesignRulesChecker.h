@@ -99,6 +99,28 @@ public:
     /** Returns the number of incomplete connections for a specific net. */
     int get_incomplete_count(int p_net_no);
 
+    /**
+     * C++ only (T809): the incomplete count of every net together with a signature of the net's
+     * connectable items (ids, layers, nets, geometry). A net's count depends only on its own items,
+     * so incomplete_count_since() recomputes only the nets whose signature changed.
+     */
+    struct IncompleteSnapshot
+    {
+        std::vector<uint64_t> net_signature; // index net_no - 1
+        std::vector<int> net_count;
+        int total = 0;
+    };
+
+    /** The same total as calculate_all_incompletes() + get_incomplete_count(), with the per-net parts. */
+    IncompleteSnapshot snapshot_incompletes() const;
+
+    /**
+     * get_incomplete_count() of the board now, reusing the counts of p_base for every net whose
+     * items have the same signature (the board of p_base may be another board, e.g. the baseline
+     * a candidate board was copied from: item ids are kept by RoutingBoard::deep_copy).
+     */
+    int incomplete_count_since(const IncompleteSnapshot& p_base) const;
+
     /** Returns the total number of nets that violate length restrictions. */
     int get_length_violation_count();
 

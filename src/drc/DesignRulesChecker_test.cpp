@@ -278,5 +278,36 @@ TEST(DesignRulesCheckerTest, GeneratesSummary)
     EXPECT_NE(json.find("\"clearance_violations_count\":1"), std::string::npos);
 }
 
+// T809: snapshot_incompletes / incomplete_count_since give get_incomplete_count(), recounting only the
+// nets whose items changed since the snapshot.
+TEST(DesignRulesCheckerTest, IncompleteCountSinceSnapshotRecountsChangedNets)
+{
+    auto board = make_routing_board(10);
+    ASSERT_NE(insert_smd_pin(board.get(), geometry::planar::IntPoint(200, 200), {1}, 50), nullptr);
+    ASSERT_NE(insert_smd_pin(board.get(), geometry::planar::IntPoint(6000, 5000), {1}, 50), nullptr);
+    ASSERT_NE(insert_smd_pin(board.get(), geometry::planar::IntPoint(200, 7000), {2}, 50), nullptr);
+    ASSERT_NE(insert_smd_pin(board.get(), geometry::planar::IntPoint(3000, 7000), {2}, 50), nullptr);
+
+    const DesignRulesChecker before(board.get(), settings::DesignRulesCheckerSettings());
+    const DesignRulesChecker::IncompleteSnapshot snapshot = before.snapshot_incompletes();
+    ASSERT_GE(snapshot.net_count.size(), 2u);
+    EXPECT_EQ(1, snapshot.net_count[0]);
+    EXPECT_EQ(1, snapshot.net_count[1]);
+    EXPECT_EQ(2, snapshot.total);
+    // Nothing changed: the snapshot counts are reused.
+    EXPECT_EQ(2, before.incomplete_count_since(snapshot));
+
+    // Connect net 2: only that net changes.
+    ASSERT_NE(insert_trace(board.get(), {geometry::planar::IntPoint(200, 7000),
+                                         geometry::planar::IntPoint(3000, 7000)}, {2}),
+              nullptr);
+    const DesignRulesChecker after(board.get(), settings::DesignRulesCheckerSettings());
+    DesignRulesChecker full(board.get(), settings::DesignRulesCheckerSettings());
+    full.calculate_all_incompletes();
+    EXPECT_EQ(1, full.get_incomplete_count());
+    EXPECT_EQ(full.get_incomplete_count(), after.incomplete_count_since(snapshot));
+    EXPECT_EQ(full.get_incomplete_count(), after.snapshot_incompletes().total);
+}
+
 } // namespace
 } // namespace freerouting::drc

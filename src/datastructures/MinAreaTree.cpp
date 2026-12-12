@@ -3,12 +3,14 @@
 #include <memory>
 
 #include "geometry/planar/RegularTileShape.h"
+#include "geometry/planar/IntOctagon.h"
 #include "logger/FRLogger.h"
 
 namespace freerouting {
 namespace datastructures {
 
 using geometry::planar::RegularTileShape;
+using geometry::planar::IntOctagon;
 
 // ============== MinAreaTree ==============
 
@@ -101,6 +103,23 @@ void MinAreaTree::insert(Leaf& p_leaf)
     }
 }
 
+namespace {
+
+// union_with(p_child)->area() - p_child.area(), computed on the stack for two octagons (the
+// common case: the 45 degree trees); the same functions, so the same value.
+double area_increase(const RegularTileShape& p_leaf, const RegularTileShape& p_child)
+{
+    const auto* leaf_octagon = geometry::planar::tile_cast<IntOctagon>(&p_leaf);
+    const auto* child_octagon = geometry::planar::tile_cast<IntOctagon>(&p_child);
+    if (leaf_octagon != nullptr && child_octagon != nullptr)
+    {
+        return leaf_octagon->union_with(*child_octagon).area() - child_octagon->area();
+    }
+    return p_leaf.union_with(p_child)->area() - p_child.area();
+}
+
+} // namespace
+
 MinAreaTree::Leaf* MinAreaTree::position_locate(TreeNode* p_curr_node, const Leaf& p_leaf_to_insert)
 {
     TreeNode* curr_node = p_curr_node;
@@ -108,21 +127,23 @@ MinAreaTree::Leaf* MinAreaTree::position_locate(TreeNode* p_curr_node, const Lea
     while (curr_node->as_leaf() == nullptr)
     {
         InnerNode* curr_inner_node = static_cast<InnerNode*>(curr_node);
-        curr_inner_node->bounding_shape =
-            p_leaf_to_insert.bounding_shape->union_with(*curr_inner_node->bounding_shape);
+        const RegularTileShape& leaf_shape = *p_leaf_to_insert.bounding_shape;
+        auto* inner_octagon = geometry::planar::tile_cast<IntOctagon>(curr_inner_node->bounding_shape.get());
+        const auto* leaf_octagon = geometry::planar::tile_cast<IntOctagon>(&leaf_shape);
+        if (inner_octagon != nullptr && leaf_octagon != nullptr)
+        {
+            // Same union as below, without a heap allocation per level (C++ only).
+            *inner_octagon = leaf_octagon->union_with(*inner_octagon);
+        }
+        else
+        {
+            curr_inner_node->bounding_shape = leaf_shape.union_with(*curr_inner_node->bounding_shape);
+        }
 
         // Choose the child, so that the area increase of that child after taking the union
         // with the shape of p_leaf_to_insert is minimal.
-
-        RegularTileShape* first_child_shape = curr_inner_node->first_child->bounding_shape.get();
-        std::unique_ptr<RegularTileShape> union_with_first_child_shape =
-            p_leaf_to_insert.bounding_shape->union_with(*first_child_shape);
-        double first_area_increase = union_with_first_child_shape->area() - first_child_shape->area();
-
-        RegularTileShape* second_child_shape = curr_inner_node->second_child->bounding_shape.get();
-        std::unique_ptr<RegularTileShape> union_with_second_child_shape =
-            p_leaf_to_insert.bounding_shape->union_with(*second_child_shape);
-        double second_area_increase = union_with_second_child_shape->area() - second_child_shape->area();
+        double first_area_increase = area_increase(leaf_shape, *curr_inner_node->first_child->bounding_shape);
+        double second_area_increase = area_increase(leaf_shape, *curr_inner_node->second_child->bounding_shape);
 
         if (first_area_increase <= second_area_increase)
         {

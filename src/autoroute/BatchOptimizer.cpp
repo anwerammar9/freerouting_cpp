@@ -647,7 +647,10 @@ BatchOptimizer::BaselineMetrics BatchOptimizer::measure_baseline(board::RoutingB
     BaselineMetrics result;
     result.via_total_count = stats.via_total_count();
     result.total_weighted_trace_length = stats.total_weighted_trace_length();
-    result.incomplete_count = calculate_incomplete_count(routing_board);
+    settings::DesignRulesCheckerSettings drc_settings{};
+    const drc::DesignRulesChecker drc(routing_board, drc_settings);
+    result.incompletes = drc.snapshot_incompletes();
+    result.incomplete_count = result.incompletes.total;
     return result;
 }
 
@@ -666,7 +669,12 @@ ItemRouteResult BatchOptimizer::opt_route_item_on_board(
     // Java: new BoardStatistics(routingBoard, null, false) and calculateIncompleteCount. Only the
     // via count and the weighted trace length of the statistics are read, so their connection
     // analysis is skipped; a pass passes the values it measured once on its baseline board.
-    const BaselineMetrics before = p_baseline_metrics != nullptr ? *p_baseline_metrics : measure_baseline(routing_board);
+    BaselineMetrics measured;
+    if (p_baseline_metrics == nullptr)
+    {
+        measured = measure_baseline(routing_board);
+    }
+    const BaselineMetrics& before = p_baseline_metrics != nullptr ? *p_baseline_metrics : measured;
     if (p_baseline_metrics != nullptr && verify_caches())
     {
         const BaselineMetrics fresh = measure_baseline(routing_board);
@@ -761,7 +769,23 @@ ItemRouteResult BatchOptimizer::opt_route_item_on_board(
     router.remove_tails(board::Item::StopConnectionOption::NONE);
 
     core::scoring::BoardStatistics stats_after(routing_board, "", false, false);
-    int incomplete_after = calculate_incomplete_count(routing_board);
+    int incomplete_after = 0;
+    if (p_baseline_metrics != nullptr)
+    {
+        // Only the nets whose items the candidate changed are recounted (C++ only, see BaselineMetrics).
+        settings::DesignRulesCheckerSettings drc_settings{};
+        const drc::DesignRulesChecker drc(routing_board, drc_settings);
+        incomplete_after = drc.incomplete_count_since(p_baseline_metrics->incompletes);
+        if (verify_caches() && incomplete_after != calculate_incomplete_count(routing_board))
+        {
+            std::fprintf(stderr, "FREEROUTING_VERIFY_CACHES: incremental incomplete count differs\n");
+            std::abort();
+        }
+    }
+    else
+    {
+        incomplete_after = calculate_incomplete_count(routing_board);
+    }
 
     ItemRouteResult result(
         item->get_id(),

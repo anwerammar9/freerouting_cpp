@@ -13,6 +13,7 @@
 #include "board/Component.h"
 #include "board/ConductionArea.h"
 #include "board/Trace.h"
+#include "board/PolylineTrace.h"
 #include "board/Package.h"
 #include "geometry/planar/Point.h"
 #include "geometry/planar/Shape.h"
@@ -925,6 +926,117 @@ void DesignRulesChecker::recalculate_net_incompletes(int p_net_no)
             routing_board_->get_connectable_items(p_net_no),
             routing_board_);
     }
+}
+
+namespace {
+
+// The connectable items of every net in board item order, as calculate_all_incompletes builds them.
+std::vector<std::vector<board::Item*>> connectable_items_by_net(const board::RoutingBoard& p_board)
+{
+    const int max_net_no = p_board.get_rules().get_nets().max_net_no();
+    std::vector<std::vector<board::Item*>> result(static_cast<size_t>(std::max(0, max_net_no)));
+    for (int i = 0; i < p_board.get_item_count(); ++i)
+    {
+        board::Item* item = p_board.get_item(i);
+        if (item == nullptr || !is_connectable(item))
+        {
+            continue;
+        }
+        for (int net_no : item->get_net_nos())
+        {
+            if (net_no >= 1 && net_no <= max_net_no)
+            {
+                result[static_cast<size_t>(net_no - 1)].push_back(item);
+            }
+        }
+    }
+    return result;
+}
+
+// FNV-1a over everything of the items that the connectivity of their net can depend on: id, kind,
+// layers, nets, bounding box and, for traces, the half width and the lines (traces change their
+// polyline in place).
+uint64_t net_items_signature(const std::vector<board::Item*>& p_items)
+{
+    uint64_t hash = 14695981039346656037ULL;
+    auto mix = [&hash](int64_t p_value) {
+        hash ^= static_cast<uint64_t>(p_value);
+        hash *= 1099511628211ULL;
+    };
+    mix(static_cast<int64_t>(p_items.size()));
+    for (const board::Item* item : p_items)
+    {
+        mix(item->get_id());
+        mix(item->is_trace() ? 1 : item->is_via() ? 2 : item->is_pin() ? 3 : 4);
+        mix(item->first_layer());
+        mix(item->last_layer());
+        for (int net_no : item->get_net_nos())
+        {
+            mix(net_no);
+        }
+        const planar::IntBox box = item->get_bounding_box();
+        mix(box.ll.x);
+        mix(box.ll.y);
+        mix(box.ur.x);
+        mix(box.ur.y);
+        if (const auto* trace = dynamic_cast<const board::PolylineTrace*>(item))
+        {
+            mix(trace->get_half_width());
+            for (const planar::Line& line : trace->polyline().arr)
+            {
+                mix(line.a.x);
+                mix(line.a.y);
+                mix(line.b.x);
+                mix(line.b.y);
+            }
+        }
+    }
+    return hash;
+}
+
+} // namespace
+
+DesignRulesChecker::IncompleteSnapshot DesignRulesChecker::snapshot_incompletes() const
+{
+    IncompleteSnapshot result;
+    if (routing_board_ == nullptr)
+    {
+        return result;
+    }
+    const auto net_items = connectable_items_by_net(*routing_board_);
+    result.net_signature.reserve(net_items.size());
+    result.net_count.reserve(net_items.size());
+    for (size_t i = 0; i < net_items.size(); ++i)
+    {
+        const int count =
+            interactive::NetIncompletes(static_cast<int>(i) + 1, net_items[i], routing_board_).count();
+        result.net_signature.push_back(net_items_signature(net_items[i]));
+        result.net_count.push_back(count);
+        result.total += count;
+    }
+    return result;
+}
+
+int DesignRulesChecker::incomplete_count_since(const IncompleteSnapshot& p_base) const
+{
+    if (routing_board_ == nullptr)
+    {
+        return 0;
+    }
+    const auto net_items = connectable_items_by_net(*routing_board_);
+    int result = 0;
+    for (size_t i = 0; i < net_items.size(); ++i)
+    {
+        if (i < p_base.net_signature.size() && p_base.net_signature[i] == net_items_signature(net_items[i]))
+        {
+            result += p_base.net_count[i];
+        }
+        else
+        {
+            result += interactive::NetIncompletes(static_cast<int>(i) + 1, net_items[i], routing_board_).count();
+        }
+    }
+    return result;
 }
 
 int DesignRulesChecker::get_incomplete_count()

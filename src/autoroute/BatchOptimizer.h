@@ -1,5 +1,7 @@
 #pragma once
 
+#include "drc/DesignRulesChecker.h"
+
 #include "autoroute/ItemRouteResult.h"
 #include "autoroute/NamedAlgorithm.h"
 #include "autoroute/NamedAlgorithmType.h"
@@ -139,6 +141,8 @@ public:
         int via_total_count = 0;
         float total_weighted_trace_length = 0.0f;
         int incomplete_count = 0;
+        /** Per-net incomplete counts of the baseline: a candidate recounts only the nets it changed. */
+        drc::DesignRulesChecker::IncompleteSnapshot incompletes;
     };
 
     static BaselineMetrics measure_baseline(board::RoutingBoard* routing_board);
