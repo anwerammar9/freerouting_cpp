@@ -1,4 +1,4 @@
-# Java reference source (Freerouting 2.1): kept on disk for the migration, not tracked
+# Former Java reference tree: the source now lives in src/**/*.md; keep it from coming back untracked
 /java/
 
 # Java build
@@ -64,3 +64,6 @@ local.properties
 # Migration loop logs
 .migration-logs/
 STOP
+
+# Conan-generated, machine-local
+CMakeUserPresets.json

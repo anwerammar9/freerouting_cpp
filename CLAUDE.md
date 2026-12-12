@@ -2,7 +2,7 @@
 
 ## Project
 
-Freerouting Java → C++20 PCB autorouter migration. Java source is truth. Goal: headless routing parity (load DSN → route → write SES).
+Freerouting Java → C++20 PCB autorouter migration. The Java 2.1 source, kept as `.md` files next to the C++ (`src/**/ClassName.md`), is truth. Goal: headless routing parity (load DSN → route → write SES).
 
 ## Source of Truth
 
@@ -59,7 +59,12 @@ build-tsan/freerouting -de tests/data/Issue558-dev-board.dsn -do /tmp/x.ses -mt 
 
 ## Key Rules
 
-1. **Java files in `java/app/freerouting/**`** are the reference — port faithfully
+1. **The Java source in `src/**/*.md`** is the reference — port faithfully. Each `.md` sits next to the C++ file it
+   was ported into and holds the Java file(s) in ```` ```java ```` blocks under a `## `java/app/freerouting/...`` header
+   (one class map entry may hold several Java files). Java path → `.md`: `SOURCE_OF_TRUTH/JAVA_SOURCE_MAP.tsv`, or
+   `grep -rl 'X.java' src --include='*.md'`. Java line numbers in specs count from the first line inside the block.
+   The `java/` tree is gone (backup: `~/.local/share/freerouting/java-2.1.0-src.tar.gz`; the 2.1 jar for the oracles
+   and `tools/parity_regen.sh` is `~/.cache/freerouting-gradle-build/libs/freerouting-2.1.0-executable.jar`)
 2. **3 files per class**: `.h`, `.cpp`, `_test.cpp`
 3. **C++20 only**: smart pointers, RAII, `std::optional`, `#pragma once`
 4. **Naming**: PascalCase classes, snake_case functions, trailing `_` for private

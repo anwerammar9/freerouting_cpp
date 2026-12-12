@@ -29,8 +29,7 @@ freerouting_cpp/
 └── build/                        # Build output
 ```
 
-The Java reference files are no longer co-located in `src/`; read them from
-`java/app/freerouting/<module>/ClassName.java`.
+The Java reference is the `.md` next to the C++ file (`src/<module>/ClassName.md`); for any other Java path grep `src/**/*.md` for it or look it up in `SOURCE_OF_TRUTH/JAVA_SOURCE_MAP.tsv`.
 
 ## Build System
 

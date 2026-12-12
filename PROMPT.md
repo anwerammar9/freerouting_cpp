@@ -43,7 +43,7 @@ task), set it back to `[ ]`, commit, and restart the loop.
 ## Manual single-task prompt (any agent)
 
 ```
-You are continuing the Freerouting Java -> C++20 migration. Java in java/app/freerouting/** is truth.
+You are continuing the Freerouting Java -> C++20 migration. The Java source in src/**/*.md (next to each C++ file) is truth.
 Read SOURCE_OF_TRUTH/01_MEMORY.md, SOURCE_OF_TRUTH/CONVENTIONS.md and the "Rules for every task"
 section of SOURCE_OF_TRUTH/TASKS.md. Then do task <TXXX> from TASKS.md and nothing else.
 Build: cmake --build build -j$(nproc). Test: ctest --test-dir build --output-on-failure.

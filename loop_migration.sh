@@ -314,7 +314,7 @@ build_prompt() {
     local id="$1" attempt="$2" failf="$3"
     cat <<EOF
 You are continuing the Freerouting Java -> C++20 migration (repo: $PWD).
-Java in java/app/freerouting/** is the source of truth. Goal: headless DSN -> route -> SES parity.
+The Java source in src/**/*.md (next to each C++ file; Java path -> .md: SOURCE_OF_TRUTH/JAVA_SOURCE_MAP.tsv) is the source of truth. Goal: headless DSN -> route -> SES parity.
 
 YOUR TASK FOR THIS SESSION IS EXACTLY ONE TASK: $id. Do not work on any other task.
 

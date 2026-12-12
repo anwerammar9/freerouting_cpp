@@ -9,7 +9,7 @@ src/<module>/
 ├── ClassName.cpp        # Implementation
 └── ClassName_test.cpp   # Unit tests (GTest)
 ```
-The Java reference lives separately in `java/app/freerouting/<module>/ClassName.java`.
+The Java reference is the `.md` next to the C++ file (`src/<module>/ClassName.md`); for any other Java path grep `src/**/*.md` for it or look it up in `SOURCE_OF_TRUTH/JAVA_SOURCE_MAP.tsv`.
 
 ## Naming Conventions
 
