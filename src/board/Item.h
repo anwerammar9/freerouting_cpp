@@ -262,6 +262,7 @@ public:
     const ::freerouting::geometry::planar::TileShape* get_tree_shape(const datastructures::ShapeTree& p_tree, int p_index) const override;
     void set_search_tree_entries(std::vector<std::unique_ptr<datastructures::ShapeTree::Leaf>> p_entries, datastructures::ShapeTree& p_tree) override;
     int compare_to(const datastructures::ShapeTree::Storable& p_other) const override;
+    bool is_board_item() const override { return true; }
 
     /**
      * Returns the tree entries of this item in p_tree as raw pointers.

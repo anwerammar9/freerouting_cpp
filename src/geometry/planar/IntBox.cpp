@@ -442,11 +442,11 @@ std::unique_ptr<IntOctagon> IntBox::union_with(const IntOctagon& p_other) const
 
 Side IntBox::compare(const RegularTileShape& p_other, int p_edge_no) const
 {
-    if (const auto* oct = dynamic_cast<const IntOctagon*>(&p_other))
+    if (const auto* oct = tile_cast<IntOctagon>(&p_other))
     {
         return compare(*oct, p_edge_no);
     }
-    if (const auto* box = dynamic_cast<const IntBox*>(&p_other))
+    if (const auto* box = tile_cast<IntBox>(&p_other))
     {
         return compare(*box, p_edge_no);
     }
@@ -456,11 +456,11 @@ Side IntBox::compare(const RegularTileShape& p_other, int p_edge_no) const
 
 std::unique_ptr<RegularTileShape> IntBox::union_with(const RegularTileShape& p_other) const
 {
-    if (const auto* oct = dynamic_cast<const IntOctagon*>(&p_other))
+    if (const auto* oct = tile_cast<IntOctagon>(&p_other))
     {
         return union_with(*oct);
     }
-    if (const auto* box = dynamic_cast<const IntBox*>(&p_other))
+    if (const auto* box = tile_cast<IntBox>(&p_other))
     {
         return std::make_unique<IntBox>(union_with(*box));
     }
@@ -475,11 +475,11 @@ bool IntBox::contains(const RegularTileShape& p_other) const
 
 bool IntBox::intersects(const RegularTileShape& p_other) const
 {
-    if (const auto* oct = dynamic_cast<const IntOctagon*>(&p_other))
+    if (const auto* oct = tile_cast<IntOctagon>(&p_other))
     {
         return intersects(*oct);
     }
-    if (const auto* box = dynamic_cast<const IntBox*>(&p_other))
+    if (const auto* box = tile_cast<IntBox>(&p_other))
     {
         return intersects(*box);
     }

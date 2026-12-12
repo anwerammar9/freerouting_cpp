@@ -1579,12 +1579,28 @@ RAM, ~1.3 GB free: fixed `-Xmx` for Java, no builds in parallel), report in-prog
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T805)
 - [ ] T806 | deps: T801 | Optional: warm-JVM measurement (compiled harness that routes N times in one JVM) to separate JIT warm-up from cold CLI runs
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T806)
-- [ ] T807 | deps: T610 | Profile the C++ router on a medium + a large board (valgrind/callgrind or `-pg`; `perf` is not installed), list hot spots
+- [~] T807 | deps: T610 | Profile the C++ router on a medium + a large board (valgrind/callgrind or `-pg`; `perf` is not installed), list hot spots
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T807)
+  - result (2026-12-12, partial): valgrind 3.22 unpacked without root to ~/.local/opt/valgrind (run with
+    VALGRIND_LIB=~/.local/opt/valgrind/usr/libexec/valgrind; callgrind_annotate needs no extra setup). Issue558
+    (`-mt 1 --router.optimizer.enabled=false`, Release g++-15): 31.9 G instructions, ~39 % in dynamic_cast
+    (MinAreaTree::overlaps, TileShape::bounding_octagon, Item::compare_to, IntOctagon::intersects,
+    ShapeSearchTree45Degree::complete_shape, incl. the type_info strcmp), ~5 % building trace strings that were
+    never written, ~10 % malloc/free. Large board still to do.
 - [ ] T808 | deps: T807 | CMake preset `release-perf` (-O3 -march=native -flto, optional mimalloc); never used for parity gates
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T808)
-- [ ] T809 | deps: T807 | Profile-driven optimizations, each guarded by the T6xx parity suite (output must not change)
+- [~] T809 | deps: T807 | Profile-driven optimizations, each guarded by the T6xx parity suite (output must not change)
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T809)
+  - result (2026-12-12, round 1, branch perf/optimizer-gap): Issue558 31.9 G -> 22.3 G instructions before the
+    trace guard; optimizer CPU per candidate on Issue558 ~460 ms -> ~260 ms. (1) BoardStatistics gets Java's
+    (board, unit, includeClearanceViolations, includeConnections) constructor; BatchOptimizer (2) and BatchFanout (3)
+    use (board, null, false) like Java (the port ran a whole-board clearance check per optimizer candidate); the
+    candidate statistics skip the unread connections and BatchOptimizer::measure_baseline measures the baseline once
+    per pass (FREEROUTING_VERIFY_CACHES=1 re-measures every candidate and aborts on a difference). (2) TileKind +
+    tile_cast<T> (Simplex/IntBox/IntOctagon final), TreeNode::node_kind, Storable::is_board_item replace the hot
+    dynamic_casts. (3) FR_TRACE(...) only builds the message when trace output is on (88 call sites). Parity 5/5
+    byte-identical, ctest 1411/1411. Next: IntOctagon::intersects/corner_approx, TileShape::area, allocations,
+    then per-net incomplete counts after a candidate (calculate_incomplete_count is a whole-board DRC per candidate).
 - [ ] T810 | deps: T809,T804,T423 | Final benchmark run (st + mt, all tiers that pass G4) and write-up in docs/migration/BENCHMARK.md
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T810)
 

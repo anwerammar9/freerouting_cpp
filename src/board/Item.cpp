@@ -526,12 +526,12 @@ void Item::set_search_tree_entries(std::vector<std::unique_ptr<datastructures::S
 
 int Item::compare_to(const datastructures::ShapeTree::Storable& p_other) const
 {
-    const Item* other = dynamic_cast<const Item*>(&p_other);
-    if (other == nullptr)
+    // Java: instanceof Item (a non-item, e.g. an expansion room, sorts after the items).
+    if (!p_other.is_board_item())
     {
         return 1;
     }
-    return other->id_no_ - id_no_;
+    return static_cast<const Item&>(p_other).id_no_ - id_no_;
 }
 
 std::vector<datastructures::ShapeTree::Leaf*> Item::get_search_tree_entries(const ShapeSearchTree& p_tree) const

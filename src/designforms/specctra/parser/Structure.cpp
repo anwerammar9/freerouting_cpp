@@ -1000,7 +1000,7 @@ bool Structure::create_board(ReadScopeParameter& p_par, BoardConstructionInfo& p
     std::unique_ptr<geometry::planar::Shape> board_bounding_box = bounding_box->transform_to_board(*p_par.coordinate_transform);
     const auto* bounding_tile = dynamic_cast<const geometry::planar::ConvexTileShape*>(board_bounding_box.get());
     const auto* bounds_box = bounding_tile != nullptr
-        ? dynamic_cast<const geometry::planar::IntBox*>(&bounding_tile->tile())
+        ? geometry::planar::tile_cast<geometry::planar::IntBox>(&bounding_tile->tile())
         : nullptr;
     if (bounds_box == nullptr)
     {

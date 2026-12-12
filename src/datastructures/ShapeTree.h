@@ -59,6 +59,12 @@ public:
          * stored objects. Port of the Java Comparable<Object> compareTo.
          */
         virtual int compare_to(const Storable& p_other) const = 0;
+
+        /**
+         * True for board items (board::Item overrides it), so Item::compare_to - called for
+         * every leaf comparison of the search trees - needs no dynamic_cast. C++ only.
+         */
+        virtual bool is_board_item() const { return false; }
     };
 
     /**
@@ -88,6 +94,16 @@ public:
 
         std::unique_ptr<geometry::planar::RegularTileShape> bounding_shape;
         InnerNode* parent = nullptr;
+
+        /** C++ only: the node class, so the tree walks need no dynamic_cast (see TileKind). */
+        enum class Kind : unsigned char { BASE, INNER, LEAF };
+        Kind node_kind = Kind::BASE;
+
+        /** dynamic_cast<Leaf*>(this) */
+        Leaf* as_leaf();
+        const Leaf* as_leaf() const;
+        /** dynamic_cast<InnerNode*>(this) */
+        InnerNode* as_inner();
     };
 
     /**
@@ -231,6 +247,21 @@ private:
      */
     std::list<std::unique_ptr<TreeNode>> all_nodes_;
 };
+
+inline ShapeTree::Leaf* ShapeTree::TreeNode::as_leaf()
+{
+    return node_kind == Kind::LEAF ? static_cast<Leaf*>(this) : nullptr;
+}
+
+inline const ShapeTree::Leaf* ShapeTree::TreeNode::as_leaf() const
+{
+    return node_kind == Kind::LEAF ? static_cast<const Leaf*>(this) : nullptr;
+}
+
+inline ShapeTree::InnerNode* ShapeTree::TreeNode::as_inner()
+{
+    return node_kind == Kind::INNER ? static_cast<InnerNode*>(this) : nullptr;
+}
 
 } // namespace datastructures
 } // namespace freerouting

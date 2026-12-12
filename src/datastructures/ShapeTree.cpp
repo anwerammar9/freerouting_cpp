@@ -29,6 +29,7 @@ ShapeTree::TreeNode::TreeNode(std::unique_ptr<RegularTileShape> p_bounding_shape
 ShapeTree::InnerNode::InnerNode(std::unique_ptr<RegularTileShape> p_bounding_shape, InnerNode* p_parent)
     : TreeNode(std::move(p_bounding_shape), p_parent)
 {
+    node_kind = Kind::INNER;
 }
 
 // ============== ShapeTree::Leaf ==============
@@ -37,6 +38,7 @@ ShapeTree::Leaf::Leaf(Storable* p_object, int p_index, InnerNode* p_parent,
     std::unique_ptr<RegularTileShape> p_bounding_shape)
     : TreeNode(std::move(p_bounding_shape), p_parent), object(p_object), shape_index_in_object(p_index)
 {
+    node_kind = Kind::LEAF;
 }
 
 int ShapeTree::Leaf::compare_to(const Leaf& p_other) const
@@ -116,7 +118,7 @@ std::vector<ShapeTree::Leaf*> ShapeTree::to_array() const
     for (;;)
     {
         // go down from curr_node to the left most leaf
-        while (dynamic_cast<InnerNode*>(curr_node) != nullptr)
+        while (curr_node->as_inner() != nullptr)
         {
             curr_node = static_cast<InnerNode*>(curr_node)->first_child;
         }

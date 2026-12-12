@@ -129,6 +129,20 @@ public:
      * Java optRouteItemOnBoard(RoutingJob, RoutingBoard, Item, double, bool, bool,
      *                          StoppableThread, Long).
      */
+    /**
+     * The values opt_route_item_on_board measures on the board before it rips the item. Every
+     * candidate of a pass starts from a copy of the same baseline board, so the pass measures
+     * them once on the baseline (C++ only; result-neutral, checked with FREEROUTING_VERIFY_CACHES=1).
+     */
+    struct BaselineMetrics
+    {
+        int via_total_count = 0;
+        float total_weighted_trace_length = 0.0f;
+        int incomplete_count = 0;
+    };
+
+    static BaselineMetrics measure_baseline(board::RoutingBoard* routing_board);
+
     static ItemRouteResult opt_route_item_on_board(
         board::RoutingBoard* routing_board,
         board::Item* item,
@@ -137,7 +151,8 @@ public:
         bool use_increased_ripup_costs,
         datastructures::Stoppable* thread,
         int64_t deadline_ms,
-        const settings::RouterSettings& settings);
+        const settings::RouterSettings& settings,
+        const BaselineMetrics* p_baseline_metrics = nullptr);
 
     /**
      * Returns the representative FloatPoint of an item for progress display.

@@ -421,7 +421,7 @@ BatchFanout::FanoutRunSummary BatchFanout::fanout_board(board::RoutingBoard* p_b
         }
         last_board_hash = current_board_hash;
     }
-    core::scoring::BoardStatistics stats(p_board);
+    core::scoring::BoardStatistics stats(p_board, "", false); // Java: (board, null, false)
     FanoutRunSummary summary;
     summary.completed_pass_count = completed_passes;
     summary.total_duration_millis = std::max<int64_t>(0, current_time_millis() - fanout_start);
@@ -607,7 +607,7 @@ int BatchFanout::fanout_pass(int p_pass_no, const FanoutProgressListener& p_prog
             }
             if (timed_out || (thread_ != nullptr && thread_->is_stop_requested()))
             {
-                core::scoring::BoardStatistics pass_stats(routing_board_);
+                core::scoring::BoardStatistics pass_stats(routing_board_, "", false);
                 publish_progress(p_progress_listener, p_pass_no, ripup_costs, pins_to_go, routed_count,
                                  not_routed_count, insert_error_count, extra_vias_this_pass,
                                  EscapeStatistics::from_board_statistics(pass_stats), true, pass_start, &pass_stats);
@@ -621,7 +621,7 @@ int BatchFanout::fanout_pass(int p_pass_no, const FanoutProgressListener& p_prog
     }
     const int extra_vias_this_pass = std::max(0, static_cast<int>(routing_board_->get_vias().size()) - vias_before_pass);
     extra_vias_total_ += extra_vias_this_pass;
-    core::scoring::BoardStatistics pass_stats(routing_board_);
+    core::scoring::BoardStatistics pass_stats(routing_board_, "", false);
     const EscapeStatistics escape_stats = EscapeStatistics::from_board_statistics(pass_stats);
 
     const int64_t pass_duration_ms = current_time_millis() - pass_start;

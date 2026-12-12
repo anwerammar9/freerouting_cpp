@@ -250,7 +250,7 @@ int MazeRipupResolver::check_ripup(const MazeListElement& p_list_element,
     }
     nets += "]";
 
-    FRLogger::instance().trace("CHECK_RIPUP net=" + std::to_string(ctrl.net_no)
+    FR_TRACE("CHECK_RIPUP net=" + std::to_string(ctrl.net_no)
                                + ", obstacle_id=" + std::to_string(p_obstacle_item->get_id())
                                + ", obstacle_nets=" + nets
                                + ", connectionItems=" + connection_item_ids

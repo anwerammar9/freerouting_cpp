@@ -11,9 +11,12 @@ namespace planar {
 class IntOctagon;
 class ShapeBoundingDirections;
 
-class Simplex : public TileShape
+class Simplex final : public TileShape
 {
 public:
+    static constexpr TileKind KIND = TileKind::SIMPLEX;
+    TileKind tile_kind() const override { return KIND; }
+
     std::vector<Line> lines;
 
     explicit Simplex(const std::vector<Line>& p_lines);

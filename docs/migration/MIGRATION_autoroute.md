@@ -1284,3 +1284,26 @@ room and door created for an `AutorouteEngine` is freed with that engine, never 
   call `calculate_neighbours` directly pass a board-less `AutorouteEngine door_owner(nullptr, 0, false)`.
 - Result: no LSan site in src/autoroute on Issue143/026/558 (`-mt 1`, build-asan); BBD_Mars-64 Release max RSS
   1507 MB -> 962 MB with a byte-identical SES, no run-time change. The leaks left are board items (T618b).
+
+## T809 round 1: result-neutral speed-ups (2026-12-12)
+
+Measured against fastroute (a Rust port of a later Freerouting master): on boards where both reproduce their Java
+exactly, the C++ port was 1-3x faster than Java 2.1 and fastroute 2-8x faster than its Java. Callgrind on Issue558
+showed the gap was mostly C++ overhead, not the algorithm:
+
+- **Per-candidate statistics**: Java's optimizer builds `new BoardStatistics(routingBoard, null, false)` before
+  and after each candidate (no clearance check); the port had no such constructor and ran a whole-board clearance
+  check plus a ratsnest twice per candidate. Now ported, and used at the same call sites as Java (BatchOptimizer x2,
+  BatchFanout x3). Where a board has clearance violations the scores at those sites now ignore them like Java.
+- **Baseline once per pass** (C++ only): every candidate starts from a copy of the same baseline board, so its
+  via count, weighted trace length and incomplete count are measured once (`BatchOptimizer::measure_baseline`).
+  `FREEROUTING_VERIFY_CACHES=1` re-measures on every candidate board and aborts on a difference.
+- **No dynamic_cast in the hot loops**: `TileKind`/`tile_cast<T>` for the final tile shapes, `TreeNode::node_kind`
+  (`as_leaf()`/`as_inner()`), `Storable::is_board_item()` for `Item::compare_to`. A `tile_cast` from a type that is
+  not a `TileShape` does not compile, so cross-casts from `Shape*` stay `dynamic_cast`.
+- **FR_TRACE(...)**: trace messages are built only when trace output is on.
+
+Not the cause: the per-candidate board copy (~3 % of candidate time) and expired time limits (9 of 7359 on
+Issue107). Issue107 is slow for another reason: the C++ autoroute result differs from Java's there (optimizer
+baseline 927.13 vs 924.09), so the optimizer finds improvements and never stops early.
+

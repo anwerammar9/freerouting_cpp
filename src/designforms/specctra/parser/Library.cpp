@@ -93,7 +93,7 @@ std::unique_ptr<fp::Shape> to_convex_pad_shape(
             return nullptr; // Java would throw on convexShapes[0]
         }
         std::unique_ptr<fp::TileShape> piece = convex_shapes.front()->clone();
-        if (dynamic_cast<const fp::Simplex*>(piece.get()) != nullptr)
+        if (fp::tile_cast<fp::Simplex>(piece.get()) != nullptr)
         {
             piece = piece->simplify();
         }

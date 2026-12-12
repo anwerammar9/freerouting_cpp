@@ -16,15 +16,15 @@ namespace {
 template <typename T>
 bool tile_intersects(const TileShape& p_tile, const T& p_other)
 {
-    if (const auto* box = dynamic_cast<const IntBox*>(&p_tile))
+    if (const auto* box = tile_cast<IntBox>(&p_tile))
     {
         return box->intersects(p_other);
     }
-    if (const auto* simplex = dynamic_cast<const Simplex*>(&p_tile))
+    if (const auto* simplex = tile_cast<Simplex>(&p_tile))
     {
         return simplex->intersects(p_other);
     }
-    if (const auto* oct = dynamic_cast<const IntOctagon*>(&p_tile))
+    if (const auto* oct = tile_cast<IntOctagon>(&p_tile))
     {
         if constexpr (std::is_same_v<T, Simplex>)
         {
@@ -56,15 +56,15 @@ bool ConvexTileShape::intersects(const Shape& p_other) const
 {
     if (const auto* other_tile = dynamic_cast<const ConvexTileShape*>(&p_other))
     {
-        if (const auto* box = dynamic_cast<const IntBox*>(&other_tile->tile()))
+        if (const auto* box = tile_cast<IntBox>(&other_tile->tile()))
         {
             return intersects(*box);
         }
-        if (const auto* oct = dynamic_cast<const IntOctagon*>(&other_tile->tile()))
+        if (const auto* oct = tile_cast<IntOctagon>(&other_tile->tile()))
         {
             return intersects(*oct);
         }
-        if (const auto* simplex = dynamic_cast<const Simplex*>(&other_tile->tile()))
+        if (const auto* simplex = tile_cast<Simplex>(&other_tile->tile()))
         {
             return intersects(*simplex);
         }
@@ -108,15 +108,15 @@ bool ConvexTileShape::intersects(const Simplex& p_simplex) const { return tile_i
 
 bool ConvexTileShape::intersects(const Circle& p_circle) const
 {
-    if (const auto* box = dynamic_cast<const IntBox*>(tile_.get()))
+    if (const auto* box = tile_cast<IntBox>(tile_.get()))
     {
         return p_circle.intersects(*box);
     }
-    if (const auto* oct = dynamic_cast<const IntOctagon*>(tile_.get()))
+    if (const auto* oct = tile_cast<IntOctagon>(tile_.get()))
     {
         return p_circle.intersects(*oct);
     }
-    if (const auto* simplex = dynamic_cast<const Simplex*>(tile_.get()))
+    if (const auto* simplex = tile_cast<Simplex>(tile_.get()))
     {
         return p_circle.intersects(*simplex);
     }

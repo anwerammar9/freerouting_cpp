@@ -282,10 +282,10 @@ int java_intersection_dimension(const geometry::planar::TileShape& p_first,
                                 const geometry::planar::TileShape& p_second)
 {
     namespace fp = geometry::planar;
-    const bool first_is_oct = dynamic_cast<const fp::IntOctagon*>(&p_first) != nullptr
-                              || dynamic_cast<const fp::IntBox*>(&p_first) != nullptr;
-    const bool second_is_oct = dynamic_cast<const fp::IntOctagon*>(&p_second) != nullptr
-                               || dynamic_cast<const fp::IntBox*>(&p_second) != nullptr;
+    const bool first_is_oct = fp::tile_cast<fp::IntOctagon>(&p_first) != nullptr
+                              || fp::tile_cast<fp::IntBox>(&p_first) != nullptr;
+    const bool second_is_oct = fp::tile_cast<fp::IntOctagon>(&p_second) != nullptr
+                               || fp::tile_cast<fp::IntBox>(&p_second) != nullptr;
     if (first_is_oct && second_is_oct)
     {
         const fp::IntOctagon oct = p_first.bounding_octagon().intersection(p_second.bounding_octagon());

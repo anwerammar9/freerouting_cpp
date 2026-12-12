@@ -132,6 +132,12 @@ BoardStatistics::BoardStatistics(board::RoutingBoard* board) : BoardStatistics(b
 
 BoardStatistics::BoardStatistics(board::RoutingBoard* board, const std::string& unit) { init_from_board(board, unit); }
 
+BoardStatistics::BoardStatistics(board::RoutingBoard* board, const std::string& unit,
+    bool include_clearance_violations, bool include_connections)
+{
+    init_from_board(board, unit, include_clearance_violations, include_connections);
+}
+
 BoardStatistics::BoardStatistics(const std::string& data, FileFormat format)
 {
     if (data.empty())
@@ -208,7 +214,8 @@ BoardStatistics::BoardStatistics(const std::string& data, FileFormat format)
     }
 }
 
-void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::string& unit) {
+void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::string& unit,
+    bool include_clearance_violations, bool include_connections) {
     if (board == nullptr) return;
 
     const auto bb = board->get_bounding_box();
@@ -362,8 +369,8 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
         }
     }
 
-    // Connections (RatsNest)
-    {
+    // Connections (RatsNest). Java: only with includeConnections.
+    if (include_connections) {
         interactive::RatsNest ratsnest(board);
         connections_.maximumCount = ratsnest.max_connections;
         connections_.incompleteCount = ratsnest.incomplete_count();
@@ -428,7 +435,7 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
     // Clearance violations (Java: DesignRulesChecker.getAllClearanceViolations over every item,
     // with the shortfall depths converted to micrometres). Java skips this block when the
     // statistics are created with includeClearanceViolations = false.
-    {
+    if (include_clearance_violations) {
         const board::Communication* communication = board->communication();
         const int resolution = communication != nullptr && communication->get_resolution() > 0
             ? communication->get_resolution()
@@ -463,6 +470,14 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
         clearanceViolations_.preExistingCount = board->pre_existing_clearance_violations_count;
         clearanceViolations_.routerIntroducedCount =
             std::max(0, clearanceViolations_.totalCount - board->pre_existing_clearance_violations_count);
+    } else {
+        clearanceViolations_.totalCount = 0;
+        clearanceViolations_.preExistingCount = 0;
+        clearanceViolations_.routerIntroducedCount = 0;
+        clearanceViolations_.totalViolationUm = 0.0;
+        clearanceViolations_.minViolationUm = 0.0;
+        clearanceViolations_.maxViolationUm = 0.0;
+        clearanceViolations_.avgViolationUm = 0.0;
     }
 
     // Difficulty. Mirrors Java BoardStatistics constructor: C = max(1, pins *

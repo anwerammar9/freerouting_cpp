@@ -147,7 +147,7 @@ void ShapeSearchTree::overlapping_tree_entries(const fp::TileShape& p_shape, int
         return;
     }
     std::set<Leaf*, LeafLess> tmp_list = overlaps(bounds);
-    bool is_45_degree = dynamic_cast<const fp::IntOctagon*>(&p_shape) != nullptr;
+    bool is_45_degree = fp::tile_cast<fp::IntOctagon>(&p_shape) != nullptr;
 
     for (Leaf* curr_leaf : tmp_list)
     {
@@ -177,7 +177,7 @@ void ShapeSearchTree::overlapping_tree_entries(const fp::TileShape& p_shape, int
                 continue;
             }
             bool add_item;
-            if (is_45_degree && dynamic_cast<const fp::IntOctagon*>(curr_shape) != nullptr)
+            if (is_45_degree && fp::tile_cast<fp::IntOctagon>(curr_shape) != nullptr)
             {
                 // The check for intersection is redundant and therefore skipped
                 // for performance reasons.
@@ -379,15 +379,15 @@ bool ShapeSearchTree::shapes_intersect(const fp::TileShape& p_a, const fp::TileS
 
 std::unique_ptr<fp::TileShape> ShapeSearchTree::enlarge_tile(const fp::TileShape& p_shape, int p_offset)
 {
-    if (const auto* octagon = dynamic_cast<const fp::IntOctagon*>(&p_shape))
+    if (const auto* octagon = fp::tile_cast<fp::IntOctagon>(&p_shape))
     {
         return std::make_unique<fp::IntOctagon>(octagon->enlarge(p_offset));
     }
-    if (const auto* box = dynamic_cast<const fp::IntBox*>(&p_shape))
+    if (const auto* box = fp::tile_cast<fp::IntBox>(&p_shape))
     {
         return std::make_unique<fp::IntOctagon>(box->enlarge(p_offset));
     }
-    if (const auto* simplex = dynamic_cast<const fp::Simplex*>(&p_shape))
+    if (const auto* simplex = fp::tile_cast<fp::Simplex>(&p_shape))
     {
         return std::make_unique<fp::Simplex>(simplex->enlarge(p_offset));
     }
@@ -600,11 +600,11 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree::complete_shape
             if (current_node->bounding_shape != nullptr
                 && current_node->bounding_shape->intersects(bounding_shape))
             {
-                if (auto* leaf = dynamic_cast<Leaf*>(current_node))
+                if (auto* leaf = current_node->as_leaf())
                 {
                     overlapping_leaves.push_back(leaf);
                 }
-                else if (auto* inner = dynamic_cast<InnerNode*>(current_node))
+                else if (auto* inner = current_node->as_inner())
                 {
                     stack.push_back(inner->first_child);
                     stack.push_back(inner->second_child);
@@ -1098,7 +1098,7 @@ namespace {
  */
 bool java_tile_is_empty(const fp::TileShape& p_shape)
 {
-    if (const auto* octagon = dynamic_cast<const fp::IntOctagon*>(&p_shape))
+    if (const auto* octagon = fp::tile_cast<fp::IntOctagon>(&p_shape))
     {
         return *octagon == fp::IntOctagon::EMPTY;
     }
@@ -1255,16 +1255,16 @@ void ShapeSearchTree45Degree::restrain_shape_45(
         logger::FRLogger::instance().debug("ShapeSearchTree45Degree.restrain_shape: shapeToBeContained is empty");
         return;
     }
-    if (!contained_shape->is_IntOctagon() && dynamic_cast<const fp::Simplex*>(contained_shape) == nullptr)
+    if (!contained_shape->is_IntOctagon() && fp::tile_cast<fp::Simplex>(contained_shape) == nullptr)
     {
         logger::FRLogger::instance().warn("restrain_shape: incompatible shape type");
         return;
     }
     const fp::IntOctagon shape_to_be_contained = contained_shape->bounding_octagon();
     if (p_room.shape == nullptr
-        || (dynamic_cast<const fp::IntOctagon*>(p_room.shape.get()) == nullptr
-            && dynamic_cast<const fp::IntBox*>(p_room.shape.get()) == nullptr // C++: see complete_shape
-            && dynamic_cast<const fp::Simplex*>(p_room.shape.get()) == nullptr))
+        || (fp::tile_cast<fp::IntOctagon>(p_room.shape.get()) == nullptr
+            && fp::tile_cast<fp::IntBox>(p_room.shape.get()) == nullptr // C++: see complete_shape
+            && fp::tile_cast<fp::Simplex>(p_room.shape.get()) == nullptr))
     {
         logger::FRLogger::instance().warn("restrain_shape: unsupported room shape type");
         return;
@@ -1430,7 +1430,7 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree45Degree::comple
         {
             continue;
         }
-        auto* curr_leaf = dynamic_cast<Leaf*>(curr_node);
+        auto* curr_leaf = curr_node->as_leaf();
         if (curr_leaf == nullptr)
         {
             auto* inner = static_cast<InnerNode*>(curr_node);
@@ -1853,7 +1853,7 @@ void ShapeSearchTree90Degree::restrain_shape_90(
     // Port of Java ShapeSearchTree90Degree.restrainShape.
     if (p_room.contained_shape == nullptr || p_room.contained_shape->is_empty())
     {
-        logger::FRLogger::instance().trace("BoxShapeSearchTree.restrain_shape: shapeToBeContained is empty");
+        FR_TRACE("BoxShapeSearchTree.restrain_shape: shapeToBeContained is empty");
         return;
     }
     const fp::IntBox room_shape = p_room.shape->bounding_box();
@@ -2020,7 +2020,7 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree90Degree::comple
         {
             continue;
         }
-        auto* curr_leaf = dynamic_cast<Leaf*>(curr_node);
+        auto* curr_leaf = curr_node->as_leaf();
         if (curr_leaf == nullptr)
         {
             auto* inner = static_cast<InnerNode*>(curr_node);

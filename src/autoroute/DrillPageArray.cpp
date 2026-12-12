@@ -120,11 +120,11 @@ std::vector<DrillPage*> DrillPageArray::overlapping_pages(const geometry::planar
         {
             // Java shape.intersection(page.shape): a box stays a box, an octagon an octagon.
             int intersection_dimension;
-            if (const auto* box = dynamic_cast<const IntBox*>(&p_shape))
+            if (const auto* box = tile_cast<IntBox>(&p_shape))
             {
                 intersection_dimension = box->intersection(pages_[j][i]->shape).dimension();
             }
-            else if (const auto* oct = dynamic_cast<const geometry::planar::IntOctagon*>(&p_shape))
+            else if (const auto* oct = geometry::planar::tile_cast<geometry::planar::IntOctagon>(&p_shape))
             {
                 intersection_dimension = oct->intersection(pages_[j][i]->shape).dimension();
             }

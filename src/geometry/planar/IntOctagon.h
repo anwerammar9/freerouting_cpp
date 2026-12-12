@@ -16,9 +16,12 @@ namespace planar {
 
 class Simplex;
 
-class IntOctagon : public RegularTileShape
+class IntOctagon final : public RegularTileShape
 {
 public:
+    static constexpr TileKind KIND = TileKind::INT_OCTAGON;
+    TileKind tile_kind() const override { return KIND; }
+
     // Java parity: leftX, bottomY, rightX, topY, upperLeftDiagonalX,
     // lowerRightDiagonalX, lowerLeftDiagonalX, upperRightDiagonalX
     int64_t left;

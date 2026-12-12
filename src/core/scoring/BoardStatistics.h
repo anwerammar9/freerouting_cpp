@@ -143,6 +143,14 @@ public:
 
     BoardStatistics(board::RoutingBoard* board);
     BoardStatistics(board::RoutingBoard* board, const std::string& unit);
+    /**
+     * Java BoardStatistics(board, unit, includeClearanceViolations[, includeConnections]): without
+     * clearance violations the counts stay 0 (the batch optimizer, fanout and pass progress use
+     * this: a whole-board clearance check per call would dominate their run time); without
+     * connections the incomplete counts stay 0. An empty unit is Java's null (mm).
+     */
+    BoardStatistics(board::RoutingBoard* board, const std::string& unit, bool include_clearance_violations,
+        bool include_connections = true);
     BoardStatistics(const std::string& data, FileFormat format);
 
     float calculateScore(const settings::RoutingCostSettings& scoringSettings);
@@ -211,7 +219,8 @@ public:
     int clearance_violation_router_introduced_count() const { return clearanceViolations_.routerIntroducedCount; }
 
 private:
-    void init_from_board(board::RoutingBoard* board, const std::string& unit);
+    void init_from_board(board::RoutingBoard* board, const std::string& unit,
+        bool include_clearance_violations = true, bool include_connections = true);
 
     float get_legacy_normalized_score(const settings::RoutingCostSettings& scoring_settings);
     float get_v2_router_score(const settings::RouterScoreSettings& settings);

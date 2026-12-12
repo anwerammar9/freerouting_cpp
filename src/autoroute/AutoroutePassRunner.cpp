@@ -61,7 +61,7 @@ void log_ripped_items(board::Item* current_item, int net_index, const board::Ite
                               + ", ripupCost=" + std::to_string(ripup_cost);
         std::string impacted = "Net #" + std::to_string(current_item->get_net_no(net_index))
                                + ",Item #" + std::to_string(current_item->get_id());
-        logger::FRLogger::instance().trace("BatchAutorouter.autoroute_pass", "compare_trace_ripped_item",
+        FR_TRACE("BatchAutorouter.autoroute_pass", "compare_trace_ripped_item",
                                            message, impacted);
     }
 }
@@ -93,7 +93,7 @@ void log_trace_route_comparison(board::RoutingBoard* board, board::Item* current
     std::string impacted = "Net #" + std::to_string(current_item->get_net_no(net_index))
                            + ",Item #" + std::to_string(current_item->get_id())
                            + ",Type=" + item_simple_name(current_item);
-    logger::FRLogger::instance().trace("BatchAutorouter.autoroute_pass", "compare_trace_route_item", message,
+    FR_TRACE("BatchAutorouter.autoroute_pass", "compare_trace_route_item", message,
                                        impacted);
 }
 
@@ -131,7 +131,7 @@ void log_incomplete_details(int pass_no, int items_to_go_count, drc::DesignRules
 // Port of Java AutoroutePassRunner.logTailRemoval (lines 527-534).
 void log_tail_removal(int pass_no, int incomplete_count, bool before)
 {
-    logger::FRLogger::instance().trace(
+    FR_TRACE(
         "BatchAutorouter.autoroute_pass", "compare_trace_remove_tails",
         "Incompletes " + std::string(before ? "before" : "after")
             + " remove_tails=" + std::to_string(incomplete_count),

@@ -101,7 +101,7 @@ AutorouteAttemptResult AutorouteConnectionRouter::route(
         // Board snapshot for strict-DRC rollback (needs T420 deep_copy — skipped until then).
         // Java: byte[] strictDrcBoardSnapshot = isStrictPass ? router.board.serialize(false) : null;
 
-        logger::FRLogger::instance().trace(
+        FR_TRACE(
             "compare_trace_opt_changed_area_before net=" + std::to_string(route_net_no)
                 + ", maxItemId=" + std::to_string(board->get_max_generated_id()));
 
@@ -111,7 +111,7 @@ AutorouteAttemptResult AutorouteConnectionRouter::route(
         if (autoroute_result.state == AutorouteAttemptState::ROUTED)
         {
             int max_item_id_before_opt = board->get_max_generated_id();
-            logger::FRLogger::instance().trace(
+            FR_TRACE(
                 "compare_trace_opt_changed_area_before net=" + std::to_string(route_net_no)
                     + ", maxItemId=" + std::to_string(max_item_id_before_opt));
 
@@ -125,7 +125,7 @@ AutorouteAttemptResult AutorouteConnectionRouter::route(
                 TIME_LIMIT_TO_PREVENT_ENDLESS_LOOP);
 
             int max_item_id_after_opt = board->get_max_generated_id();
-            logger::FRLogger::instance().trace(
+            FR_TRACE(
                 "compare_trace_opt_changed_area_after net=" + std::to_string(route_net_no)
                     + ", maxItemId=" + std::to_string(max_item_id_after_opt)
                     + ", delta=" + std::to_string(max_item_id_after_opt - max_item_id_before_opt));
@@ -285,7 +285,7 @@ std::optional<AutorouteAttemptResult> AutorouteConnectionRouter::apply_strict_dr
 
     if (rejection.has_value())
     {
-        logger::FRLogger::instance().trace(
+        FR_TRACE(
             "AutorouteConnectionRouter.apply_strict_drc: strict_drc_rejection"
                 + std::string(", pass=") + std::to_string(ripup_pass_no)
                 + ", net=" + std::to_string(route_net_no)

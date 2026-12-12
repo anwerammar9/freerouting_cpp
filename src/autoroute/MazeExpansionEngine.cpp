@@ -296,7 +296,7 @@ void MazeExpansionEngine::expand_to_drills_of_page(const MazeListElement& p_from
                 first_mismatch_logged = true;
                 // Java logs System.identityHashCode of both rooms; the C++ port
                 // logs the addresses of the rooms instead.
-                logger::FRLogger::instance().trace(std::string("FANOUT_DIAG event=first_room_mismatch_detail")
+                FR_TRACE(std::string("FANOUT_DIAG event=first_room_mismatch_detail")
                     + ", pin=" + fanout_diagnostics.label_for_log() + ", net="
                     + std::to_string(ctrl.net_no) + ", drillLocation=" + current_drill->location.to_string()
                     + ", expansion_room_id="

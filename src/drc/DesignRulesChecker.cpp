@@ -500,7 +500,7 @@ std::unique_ptr<DrcReport> DesignRulesChecker::generate_report(const std::string
 
     // Get all clearance violations
     auto violations = get_all_clearance_violations();
-    logger::FRLogger::instance().trace("DRC check started: total_clearance_violations="
+    FR_TRACE("DRC check started: total_clearance_violations="
         + std::to_string(violations.size()) + ", coordinate_unit=" + p_coordinate_unit
         + ", source_file=" + p_source_file);
 
@@ -509,13 +509,13 @@ std::unique_ptr<DrcReport> DesignRulesChecker::generate_report(const std::string
         auto drc_violation = convert_to_drc_violation(violation.get(), p_coordinate_unit);
         report->add_violation(drc_violation);
 
-        logger::FRLogger::instance().trace("DRC violation: type=clearance, layer="
+        FR_TRACE("DRC violation: type=clearance, layer="
             + std::to_string(violation->get_layer()));
     }
 
     // Get all unconnected items
     auto unconnected_items = get_all_unconnected_items();
-    logger::FRLogger::instance().trace("Unconnected items found: count="
+    FR_TRACE("Unconnected items found: count="
         + std::to_string(unconnected_items.size()));
 
     for (const UnconnectedItems& unconnected_item : unconnected_items)
@@ -547,7 +547,7 @@ std::unique_ptr<DrcReport> DesignRulesChecker::generate_report(const std::string
         }
     }
 
-    logger::FRLogger::instance().trace("DRC check completed: total_violations="
+    FR_TRACE("DRC check completed: total_violations="
         + std::to_string(report->violations.size()) + ", total_unconnected="
         + std::to_string(report->unconnected_items.size()) + ", total_zone_islands="
         + std::to_string(zone_violations.size()));
@@ -898,7 +898,7 @@ void DesignRulesChecker::calculate_all_incompletes()
         }
         max_connections += std::max(0, endpoint_count - 1);
     }
-    logger::FRLogger::instance().trace("Calculated maxConnections=" + std::to_string(max_connections)
+    FR_TRACE("Calculated maxConnections=" + std::to_string(max_connections)
         + ", total_items=" + std::to_string(total_items) + ", netCount="
         + std::to_string(max_net_no));
 
@@ -938,7 +938,7 @@ int DesignRulesChecker::get_incomplete_count()
     {
         result += net_incompletes->count();
     }
-    logger::FRLogger::instance().trace("Total incomplete count: " + std::to_string(result));
+    FR_TRACE("Total incomplete count: " + std::to_string(result));
     return result;
 }
 

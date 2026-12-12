@@ -41,7 +41,7 @@ std::set<MinAreaTree::Leaf*, MinAreaTree::LeafLess> MinAreaTree::overlaps(const 
         }
         if (curr_node->bounding_shape->intersects(p_shape))
         {
-            if (Leaf* leaf = dynamic_cast<Leaf*>(curr_node))
+            if (Leaf* leaf = curr_node->as_leaf())
             {
                 found_overlaps.insert(leaf);
             }
@@ -105,7 +105,7 @@ MinAreaTree::Leaf* MinAreaTree::position_locate(TreeNode* p_curr_node, const Lea
 {
     TreeNode* curr_node = p_curr_node;
 
-    while (dynamic_cast<Leaf*>(curr_node) == nullptr)
+    while (curr_node->as_leaf() == nullptr)
     {
         InnerNode* curr_inner_node = static_cast<InnerNode*>(curr_node);
         curr_inner_node->bounding_shape =

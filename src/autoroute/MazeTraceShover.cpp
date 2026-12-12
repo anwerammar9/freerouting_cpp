@@ -165,7 +165,7 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
             // diagonalCornerSegment() here and throws. An empty from door
             // shape cannot be shoved, so the search continues with the other
             // door sections instead.
-            FRLogger::instance().trace(
+            FR_TRACE(
                 "MazeTraceShover.check_shove_trace_line: from door shape is empty");
             return true;
         }
@@ -352,7 +352,7 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
             std::optional<FloatLine> current_door_segment = current_door_shape->diagonal_corner_segment();
             if (!current_door_segment.has_value())
             {
-                FRLogger::instance().trace(
+                FR_TRACE(
                     "MazeTraceShover.check_shove_trace_line: door shape is empty");
                 continue;
             }
