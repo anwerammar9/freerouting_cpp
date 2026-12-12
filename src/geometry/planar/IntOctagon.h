@@ -159,6 +159,19 @@ inline bool IntOctagon::intersects(const IntOctagon& p_other) const
     return std::max(p_other.left_top, left_top) <= std::min(p_other.right_bottom, right_bottom);
 }
 
+/**
+ * p_shape.intersects(p_octagon) without a virtual call when p_shape is an octagon (the bounding
+ * shapes of a 45 degree search tree). C++ only.
+ */
+inline bool tile_intersects(const RegularTileShape& p_shape, const IntOctagon& p_octagon)
+{
+    if (const IntOctagon* shape_octagon = tile_cast<IntOctagon>(&p_shape))
+    {
+        return shape_octagon->intersects(p_octagon);
+    }
+    return p_shape.intersects(p_octagon);
+}
+
 } // namespace planar
 } // namespace geometry
 } // namespace freerouting

@@ -598,7 +598,7 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree::complete_shape
             TreeNode* current_node = stack.back();
             stack.pop_back();
             if (current_node->bounding_shape != nullptr
-                && current_node->bounding_shape->intersects(bounding_shape))
+                && fp::tile_intersects(*current_node->bounding_shape, bounding_shape))
             {
                 if (auto* leaf = current_node->as_leaf())
                 {
@@ -1421,12 +1421,14 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree45Degree::comple
 
     std::vector<TreeNode*> stack;
     stack.push_back(root);
+    // Reused for every obstacle leaf: cleared, it keeps the capacity of the last result.
+    std::vector<CompleteShapePiece> new_result;
     while (!stack.empty())
     {
         TreeNode* curr_node = stack.back();
         stack.pop_back();
         if (curr_node == nullptr || curr_node->bounding_shape == nullptr
-            || !curr_node->bounding_shape->intersects(bounding_shape))
+            || !fp::tile_intersects(*curr_node->bounding_shape, bounding_shape))
         {
             continue;
         }
@@ -1455,7 +1457,7 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree45Degree::comple
             continue;
         }
         const fp::IntOctagon curr_object_shape = curr_tree_shape->bounding_octagon();
-        std::vector<CompleteShapePiece> new_result;
+        new_result.clear();
         fp::IntOctagon new_bounding_shape = fp::IntOctagon::EMPTY;
         for (CompleteShapePiece& curr_room : result)
         {
@@ -1490,7 +1492,7 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree45Degree::comple
                 new_result.push_back(std::move(curr_room));
             }
         }
-        result = std::move(new_result);
+        result.swap(new_result);
         bounding_shape = new_bounding_shape;
     }
 

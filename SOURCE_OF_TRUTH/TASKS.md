@@ -1616,6 +1616,13 @@ RAM, ~1.3 GB free: fixed `-Xmx` for Java, no builds in parallel), report in-prog
     Pin, ConductionArea, Item and the room classes (virtual as_...() accessors, exact dynamic_cast results);
     calculate_neighbours uses Java's bounding_octagon() without to_Simplex(). Callgrind Issue558 13.7 -> 11.3 G;
     wall Issue558 4.9 -> 3.4 s, Issue034 32.8 (round 2) -> 12.2 s. Parity 5/5 (also with verify on), ctest 1415/1415.
+  - result (round 5): Simplex move constructor (Simplex(const Simplex&) suppressed the implicit one, so every
+    returned Simplex copied its lines) and Simplex(std::vector<Line>&&); remove_redundant_lines keeps its side flags
+    on the stack and builds the result in place; complete_shape (45 degree) reuses its piece vector and tests the
+    node octagons inline (tile_intersects); MinAreaTree::overlaps reserves its result. Callgrind Issue558 11.3 -> 10.1 G
+    (13.7 G before round 4). Benchmark (single core, round 4 binary): SES byte-identical to the original C++ build
+    on all 10 benchmark boards; wall vs the original C++: BBD_Mars-64 408 -> 133 s, Issue070 571 -> 237 s,
+    DAC2020_bm11 78 -> 31 s, Issue034 32 -> 11 s, Issue558 11 -> 3 s. Parity 5/5 (also with verify on), ctest 1415/1415.
 - [ ] T810 | deps: T809,T804,T423 | Final benchmark run (st + mt, all tiers that pass G4) and write-up in docs/migration/BENCHMARK.md
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T810)
 

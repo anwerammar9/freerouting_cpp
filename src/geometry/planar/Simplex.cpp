@@ -8,6 +8,7 @@
 #include "logger/FRLogger.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -29,6 +30,11 @@ const Simplex Simplex::EMPTY{std::vector<Line>()};
 
 Simplex::Simplex(const std::vector<Line>& p_lines)
     : TileShape(KIND), lines(p_lines)
+{
+}
+
+Simplex::Simplex(std::vector<Line>&& p_lines)
+    : TileShape(KIND), lines(std::move(p_lines))
 {
 }
 
@@ -373,7 +379,7 @@ Simplex Simplex::translate_by(const IntVector& p_vector) const
     new_lines.reserve(lines.size());
     for (auto& l : lines)
         new_lines.push_back(l.translate_by(p_vector));
-    return Simplex(new_lines);
+    return Simplex(std::move(new_lines));
 }
 
 Simplex Simplex::offset(double p_width) const
@@ -429,7 +435,7 @@ Simplex Simplex::intersection(const Simplex& p_other) const
     for (auto& l : p_other.lines) new_lines.push_back(l);
     std::sort(new_lines.begin(), new_lines.end(),
         [](const Line& a, const Line& b) { return a.compare_by_direction(b) < 0; });
-    Simplex result(new_lines);
+    Simplex result(std::move(new_lines));
     return result.remove_redundant_lines();
 }
 
@@ -452,7 +458,7 @@ Simplex Simplex::remove_border_line(int p_no) const
     new_lines.reserve(lines.size() - 1);
     for (int i = 0; i < static_cast<int>(lines.size()); i++)
         if (i != p_no) new_lines.push_back(lines[i]);
-    return Simplex(new_lines);
+    return Simplex(std::move(new_lines));
 }
 
 int Simplex::index_of_right_most_corner(const IntPoint& p_from_point) const
@@ -809,7 +815,20 @@ Simplex Simplex::remove_redundant_lines() const
     }
     int new_length = static_cast<int>(line_arr.size());
 
-    std::vector<Side> intersection_sides(new_length, Side::NO_SIDE);
+    // The side flags, on the stack for the usual shapes (at most 16 lines). C++ only.
+    std::array<Side, 16> small_sides;
+    std::vector<Side> large_sides;
+    Side* intersection_sides;
+    if (new_length <= static_cast<int>(small_sides.size()))
+    {
+        small_sides.fill(Side::NO_SIDE);
+        intersection_sides = small_sides.data();
+    }
+    else
+    {
+        large_sides.assign(static_cast<size_t>(new_length), Side::NO_SIDE);
+        intersection_sides = large_sides.data();
+    }
 
     bool try_again = new_length > 2;
     int index_of_last_removed = new_length;
@@ -915,8 +934,8 @@ Simplex Simplex::remove_redundant_lines() const
 
     if (new_length == orig_len) return *this;
     if (new_length == 0) return EMPTY;
-    std::vector<Line> result(line_arr.begin(), line_arr.begin() + new_length);
-    return Simplex(result);
+    line_arr.erase(line_arr.begin() + new_length, line_arr.end());
+    return Simplex(std::move(line_arr));
 }
 
 std::string Simplex::to_string() const

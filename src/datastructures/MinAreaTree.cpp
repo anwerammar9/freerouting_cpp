@@ -30,6 +30,7 @@ MinAreaTree::LeafList MinAreaTree::overlaps(const RegularTileShape& p_shape)
     // The search shape and the bounding shapes of a 45 degree tree are octagons: test them
     // inline instead of through two virtual calls per node.
     const IntOctagon* shape_octagon = geometry::planar::tile_cast<IntOctagon>(&p_shape);
+    found_overlaps.reserve(32);
     this->node_stack.clear();
     this->node_stack.push_back(this->root);
     TreeNode* curr_node = nullptr;

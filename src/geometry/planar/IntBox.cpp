@@ -616,7 +616,7 @@ Simplex IntBox::to_Simplex() const
         line_arr.emplace_back(IntPoint(ur.x, ur.y), IntPoint(ur.x - 1, ur.y));   // top-left
         line_arr.emplace_back(IntPoint(ll.x, ll.y), IntPoint(ll.x, ll.y - 1));   // left-down
     }
-    return Simplex(line_arr);
+    return Simplex(std::move(line_arr));
 }
 
 FloatPoint IntBox::nearest_point(const FloatPoint& p_from_point) const

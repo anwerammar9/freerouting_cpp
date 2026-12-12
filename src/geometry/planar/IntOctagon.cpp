@@ -974,7 +974,7 @@ Simplex IntOctagon::to_Simplex() const
     {
         line_arr.push_back(border_line(i));
     }
-    Simplex curr_simplex(line_arr);
+    Simplex curr_simplex(std::move(line_arr));
     return curr_simplex.remove_redundant_lines();
 }
 

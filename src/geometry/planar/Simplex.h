@@ -19,7 +19,9 @@ public:
     std::vector<Line> lines;
 
     explicit Simplex(const std::vector<Line>& p_lines);
+    explicit Simplex(std::vector<Line>&& p_lines);
     Simplex(const Simplex&) = default;
+    Simplex(Simplex&&) = default;
     Simplex& operator=(const Simplex&) = default;
     Simplex& operator=(Simplex&&) = default;
 

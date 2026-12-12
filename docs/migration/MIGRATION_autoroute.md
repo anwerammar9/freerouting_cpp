@@ -1335,3 +1335,16 @@ baseline 927.13 vs 924.09), so the optimizer finds improvements and never stops 
 
 Callgrind on Issue558 (optimizer off): 13.7 G instructions before round 4, 11.3 G after. Wall time with the
 optimizer: Issue558 10.7 s after round 2, 4.9 s after round 3, 3.4 s after round 4; Issue034 32.8 s → 12.2 s.
+
+## T809 round 5 (2026-12-12)
+
+- `Simplex` had a user-declared copy constructor and so no implicit move constructor: every `Simplex` returned by
+  value copied its line vector. Added `Simplex(Simplex&&) = default` and `Simplex(std::vector<Line>&&)`; local line
+  vectors are moved into the result (`to_Simplex`, `intersection`, `translate_by`, `remove_border_line`,
+  `IntBox::to_Simplex`).
+- `Simplex::remove_redundant_lines`: side flags in a stack array up to 16 lines, result built in place.
+- `ShapeSearchTree45Degree::complete_shape`: one piece vector reused per obstacle leaf (`swap` + `clear`), node test
+  through `tile_intersects` (octagon against octagon inline).
+
+Callgrind Issue558 (optimizer off): 13.7 G (before round 4), 11.3 G, now 10.1 G. A 10-board single-core benchmark
+of the round-4 binary gives SES files byte-identical to the original C++ build on every board.
