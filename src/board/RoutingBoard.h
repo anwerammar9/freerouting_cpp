@@ -122,15 +122,34 @@ public:
                                                 datastructures::Stoppable* p_stoppable,
                                                 datastructures::TimeLimit* p_time_limit);
 
-    void add_item(Item* p_item);
+    /**
+     * Adds p_item to the item list only (no search tree entries) and takes ownership of it (T618b: the board owns
+     * every item in its item list). Returns the added item.
+     */
+    Item* add_item(std::unique_ptr<Item> p_item);
 
     /**
      * Removes p_item from the board: notifies the change path, evicts the
      * search tree entries and unlinks the item list entry. Items with
      * is_deletion_forbidden() are kept. Mirrors Java
      * BoardItemRepository.removeItem(Item).
+     *
+     * T618b: the board keeps owning a removed item (see release_removed_items), so p_item stays valid for the caller.
      */
     void remove_item(Item* p_item);
+
+    /**
+     * Frees the items removed from this board so far (T618b). Java leaves a removed item to the garbage collector;
+     * the C++ keeps it until this call or the destruction of the board, because removed items stay in use after
+     * remove_item: callers read them (ripped item lists and their log, remove_if_cycle, the optimizer's ripped
+     * item), and the rooms and drills of a live AutorouteEngine still point at them (gotcha 50).
+     * Call it only where no AutorouteEngine of this board is alive and nothing holds a removed item: between two
+     * passes of the batch autorouter.
+     */
+    void release_removed_items();
+
+    /** The number of removed items the board still owns (T618b, see release_removed_items). */
+    int removed_item_count() const { return static_cast<int>(removed_items_.size()); }
 
     // Creates a new PolylineTrace through p_points on p_layer and adds it to
     // the board. Returns the created trace, or nullptr on failure.
@@ -230,7 +249,7 @@ public:
      * The board items in Java item-list order: descending item id (newest first). Java
      * Item.compareTo returns other.id - this.id and the item list is a ConcurrentSkipListMap.
      */
-    std::vector<Item*> get_items() const override { return std::vector<Item*>(items_.rbegin(), items_.rend()); }
+    std::vector<Item*> get_items() const override;
     Item* get_item(int p_index) const;
 
     // Search tree manager access
@@ -454,9 +473,10 @@ public:
     /**
      * Inserts p_item into the board: item list, search trees, autoroute
      * database update. A clearance class out of range is reset to 0 with a
-     * warning. Port of Java BoardItemRepository.insertItem.
+     * warning. Port of Java BoardItemRepository.insertItem. The board takes
+     * ownership of p_item (T618b); returns the inserted item.
      */
-    void insert_item(Item* p_item);
+    Item* insert_item(std::unique_ptr<Item> p_item);
     /** Java BasicBoard.insertPin: the padstack comes from the component package. */
     Pin* insert_pin(int p_component_id, int p_pin_index, const std::vector<int>& p_net_nos, int p_clearance_class,
         FixedState p_fixed_state);
@@ -524,10 +544,16 @@ private:
     Communication* board_communication_ = nullptr;
     /** Shared with deep copies (BoardHistory snapshots), which may outlive the original board. */
     std::shared_ptr<Communication> owned_communication_;
-    /** Kept sorted by ascending item id; iterate it in reverse for Java's (descending id) order. */
-    std::vector<Item*> items_;
-    void add_to_item_list(Item* p_item);
-    void remove_from_item_list(Item* p_item);
+    /**
+     * The items on the board, owned by the board (T618b). Kept sorted by ascending item id; iterate it in reverse
+     * for Java's (descending id) order.
+     */
+    std::vector<std::unique_ptr<Item>> items_;
+    /** The items removed from the board, still owned by it until release_removed_items() (T618b). */
+    std::vector<std::unique_ptr<Item>> removed_items_;
+    Item* add_to_item_list(std::unique_ptr<Item> p_item);
+    /** Unlinks p_item from the item list and returns its owner (nullptr if p_item is not in the list). */
+    std::unique_ptr<Item> take_from_item_list(Item* p_item);
     std::shared_ptr<Components> components_;
     std::shared_ptr<BoardLibrary> library_;
     std::unique_ptr<autoroute::RoutingFailureLog> failure_log_;

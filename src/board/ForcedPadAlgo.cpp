@@ -147,7 +147,8 @@ ForcedPadAlgo::CheckDrillResult ForcedPadAlgo::check_forced_pad(const geometry::
 
     while (true)
     {
-        PolylineTrace* curr_substitute_trace = shape_entries.next_substitute_trace_piece();
+        // T618b: the piece is only inspected, never inserted; it dies at the end of the iteration.
+        std::unique_ptr<PolylineTrace> curr_substitute_trace = shape_entries.next_substitute_trace_piece();
         if (curr_substitute_trace == nullptr)
         {
             break;
@@ -268,7 +269,9 @@ bool ForcedPadAlgo::forced_pad(const geometry::planar::TileShape& p_pad_shape,
 
     while (true)
     {
-        PolylineTrace* curr_substitute_trace = shape_entries.next_substitute_trace_piece();
+        // T618b: owned here until insert_item hands it to the board; a skipped or failed piece dies here.
+        std::unique_ptr<PolylineTrace> curr_substitute_trace_owner = shape_entries.next_substitute_trace_piece();
+        PolylineTrace* curr_substitute_trace = curr_substitute_trace_owner.get();
         if (curr_substitute_trace == nullptr)
         {
             break;
@@ -308,7 +311,7 @@ bool ForcedPadAlgo::forced_pad(const geometry::planar::TileShape& p_pad_shape,
 
         // Java board.insertItem(): the item list and the search trees (T611f: the piece was only put
         // into the item list, so later tree searches never saw it).
-        board_->insert_item(curr_substitute_trace);
+        board_->insert_item(std::move(curr_substitute_trace_owner));
 
         // Java: optArea = board.changedArea.getArea(layer), if there is a changed area.
         std::optional<geometry::planar::IntOctagon> changed_area_layer;

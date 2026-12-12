@@ -47,14 +47,14 @@ board::Pin* insert_pin(board::RoutingBoard* p_board,
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
     const int64_t half = p_pad_half_width;
-    padstack->add_shape(0, new geometry::planar::PolygonShape(
+    padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(
         std::vector<geometry::planar::IntPoint>{
             {-half, -half},
             {half, -half},
             {half, half},
             {-half, half}}));
     pin->set_padstack(padstack);
-    p_board->insert_item(pin);
+    p_board->insert_item(std::unique_ptr<board::Pin>(pin));
     return pin;
 }
 

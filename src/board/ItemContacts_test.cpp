@@ -52,7 +52,7 @@ Via* insert_via(RoutingBoard* p_board, const geometry::planar::IntPoint& p_cente
     padstack->set_to_layer(1);
     // Pad shape is relative to the via center; kept alive by the leaky
     // padstack (the test does not query it after the board is destroyed).
-    padstack->add_shape(0, new geometry::planar::PolygonShape(
+    padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(
         std::vector<geometry::planar::IntPoint>{
             {static_cast<int64_t>(-p_pad_half_width), static_cast<int64_t>(-p_pad_half_width)},
             {static_cast<int64_t>(p_pad_half_width), static_cast<int64_t>(-p_pad_half_width)},
@@ -66,7 +66,7 @@ Via* insert_via(RoutingBoard* p_board, const geometry::planar::IntPoint& p_cente
         p_center.x - p_pad_half_width, p_center.y - p_pad_half_width,
         p_center.x + p_pad_half_width, p_center.y + p_pad_half_width));
     p_board->get_search_tree_manager()->insert(via);
-    p_board->add_item(via);
+    p_board->add_item(std::unique_ptr<Via>(via));
     return via;
 }
 
@@ -80,7 +80,7 @@ ConductionArea* insert_conduction_area(RoutingBoard* p_board,
                                     p_component_no, "conduction", false, FixedState::NOT_FIXED,
                                     p_board);
     p_board->get_search_tree_manager()->insert(area);
-    p_board->add_item(area);
+    p_board->add_item(std::unique_ptr<ConductionArea>(area));
     return area;
 }
 
@@ -102,7 +102,7 @@ Pin* insert_smd_pin(RoutingBoard* p_board, const geometry::planar::IntPoint& p_c
     auto* padstack = new Padstack("p1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
-    padstack->add_shape(0, new geometry::planar::PolygonShape(
+    padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(
         std::vector<geometry::planar::IntPoint>{
             {static_cast<int64_t>(-p_pad_half_width), static_cast<int64_t>(-p_pad_half_width)},
             {static_cast<int64_t>(p_pad_half_width), static_cast<int64_t>(-p_pad_half_width)},
@@ -113,7 +113,7 @@ Pin* insert_smd_pin(RoutingBoard* p_board, const geometry::planar::IntPoint& p_c
         p_center.x - p_pad_half_width, p_center.y - p_pad_half_width,
         p_center.x + p_pad_half_width, p_center.y + p_pad_half_width));
     p_board->get_search_tree_manager()->insert(pin);
-    p_board->add_item(pin);
+    p_board->add_item(std::unique_ptr<Pin>(pin));
     return pin;
 }
 

@@ -48,7 +48,7 @@ Via* insert_via(RoutingBoard* p_board, const fp::IntPoint& p_center)
     auto* via = new Via(make_via_padstack(), p_center, {1}, 1, p_board->generate_item_id(), 0,
                         FixedState::NOT_FIXED, true, p_board);
     p_board->get_search_tree_manager()->insert(via);
-    p_board->add_item(via);
+    p_board->add_item(std::unique_ptr<Via>(via));
     return via;
 }
 

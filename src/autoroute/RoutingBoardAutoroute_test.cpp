@@ -50,14 +50,14 @@ Pin* insert_smd_pin(RoutingBoard* p_board, const geometry::planar::IntPoint& p_c
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
     const int64_t half = p_pad_half_width;
-    padstack->add_shape(0, new geometry::planar::PolygonShape(
+    padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(
         std::vector<geometry::planar::IntPoint>{
             { -half, -half }, { half, -half }, { half, half }, { -half, half } }));
     pin->set_padstack(padstack);
     pin->set_bounding_box(geometry::planar::IntBox(
         p_center.x - half, p_center.y - half, p_center.x + half, p_center.y + half));
     p_board->get_search_tree_manager()->insert(pin);
-    p_board->add_item(pin);
+    p_board->add_item(std::unique_ptr<Pin>(pin));
     return pin;
 }
 
@@ -76,7 +76,7 @@ ConductionArea* insert_conduction_area(RoutingBoard* p_board,
         p_nets, 1, p_board->generate_item_id(), 0, "conduction", false, FixedState::NOT_FIXED,
         p_board);
     p_board->get_search_tree_manager()->insert(area);
-    p_board->add_item(area);
+    p_board->add_item(std::unique_ptr<ConductionArea>(area));
     return area;
 }
 
@@ -99,7 +99,7 @@ TEST(RoutingBoardAutorouteTest, NonConnectableItemIsNotConnectable)
         geometry::planar::IntVector(0, 0), 0.0, false, 1, board->generate_item_id(), 5,
         "comp_keepout", FixedState::NOT_FIXED, board.get());
     board->get_search_tree_manager()->insert(keepout);
-    board->add_item(keepout);
+    board->add_item(std::unique_ptr<ComponentObstacleArea>(keepout));
 
     settings::RouterSettings router_settings(2);
     const auto result = board->autoroute(keepout, &router_settings, 1, nullptr, nullptr);
@@ -117,7 +117,7 @@ TEST(RoutingBoardAutorouteTest, ItemWithoutNetIsNotConnectable)
     auto* padstack = new Padstack("p1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
-    padstack->add_shape(0, new geometry::planar::PolygonShape(
+    padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(
         std::vector<geometry::planar::IntPoint>{ { -100, -100 }, { 100, -100 },
             { 100, 100 }, { -100, 100 } }));
     pin->set_padstack(padstack);

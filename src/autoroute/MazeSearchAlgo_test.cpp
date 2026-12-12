@@ -76,7 +76,7 @@ board::Pin* insert_tie_pin(board::RoutingBoard* p_board, const geometry::planar:
     auto* padstack = new board::Padstack("p1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
-    padstack->add_shape(0, new geometry::planar::PolygonShape(
+    padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(
         std::vector<geometry::planar::IntPoint>{
             geometry::planar::IntPoint(-p_pad_half_width, -p_pad_half_width),
             geometry::planar::IntPoint(p_pad_half_width, -p_pad_half_width),
@@ -87,7 +87,7 @@ board::Pin* insert_tie_pin(board::RoutingBoard* p_board, const geometry::planar:
         p_center.y - p_pad_half_width, p_center.x + p_pad_half_width,
         p_center.y + p_pad_half_width));
     p_board->get_search_tree_manager()->insert(pin);
-    p_board->add_item(pin);
+    p_board->add_item(std::unique_ptr<board::Pin>(pin));
     return pin;
 }
 

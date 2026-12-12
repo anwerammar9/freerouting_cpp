@@ -80,8 +80,8 @@ std::shared_ptr<fr::rules::ViaRule> make_via_rule()
     padstack->set_to_layer(1);
     const std::vector<fr::geometry::planar::IntPoint> via_corners{
         {-100, -100}, {100, -100}, {100, 100}, {-100, 100}};
-    padstack->add_shape(0, new fr::geometry::planar::PolygonShape(via_corners));
-    padstack->add_shape(1, new fr::geometry::planar::PolygonShape(via_corners));
+    padstack->add_shape(0, std::make_unique<fr::geometry::planar::PolygonShape>(via_corners));
+    padstack->add_shape(1, std::make_unique<fr::geometry::planar::PolygonShape>(via_corners));
 
     auto via_rule = std::make_shared<fr::rules::ViaRule>("rule");
     via_rule->append_via(

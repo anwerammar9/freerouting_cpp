@@ -263,11 +263,11 @@ TEST(PullTightAlgoTest, AnEmptyContactPinSetKeepsPinsAsObstacles)
     auto* padstack = new Padstack("p1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
-    padstack->add_shape(0, new fp::PolygonShape(std::vector<fp::IntPoint>{{-150, -150}, {150, -150}, {150, 150}, {-150, 150}}));
+    padstack->add_shape(0, std::make_unique<fp::PolygonShape>(std::vector<fp::IntPoint>{{-150, -150}, {150, -150}, {150, 150}, {-150, 150}}));
     pin->set_padstack(padstack);
     pin->set_bounding_box(fp::IntBox(850, 850, 1150, 1150));
     board->get_search_tree_manager()->insert(pin);
-    board->add_item(pin);
+    board->add_item(std::unique_ptr<Pin>(pin));
 
     auto algo = PullTightAlgo::get_instance(board.get(), {1}, nullptr, 100, nullptr, -1, nullptr, -1);
     ASSERT_NE(algo, nullptr);

@@ -56,7 +56,14 @@ RoutingBoard::RoutingBoard(const geometry::planar::IntBox& p_bounding_box,
 {
 }
 
-RoutingBoard::~RoutingBoard() = default;
+RoutingBoard::~RoutingBoard()
+{
+    // T618b: the board owns its items and the items removed from it. They die first: before the library and the
+    // components they point at, and before the search trees (BasicBoard), whose inner nodes point at the leaves the
+    // items own. No destructor on either side dereferences the other.
+    removed_items_.clear();
+    items_.clear();
+}
 
 void RoutingBoard::additional_update_after_change(Item* p_item)
 {
@@ -159,46 +166,54 @@ void RoutingBoard::combine_traces(int p_net_no)
     }
 }
 
-void RoutingBoard::add_item(Item* p_item)
+Item* RoutingBoard::add_item(std::unique_ptr<Item> p_item)
 {
-    if (p_item)
+    if (p_item == nullptr)
     {
-        add_to_item_list(p_item);
+        return nullptr;
     }
+    return add_to_item_list(std::move(p_item));
 }
 
-void RoutingBoard::add_to_item_list(Item* p_item)
+Item* RoutingBoard::add_to_item_list(std::unique_ptr<Item> p_item)
 {
     // Ids are generated in increasing order, so appending is the normal case; an item created
     // earlier but inserted later goes to its id position (Java's item list is sorted by id).
-    if (items_.empty() || items_.back()->get_id() < p_item->get_id())
+    Item* result = p_item.get();
+    if (items_.empty() || items_.back()->get_id() < result->get_id())
     {
-        items_.push_back(p_item);
-        return;
+        items_.push_back(std::move(p_item));
+        return result;
     }
-    auto pos = std::lower_bound(items_.begin(), items_.end(), p_item->get_id(),
-        [](const Item* p_entry, int p_id) { return p_entry->get_id() < p_id; });
-    items_.insert(pos, p_item);
+    auto pos = std::lower_bound(items_.begin(), items_.end(), result->get_id(),
+        [](const std::unique_ptr<Item>& p_entry, int p_id) { return p_entry->get_id() < p_id; });
+    items_.insert(pos, std::move(p_item));
+    return result;
 }
 
-void RoutingBoard::remove_from_item_list(Item* p_item)
+std::unique_ptr<Item> RoutingBoard::take_from_item_list(Item* p_item)
 {
     auto pos = std::lower_bound(items_.begin(), items_.end(), p_item->get_id(),
-        [](const Item* p_entry, int p_id) { return p_entry->get_id() < p_id; });
+        [](const std::unique_ptr<Item>& p_entry, int p_id) { return p_entry->get_id() < p_id; });
     for (; pos != items_.end() && (*pos)->get_id() == p_item->get_id(); ++pos)
     {
-        if (*pos == p_item)
+        if (pos->get() == p_item)
         {
+            std::unique_ptr<Item> result = std::move(*pos);
             items_.erase(pos);
-            return;
+            return result;
         }
     }
     // Fallback for items whose id changed after insertion.
-    auto it = std::find(items_.begin(), items_.end(), p_item);
+    auto it = std::find_if(items_.begin(), items_.end(),
+        [p_item](const std::unique_ptr<Item>& p_entry) { return p_entry.get() == p_item; });
     if (it != items_.end())
     {
+        std::unique_ptr<Item> result = std::move(*it);
         items_.erase(it);
+        return result;
     }
+    return nullptr;
 }
 
 void RoutingBoard::remove_item(Item* p_item)
@@ -213,7 +228,38 @@ void RoutingBoard::remove_item(Item* p_item)
     }
     additional_update_after_change(p_item);
     search_tree_manager().remove(p_item);
-    remove_from_item_list(p_item);
+    // T618b: the board keeps owning the removed item until release_removed_items() (Java: the garbage collector).
+    if (std::unique_ptr<Item> removed = take_from_item_list(p_item))
+    {
+        removed_items_.push_back(std::move(removed));
+    }
+}
+
+void RoutingBoard::release_removed_items()
+{
+    if (shove_failing_obstacle_ != nullptr)
+    {
+        for (const auto& removed : removed_items_)
+        {
+            if (removed.get() == shove_failing_obstacle_)
+            {
+                clear_shove_failing_obstacle();
+                break;
+            }
+        }
+    }
+    removed_items_.clear();
+}
+
+std::vector<Item*> RoutingBoard::get_items() const
+{
+    std::vector<Item*> result;
+    result.reserve(items_.size());
+    for (auto it = items_.rbegin(); it != items_.rend(); ++it)
+    {
+        result.push_back(it->get());
+    }
+    return result;
 }
 
 std::vector<Item*> RoutingBoard::get_autoroute_items() const
@@ -313,7 +359,7 @@ Item* RoutingBoard::get_item(int p_index) const
     // Index 0 is the newest item: index loops over the board follow Java's item-list order.
     if (p_index >= 0 && p_index < static_cast<int>(items_.size()))
     {
-        return items_[items_.size() - 1 - static_cast<size_t>(p_index)];
+        return items_[items_.size() - 1 - static_cast<size_t>(p_index)].get();
     }
     return nullptr;
 }
@@ -370,8 +416,7 @@ PolylineTrace* RoutingBoard::add_polyline_trace(const std::vector<geometry::plan
         FixedState::FROM_DESIGN);
 
     PolylineTrace* result = trace.get();
-    add_to_item_list(result);
-    trace.release();
+    add_to_item_list(std::move(trace));
     return result;
 }
 
@@ -426,8 +471,9 @@ bool RoutingBoard::reduce_nets_of_route_items()
     while (something_changed)
     {
         something_changed = false;
-        for (Item* current_item : items_)
+        for (const std::unique_ptr<Item>& current_item_owner : items_)
         {
+            Item* current_item = current_item_owner.get();
             if (current_item->get_net_nos().size() <= 1 || current_item->get_fixed_state() == FixedState::SYSTEM_FIXED)
             {
                 continue;
@@ -516,8 +562,9 @@ void RoutingBoard::change_plane_as_obstacle(bool p_value)
     const bool target_ignore = !p_value;
     bool something_changed = false;
     // Change the isObstacle property of all conduction areas of the board.
-    for (Item* curr_item : items_)
+    for (const std::unique_ptr<Item>& curr_item_owner : items_)
     {
+        Item* curr_item = curr_item_owner.get();
         auto* curr_conduction_area = dynamic_cast<ConductionArea*>(curr_item);
         if (curr_conduction_area == nullptr)
         {
@@ -1074,12 +1121,12 @@ void RoutingBoard::join_graphics_update_box(const geometry::planar::IntBox& p_bo
     // TODO: notify boardgraphics observers once they are ported.
 }
 
-void RoutingBoard::insert_item(Item* p_item)
+Item* RoutingBoard::insert_item(std::unique_ptr<Item> p_item)
 {
     // Port of Java BoardItemRepository.insertItem.
     if (p_item == nullptr)
     {
-        return;
+        return nullptr;
     }
     if (p_item->get_clearance_class() < 0
         || p_item->get_clearance_class() >= get_rules().get_clearance_matrix().get_class_count())
@@ -1088,9 +1135,10 @@ void RoutingBoard::insert_item(Item* p_item)
         p_item->set_clearance_class(0);
     }
     p_item->set_board(this);
-    add_to_item_list(p_item);
-    get_search_tree_manager()->insert(p_item);
-    additional_update_after_change(p_item);
+    Item* item = add_to_item_list(std::move(p_item));
+    get_search_tree_manager()->insert(item);
+    additional_update_after_change(item);
+    return item;
 }
 
 namespace {
@@ -1119,8 +1167,9 @@ std::shared_ptr<geometry::planar::Vector> zero_vector()
 Pin* RoutingBoard::insert_pin(int p_component_id, int p_pin_index, const std::vector<int>& p_net_nos,
     int p_clearance_class, FixedState p_fixed_state)
 {
-    auto* new_pin = new Pin(p_component_id, p_pin_index, p_net_nos, p_clearance_class, generate_item_id(),
-        p_fixed_state, this);
+    auto new_pin_owner = std::make_unique<Pin>(p_component_id, p_pin_index, p_net_nos, p_clearance_class,
+        generate_item_id(), p_fixed_state, this);
+    Pin* new_pin = new_pin_owner.get();
     // Java Pin.getPadstack(): board.library.padstacks.get(component.getPackage().getPin(pinIndex).padstackId)
     const Component* component = components_->get(p_component_id);
     if (component != nullptr && component->get_package() != nullptr)
@@ -1131,7 +1180,7 @@ Pin* RoutingBoard::insert_pin(int p_component_id, int p_pin_index, const std::ve
         }
     }
     new_pin->set_bounding_box(drill_item_bounding_box(*new_pin));
-    insert_item(new_pin);
+    insert_item(std::move(new_pin_owner));
     return new_pin;
 }
 
@@ -1150,11 +1199,10 @@ ObstacleArea* RoutingBoard::insert_obstacle(std::shared_ptr<geometry::planar::Ar
         logger::FRLogger::instance().warn("BasicBoard.insert_obstacle: area is null");
         return nullptr;
     }
-    auto* obs = new ObstacleArea(p_area, p_layer, p_translation, p_rotation_in_degree, p_side_changed,
+    auto obs = std::make_unique<ObstacleArea>(p_area, p_layer, p_translation, p_rotation_in_degree, p_side_changed,
         p_clearance_class, generate_item_id(), p_component_id, p_name, p_fixed_state, this);
     obs->set_bounding_box(obs->bounding_box());
-    insert_item(obs);
-    return obs;
+    return static_cast<ObstacleArea*>(insert_item(std::move(obs)));
 }
 
 ViaObstacleArea* RoutingBoard::insert_via_obstacle(std::shared_ptr<geometry::planar::Area> p_area, int p_layer,
@@ -1172,11 +1220,10 @@ ViaObstacleArea* RoutingBoard::insert_via_obstacle(std::shared_ptr<geometry::pla
         logger::FRLogger::instance().warn("BasicBoard.insert_via_obstacle: area is null");
         return nullptr;
     }
-    auto* obs = new ViaObstacleArea(p_area, p_layer, p_translation, p_rotation_in_degree, p_side_changed,
-        p_clearance_class, generate_item_id(), p_component_id, p_name, p_fixed_state, this);
+    auto obs = std::make_unique<ViaObstacleArea>(p_area, p_layer, p_translation, p_rotation_in_degree,
+        p_side_changed, p_clearance_class, generate_item_id(), p_component_id, p_name, p_fixed_state, this);
     obs->set_bounding_box(obs->bounding_box());
-    insert_item(obs);
-    return obs;
+    return static_cast<ViaObstacleArea*>(insert_item(std::move(obs)));
 }
 
 ComponentObstacleArea* RoutingBoard::insert_component_obstacle(std::shared_ptr<geometry::planar::Area> p_area,
@@ -1195,11 +1242,10 @@ ComponentObstacleArea* RoutingBoard::insert_component_obstacle(std::shared_ptr<g
         logger::FRLogger::instance().warn("BasicBoard.insert_component_obstacle: area is null");
         return nullptr;
     }
-    auto* obs = new ComponentObstacleArea(p_area, p_layer, p_translation, p_rotation_in_degree, p_side_changed,
-        p_clearance_class, generate_item_id(), p_component_id, p_name, p_fixed_state, this);
+    auto obs = std::make_unique<ComponentObstacleArea>(p_area, p_layer, p_translation, p_rotation_in_degree,
+        p_side_changed, p_clearance_class, generate_item_id(), p_component_id, p_name, p_fixed_state, this);
     obs->set_bounding_box(obs->bounding_box());
-    insert_item(obs);
-    return obs;
+    return static_cast<ComponentObstacleArea*>(insert_item(std::move(obs)));
 }
 
 ComponentOutline* RoutingBoard::insert_component_outline(std::shared_ptr<geometry::planar::Area> p_area,
@@ -1216,14 +1262,13 @@ ComponentOutline* RoutingBoard::insert_component_outline(std::shared_ptr<geometr
         logger::FRLogger::instance().warn("BasicBoard.insert_component_outline: area is not bounded");
         return nullptr;
     }
-    auto* outline = new ComponentOutline(p_area, p_is_front, p_translation, p_rotation_in_degree, generate_item_id(),
-        p_component_id, p_fixed_state, this);
+    auto outline = std::make_unique<ComponentOutline>(p_area, p_is_front, p_translation, p_rotation_in_degree,
+        generate_item_id(), p_component_id, p_fixed_state, this);
     if (const auto area = outline->get_area())
     {
         outline->set_bounding_box(area->bounding_box());
     }
-    insert_item(outline);
-    return outline;
+    return static_cast<ComponentOutline*>(insert_item(std::move(outline)));
 }
 
 ConductionArea* RoutingBoard::insert_conduction_area(std::shared_ptr<geometry::planar::Area> p_area, int p_layer,
@@ -1234,19 +1279,18 @@ ConductionArea* RoutingBoard::insert_conduction_area(std::shared_ptr<geometry::p
         logger::FRLogger::instance().warn("BasicBoard.insert_conduction_area: area is null");
         return nullptr;
     }
-    auto* area = new ConductionArea(p_area, p_layer, *zero_vector(), 0, false, p_net_nos, p_clearance_class,
-        generate_item_id(), 0, "", p_is_obstacle, p_fixed_state, this);
+    auto area = std::make_unique<ConductionArea>(p_area, p_layer, *zero_vector(), 0, false, p_net_nos,
+        p_clearance_class, generate_item_id(), 0, "", p_is_obstacle, p_fixed_state, this);
     area->set_bounding_box(area->bounding_box());
-    insert_item(area);
-    return area;
+    return static_cast<ConductionArea*>(insert_item(std::move(area)));
 }
 
 BoardOutline* RoutingBoard::insert_outline(std::vector<std::shared_ptr<geometry::planar::PolylineShape>> p_outline_shapes,
     int p_clearance_class)
 {
-    auto* result = new BoardOutline(std::move(p_outline_shapes), p_clearance_class, generate_item_id(), this);
-    insert_item(result);
-    return result;
+    auto result = std::make_unique<BoardOutline>(std::move(p_outline_shapes), p_clearance_class, generate_item_id(),
+        this);
+    return static_cast<BoardOutline*>(insert_item(std::move(result)));
 }
 
 Via* RoutingBoard::insert_via(Padstack* p_padstack,
@@ -1271,8 +1315,9 @@ Via* RoutingBoard::insert_via(Padstack* p_padstack,
         // Java requires an geometry::planar::IntPoint location; round float locations.
         center = p_center.to_float().round();
     }
-    auto* new_via = new Via(p_padstack, center, p_net_no_arr, p_clearance_class, generate_item_id(), 0,
-                            p_fixed_state, p_attach_allowed, this);
+    auto new_via_owner = std::make_unique<Via>(p_padstack, center, p_net_no_arr, p_clearance_class,
+                                               generate_item_id(), 0, p_fixed_state, p_attach_allowed, this);
+    Via* new_via = new_via_owner.get();
 
     // Compute the via bounding box from the padstack shapes, translated to the
     // center. Padstack shapes are stored center-relative (around (0,0)).
@@ -1281,7 +1326,7 @@ Via* RoutingBoard::insert_via(Padstack* p_padstack,
         pad_box.ll.x + center.x, pad_box.ll.y + center.y,
         pad_box.ur.x + center.x, pad_box.ur.y + center.y));
 
-    add_item(new_via);
+    add_item(std::move(new_via_owner));
     // Register the via in the search tree so traces can connect to it and the
     // autorouter can see it as an obstacle/connection point.
     get_search_tree_manager()->insert(new_via);
@@ -1805,13 +1850,13 @@ RoutingBoard::RoutingBoard(const RoutingBoard& source, DeepCopyTag)
     , library_(source.library_)
 {
     // Items are copied below; search trees are rebuilt by insert_item.
-    for (Item* src_item : source.items_)
+    for (const std::unique_ptr<Item>& src_item : source.items_)
     {
         auto copied = src_item->copy(src_item->get_id());
         if (copied)
         {
             copied->set_board(this);
-            insert_item(copied.release());
+            insert_item(std::move(copied));
         }
     }
     set_last_item_id(source.get_max_generated_id());
@@ -1819,8 +1864,8 @@ RoutingBoard::RoutingBoard(const RoutingBoard& source, DeepCopyTag)
     // Java serializes the failure log with the board; its entries refer to the copied items.
     failure_log_ = std::make_unique<autoroute::RoutingFailureLog>(*source.failure_log_, [this](int p_id) -> const Item* {
         auto found = std::lower_bound(items_.begin(), items_.end(), p_id,
-            [](const Item* p_item, int p_item_id) { return p_item->get_id() < p_item_id; });
-        return found != items_.end() && (*found)->get_id() == p_id ? *found : nullptr;
+            [](const std::unique_ptr<Item>& p_item, int p_item_id) { return p_item->get_id() < p_item_id; });
+        return found != items_.end() && (*found)->get_id() == p_id ? found->get() : nullptr;
     });
 }
 
@@ -1842,7 +1887,7 @@ uint64_t RoutingBoard::state_hash() const
     // items_ is sorted ascending; iterate in reverse for descending id order.
     for (auto it = items_.rbegin(); it != items_.rend(); ++it)
     {
-        Item* item = *it;
+        const Item* item = it->get();
         mix(static_cast<uint64_t>(item->get_id()));
         // type tag: 1=via, 2=pin, 3=trace, 4=other
         uint64_t type_tag = item->is_via() ? 1 : item->is_pin() ? 2 : item->is_trace() ? 3 : 4;

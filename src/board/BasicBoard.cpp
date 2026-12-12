@@ -176,22 +176,26 @@ PolylineTrace* BasicBoard::insert_trace_without_cleaning(
     {
         return nullptr;
     }
-    auto* new_trace = new PolylineTrace(p_polyline, p_layer, p_half_width, p_net_no_arr,
-                                        p_clearance_class, generate_item_id(), 0, p_fixed_state);
+    auto new_trace_owner = std::make_unique<PolylineTrace>(p_polyline, p_layer, p_half_width, p_net_no_arr,
+                                                           p_clearance_class, generate_item_id(), 0, p_fixed_state);
+    PolylineTrace* new_trace = new_trace_owner.get();
     if (new_trace->first_corner().to_float() == new_trace->last_corner().to_float()
         && static_cast<int>(p_fixed_state) < static_cast<int>(FixedState::USER_FIXED))
     {
-        delete new_trace;
         return nullptr;
     }
     new_trace->set_board(this);
     search_tree_manager_->insert(new_trace);
-    // Java insert_item registers the trace in the item list as well; keep the
-    // list in sync when the board maintains one. (add_item callers remain
-    // list-only until the tree/list duality is unified.)
+    // Java insert_item registers the trace in the item list as well, and the item list owns the
+    // trace (T618b). It is the RoutingBoard's: every board is a RoutingBoard. (add_item callers
+    // remain list-only until the tree/list duality is unified.)
     if (auto* routing_board = dynamic_cast<RoutingBoard*>(this))
     {
-        routing_board->add_item(new_trace);
+        routing_board->add_item(std::move(new_trace_owner));
+    }
+    else
+    {
+        new_trace_owner.release(); // the search tree refers to it and a BasicBoard alone has no item list
     }
     if (new_trace->nets_normal())
     {

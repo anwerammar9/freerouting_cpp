@@ -249,12 +249,12 @@ TEST(HeadlessBoardManagerPostLoadTest, ReduceNetsOfRouteItemsDropsTheNetOfNoCont
     auto* padstack = new board::Padstack("p1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
-    padstack->add_shape(0, new geometry::planar::PolygonShape(std::vector<geometry::planar::IntPoint>{
+    padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(std::vector<geometry::planar::IntPoint>{
                                {-50, -50}, {50, -50}, {50, 50}, {-50, 50}}));
     pin->set_padstack(padstack);
     pin->set_bounding_box(geometry::planar::IntBox(150, 150, 250, 250));
     board->get_search_tree_manager()->insert(pin);
-    board->add_item(pin);
+    board->add_item(std::unique_ptr<board::Pin>(pin));
     auto polyline = std::make_shared<geometry::planar::Polyline>(geometry::planar::Polyline::from_corners(
         {geometry::planar::IntPoint(200, 200), geometry::planar::IntPoint(4000, 200)}));
     board::PolylineTrace* trace =

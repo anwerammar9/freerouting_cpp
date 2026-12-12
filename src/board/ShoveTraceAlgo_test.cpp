@@ -67,7 +67,7 @@ Pin* insert_smd_pin(RoutingBoard* p_board, const IntPoint& p_center,
     auto* padstack = new Padstack("p1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
-    padstack->add_shape(0, new PolygonShape(std::vector<IntPoint>{
+    padstack->add_shape(0, std::make_unique<PolygonShape>(std::vector<IntPoint>{
                                                {static_cast<int64_t>(-p_pad_half_width),
                                                 static_cast<int64_t>(-p_pad_half_width)},
                                                {static_cast<int64_t>(p_pad_half_width),
@@ -80,7 +80,7 @@ Pin* insert_smd_pin(RoutingBoard* p_board, const IntPoint& p_center,
     pin->set_bounding_box(IntBox(p_center.x - p_pad_half_width, p_center.y - p_pad_half_width,
                                  p_center.x + p_pad_half_width, p_center.y + p_pad_half_width));
     p_board->get_search_tree_manager()->insert(pin);
-    p_board->add_item(pin);
+    p_board->add_item(std::unique_ptr<Pin>(pin));
     return pin;
 }
 
@@ -514,7 +514,7 @@ TEST(ShapeTraceEntriesPieceTest, SubstitutePieceWrapsAroundTheShape)
 
     ASSERT_TRUE(entries.store_items({static_cast<Item*>(obstacle)}, false, true));
     EXPECT_EQ(entries.substitute_trace_count(), 1);
-    std::unique_ptr<PolylineTrace> piece(entries.next_substitute_trace_piece());
+    std::unique_ptr<PolylineTrace> piece = entries.next_substitute_trace_piece();
 
     ASSERT_NE(piece, nullptr);
     // trace line, 3 border lines, trace line
@@ -533,7 +533,7 @@ TEST(ShapeTraceEntriesPieceTest, SubstitutePieceWrapsAroundTheShape)
     }
     // The piece is not on the board, the caller inserts it after the recursion.
     EXPECT_FALSE(piece->is_on_board());
-    EXPECT_EQ(entries.next_substitute_trace_piece(), nullptr);
+    EXPECT_EQ(entries.next_substitute_trace_piece().get(), nullptr);
 }
 
 /**
@@ -565,9 +565,9 @@ TEST(ShapeTraceEntriesPieceTest, PieceWithEdgeNumbersPastTheEdgeCountIsReturned)
     EXPECT_EQ(entries.substitute_trace_count(), 2);
 
     std::vector<std::unique_ptr<PolylineTrace>> pieces;
-    while (PolylineTrace* piece = entries.next_substitute_trace_piece())
+    while (std::unique_ptr<PolylineTrace> piece = entries.next_substitute_trace_piece())
     {
-        pieces.emplace_back(piece);
+        pieces.push_back(std::move(piece));
     }
     ASSERT_EQ(pieces.size(), 2u);
     const auto u_piece = std::find_if(pieces.begin(), pieces.end(),
@@ -634,7 +634,7 @@ TEST(ShoveTraceAlgoInsertTest, InsertFailsWhenAViaCannotBeShoved)
     auto* padstack = new Padstack("v1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(1);
-    padstack->add_shape(0, new PolygonShape(std::vector<IntPoint>{
+    padstack->add_shape(0, std::make_unique<PolygonShape>(std::vector<IntPoint>{
                                               {-100, -100},
                                               {100, -100},
                                               {100, 100},
@@ -643,7 +643,7 @@ TEST(ShoveTraceAlgoInsertTest, InsertFailsWhenAViaCannotBeShoved)
                         FixedState::NOT_FIXED, true, board.get());
     via->set_bounding_box(IntBox(3900, 4900, 4100, 5100));
     board->get_search_tree_manager()->insert(via);
-    board->add_item(via);
+    board->add_item(std::unique_ptr<Via>(via));
     const geometry::planar::IntBox trace_shape(3000, 4000, 7000, 6000);
     CalcFromSide from_side(0, geometry::planar::FloatPoint(3000.0, 4000.0));
     ShoveTraceAlgo algo(board.get());
@@ -681,7 +681,7 @@ TEST(ShapeTraceEntriesPieceTest, SubstitutePieceDrawsAFreshItemId)
     ASSERT_TRUE(entries.store_items({static_cast<Item*>(obstacle)}, false, true));
 
     const int id_before = board->get_max_generated_id();
-    std::unique_ptr<PolylineTrace> piece(entries.next_substitute_trace_piece());
+    std::unique_ptr<PolylineTrace> piece = entries.next_substitute_trace_piece();
 
     ASSERT_NE(piece, nullptr);
     EXPECT_EQ(board->get_max_generated_id(), id_before + 1);
@@ -750,7 +750,7 @@ Pin* make_pin(RoutingBoard* p_board, int p_net, int p_from_layer, int p_to_layer
     padstack->set_to_layer(p_to_layer);
     for (int layer = p_from_layer; layer <= p_to_layer; ++layer)
     {
-        padstack->add_shape(layer, new PolygonShape(std::vector<IntPoint>{{-100, -100}, {100, -100}, {100, 100}, {-100, 100}}));
+        padstack->add_shape(layer, std::make_unique<PolygonShape>(std::vector<IntPoint>{{-100, -100}, {100, -100}, {100, 100}, {-100, 100}}));
     }
     pin->set_padstack(padstack);
     return pin;

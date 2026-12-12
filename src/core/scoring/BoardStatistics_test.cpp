@@ -64,13 +64,13 @@ Pin* insert_smd_pin(RoutingBoard* p_board, const IntPoint& p_center, const std::
     auto* padstack = new Padstack("p1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
-    padstack->add_shape(0, new PolygonShape(std::vector<IntPoint>{
+    padstack->add_shape(0, std::make_unique<PolygonShape>(std::vector<IntPoint>{
                                {-50, -50}, {50, -50}, {50, 50}, {-50, 50}}));
     pin->set_padstack(padstack);
     pin->set_bounding_box(IntBox(p_center.x - 50, p_center.y - 50, p_center.x + 50,
                                  p_center.y + 50));
     p_board->get_search_tree_manager()->insert(pin);
-    p_board->add_item(pin);
+    p_board->add_item(std::unique_ptr<Pin>(pin));
     return pin;
 }
 

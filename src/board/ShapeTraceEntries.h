@@ -42,8 +42,9 @@ public:
     bool store_items(const std::vector<Item*>& p_item_list, bool p_is_pad_check,
                      bool p_copper_sharing_allowed);
 
-    // Returns next substitute trace piece or nullptr at end.
-    PolylineTrace* next_substitute_trace_piece();
+    // Returns next substitute trace piece or nullptr at end. The piece is not on the board; the
+    // caller owns it and hands it to the board with RoutingBoard::insert_item (T618b).
+    std::unique_ptr<PolylineTrace> next_substitute_trace_piece();
 
     int stack_depth() const { return max_stack_level_; }
     int substitute_trace_count() const { return trace_piece_count_; }

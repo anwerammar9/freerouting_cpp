@@ -182,7 +182,7 @@ double ShoveTraceAlgo::check(RoutingBoard* p_board,
         geometry::planar::Direction::get_instance(p_line_segment.get_line().direction());
     for (;;)
     {
-        std::unique_ptr<PolylineTrace> current_substitute_trace(entries.next_substitute_trace_piece());
+        std::unique_ptr<PolylineTrace> current_substitute_trace = entries.next_substitute_trace_piece();
         if (current_substitute_trace == nullptr)
         {
             break;
@@ -350,7 +350,7 @@ bool ShoveTraceAlgo::check(const geometry::planar::TileShape& p_trace_shape,
     const bool is_orthogonal_mode = p_trace_shape.is_IntBox();
     for (;;)
     {
-        std::unique_ptr<PolylineTrace> current_substitute_trace(entries.next_substitute_trace_piece());
+        std::unique_ptr<PolylineTrace> current_substitute_trace = entries.next_substitute_trace_piece();
         if (current_substitute_trace == nullptr)
         {
             break;
@@ -460,7 +460,7 @@ bool ShoveTraceAlgo::insert(const geometry::planar::TileShape& p_trace_shape,
     const bool is_orthogonal_mode = p_trace_shape.is_IntBox();
     for (;;)
     {
-        std::unique_ptr<PolylineTrace> current_substitute_trace(entries.next_substitute_trace_piece());
+        std::unique_ptr<PolylineTrace> current_substitute_trace = entries.next_substitute_trace_piece();
         if (current_substitute_trace == nullptr)
         {
             break;
@@ -513,8 +513,8 @@ bool ShoveTraceAlgo::insert(const geometry::planar::TileShape& p_trace_shape,
         // because normalize() may change or remove the piece.
         const geometry::planar::IntPoint end_corners[2] = {current_substitute_trace->polyline().first_corner(),
                                                           current_substitute_trace->polyline().last_corner()};
-        PolylineTrace* inserted_trace = current_substitute_trace.release();
-        board_->insert_item(inserted_trace);
+        PolylineTrace* inserted_trace = current_substitute_trace.get();
+        board_->insert_item(std::move(current_substitute_trace));
         if (const ChangedArea* changed_area = board_->changed_area())
         {
             geometry::planar::IntOctagon changed_area_layer = changed_area->get_area(p_layer);

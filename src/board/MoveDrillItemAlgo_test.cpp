@@ -37,14 +37,14 @@ Via* insert_via(RoutingBoard* p_board, IntPoint p_center, int p_half)
     auto* padstack = new Padstack("v1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(1);
-    padstack->add_shape(0, new geometry::planar::PolygonShape(std::vector<IntPoint>{
+    padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(std::vector<IntPoint>{
         {-p_half, -p_half}, {p_half, -p_half}, {p_half, p_half}, {-p_half, p_half}}));
     auto* via = new Via(padstack, p_center, {1}, 1, p_board->generate_item_id(), 0,
                         FixedState::NOT_FIXED, true, p_board);
     via->set_bounding_box(IntBox(p_center.x - p_half, p_center.y - p_half,
                                  p_center.x + p_half, p_center.y + p_half));
     p_board->get_search_tree_manager()->insert(via);
-    p_board->add_item(via);
+    p_board->add_item(std::unique_ptr<Via>(via));
     return via;
 }
 

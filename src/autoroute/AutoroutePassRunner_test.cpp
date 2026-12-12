@@ -52,7 +52,7 @@ fr::board::Pin* insert_smd_pin(fr::board::RoutingBoard* p_board,
     auto* padstack = new fr::board::Padstack("p1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
-    padstack->add_shape(0, new fr::geometry::planar::PolygonShape(
+    padstack->add_shape(0, std::make_unique<fr::geometry::planar::PolygonShape>(
         std::vector<fr::geometry::planar::IntPoint>{
             {-p_pad_half_width, -p_pad_half_width},
             {p_pad_half_width, -p_pad_half_width},
@@ -63,7 +63,7 @@ fr::board::Pin* insert_smd_pin(fr::board::RoutingBoard* p_board,
         p_center.x - p_pad_half_width, p_center.y - p_pad_half_width,
         p_center.x + p_pad_half_width, p_center.y + p_pad_half_width));
     p_board->get_search_tree_manager()->insert(pin);
-    p_board->add_item(pin);
+    p_board->add_item(std::unique_ptr<fr::board::Pin>(pin));
     return pin;
 }
 

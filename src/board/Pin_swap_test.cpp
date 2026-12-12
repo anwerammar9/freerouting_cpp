@@ -57,9 +57,9 @@ TEST(PinSwapTest, SwappablePinsAndSwap)
     Pin* p0 = new Pin(comp->get_id(), 0, { 1 }, 1, board->generate_item_id(), FixedState::NOT_FIXED, board.get());
     Pin* p1 = new Pin(comp->get_id(), 1, { 2 }, 1, board->generate_item_id(), FixedState::NOT_FIXED, board.get());
     Pin* p2 = new Pin(comp->get_id(), 2, { 3 }, 1, board->generate_item_id(), FixedState::NOT_FIXED, board.get());
-    board->add_item(p0);
-    board->add_item(p1);
-    board->add_item(p2);
+    board->add_item(std::unique_ptr<Pin>(p0));
+    board->add_item(std::unique_ptr<Pin>(p1));
+    board->add_item(std::unique_ptr<Pin>(p2));
 
     auto sw = p0->get_swappable_pins();
     ASSERT_EQ(sw.size(), 1u);

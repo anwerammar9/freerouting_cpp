@@ -57,7 +57,7 @@ board::Via* insert_via(board::RoutingBoard* p_board,
     auto* padstack = new board::Padstack("v1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(1);
-    padstack->add_shape(0, new geometry::planar::PolygonShape(
+    padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(
         std::vector<geometry::planar::IntPoint>{
             {static_cast<int64_t>(-p_pad_half_width), static_cast<int64_t>(-p_pad_half_width)},
             {static_cast<int64_t>(p_pad_half_width), static_cast<int64_t>(-p_pad_half_width)},
@@ -70,7 +70,7 @@ board::Via* insert_via(board::RoutingBoard* p_board,
         p_center.x - p_pad_half_width, p_center.y - p_pad_half_width,
         p_center.x + p_pad_half_width, p_center.y + p_pad_half_width));
     p_board->get_search_tree_manager()->insert(via);
-    p_board->add_item(via);
+    p_board->add_item(std::unique_ptr<board::Via>(via));
     return via;
 }
 
@@ -84,7 +84,7 @@ board::Pin* insert_smd_pin(board::RoutingBoard* p_board,
     auto* padstack = new board::Padstack("p1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
-    padstack->add_shape(0, new geometry::planar::PolygonShape(
+    padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(
         std::vector<geometry::planar::IntPoint>{
             {static_cast<int64_t>(-p_pad_half_width), static_cast<int64_t>(-p_pad_half_width)},
             {static_cast<int64_t>(p_pad_half_width), static_cast<int64_t>(-p_pad_half_width)},
@@ -95,7 +95,7 @@ board::Pin* insert_smd_pin(board::RoutingBoard* p_board,
         p_center.x - p_pad_half_width, p_center.y - p_pad_half_width,
         p_center.x + p_pad_half_width, p_center.y + p_pad_half_width));
     p_board->get_search_tree_manager()->insert(pin);
-    p_board->add_item(pin);
+    p_board->add_item(std::unique_ptr<board::Pin>(pin));
     return pin;
 }
 

@@ -27,12 +27,18 @@
 #                     (without it claude runs with acceptEdits + Bash/Read/Edit/Write/Glob/Grep allowed;
 #                     git commit/reset/checkout/... are always denied)
 #   --budget USD      claude only: --max-budget-usd per session (API-key billing)
-#   e.g.  ./loop_migration.sh --agent claude --workers 3 --max 6
+#   --tag TAG         only tasks whose block has an indented "  - agent: ... TAG ..." line (LOOP_TAG)
+#   Local model (Ollama on this machine): --model localllm/fr-qwen3-4b  (see tools/local_llm/README.md)
+#                     needs --tag local or --task Txxx (a small model never gets the whole queue), forces one
+#                     worker and a lean prompt, never falls back to a remote model unless --fallback-model is given.
+#   e.g.  ./loop_migration.sh --model localllm/fr-qwen3-4b --tag local --max 5 --auto
+#         ./loop_migration.sh --agent claude --workers 3 --max 6
 #         ./loop_migration.sh --agent claude --model sonnet --effort low --dry-run --workers 3
 # Stop gracefully: touch STOP   (checked between iterations; with workers: no new tasks, running ones finish)
 # Extra flags: OPENCODE_EXTRA_ARGS="--auto" / CLAUDE_EXTRA_ARGS="--setting-sources project" (word-split)
 # Env defaults: LOOP_AGENT, LOOP_WORKERS, LOOP_EFFORT, LOOP_MODEL, LOOP_FALLBACK_MODEL, LOOP_BUDGET_USD,
 #               LOOP_WORKTREE_ROOT, LOOP_AVOID_OVERLAP (1 = don't run tasks naming the same src/ files together),
+#               LOOP_JOBS (build/ctest parallelism of the gate; default nproc — use 4-6 with a local model), LOOP_TAG,
 #               LOOP_MAX_LIMIT_WAIT (claude: longest wait for a usage limit to reset, default 21600 s)
 # opencode reasoning effort is a MODEL variant (opencode >= 2 removed the --variant flag):
 #   LOOP_MODEL="opencode/beam-free:high" ./loop_migration.sh
@@ -49,7 +55,7 @@ TASKS_FILE="SOURCE_OF_TRUTH/TASKS.md"
 LOG_DIR="$PROJECT_DIR/.migration-logs"
 STOP_FILE="$PROJECT_DIR/STOP"
 BUILD_DIR="build"
-JOBS="$(nproc 2>/dev/null || echo 4)"
+JOBS="${LOOP_JOBS:-$(nproc 2>/dev/null || echo 4)}"
 
 MAX_ITERATIONS=50
 MAX_ATTEMPTS=3            # gate failures before a task is marked blocked
@@ -59,6 +65,7 @@ MAX_INTEGRATION_FAILS=2   # parallel mode: cherry-pick conflicts / red gates bef
 TIMEOUT_MIN=90
 MAX_LIMIT_WAIT="${LOOP_MAX_LIMIT_WAIT:-21600}"   # claude: wait at most this many seconds for a usage limit to reset
 FORCED_TASK=""
+TAG="${LOOP_TAG:-}"
 AGENT="${LOOP_AGENT:-opencode}"
 WORKERS="${LOOP_WORKERS:-1}"
 EFFORT="${LOOP_EFFORT:-low}"
@@ -100,6 +107,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --max)         MAX_ITERATIONS="$2"; shift 2 ;;
         --task)        FORCED_TASK="$2"; shift 2 ;;
+        --tag)         TAG="$2"; shift 2 ;;
         --model)       MODEL="$2"; MODEL_SET=1; shift 2 ;;
         --attempts)    MAX_ATTEMPTS="$2"; shift 2 ;;
         --timeout)     TIMEOUT_MIN="$2"; shift 2 ;;
@@ -132,6 +140,16 @@ case "$AGENT" in
     *) die "--agent must be opencode or claude" ;;
 esac
 [[ "$WORKERS" =~ ^[1-9][0-9]*$ ]] || die "--workers must be a positive integer"
+
+# Local model (Ollama on this machine, see tools/local_llm/): one GPU and a ~20k-token context window.
+LOCAL_MODEL=0
+if [[ "$AGENT" == opencode && "$MODEL" == localllm/* ]]; then
+    LOCAL_MODEL=1
+    [[ "$WORKERS" -gt 1 ]] && die "a local model serves one request at a time: use --workers 1"
+    [[ -z "$TAG" && -z "$FORCED_TASK" ]] && die "a local model only gets tagged tasks: pass --tag local (tasks with an \"  - agent: local\" line) or --task Txxx"
+    # Do not send the repo to a remote model behind the user's back when the local one is down.
+    [[ $FALLBACK_SET -eq 0 ]] && FALLBACK_MODEL=""
+fi
 WORKER_JOBS=$(( JOBS / WORKERS > 0 ? JOBS / WORKERS : 1 ))
 
 # ------------------------------------------------------------
@@ -179,8 +197,17 @@ eligible_tasks() {
         }'
 }
 
-# First todo/partial task whose deps are all done.
-pick_task() { eligible_tasks first; }
+# True when the task block has an indented "  - agent: ... TAG ..." line.
+task_has_tag() { task_block "$1" | grep -qE "^  - agent:.*\\b$2\\b"; }
+
+# First todo/partial task whose deps are all done (and, with --tag, that carries the tag).
+pick_task() {
+    local t
+    if [[ -z "$TAG" ]]; then eligible_tasks first; return; fi
+    for t in $(eligible_tasks); do
+        task_has_tag "$t" "$TAG" && { echo "$t"; return; }
+    done
+}
 
 task_status() { task_table | awk -v id="$1" '$2 == id { print $1; exit }'; }
 
@@ -310,6 +337,37 @@ rollback() {
 
 IN_WORKER=0   # set in parallel workers
 
+# The "read first" part of the prompt. A local model has ~20k tokens of context, ~10k of them taken by
+# opencode itself, so it gets a short list and a self-contained brief (SOURCE_OF_TRUTH/plans/local/<id>.md).
+read_first_block() {
+    local id="$1"
+    if [[ $LOCAL_MODEL -eq 1 ]]; then
+        cat <<EOF
+Your context window is small (about 20k tokens and half of it is already used). Search with grep first and
+read files in slices (offset/limit); never open a whole big file ($TASKS_FILE alone is 1500 lines).
+This list REPLACES the "Session Start" list in AGENTS.md: do not read 01_MEMORY.md, README.md or all of TASKS.md.
+
+Read first:
+- SOURCE_OF_TRUTH/CONVENTIONS.md   (C++20 style, naming, tests)
+EOF
+        if [[ -f "SOURCE_OF_TRUTH/plans/local/$id.md" ]]; then
+            echo "- SOURCE_OF_TRUTH/plans/local/$id.md   (your brief: steps, signatures, tests, gotchas — all you need)"
+        else
+            echo "- the spec section of $id: grep -n '$id' SOURCE_OF_TRUTH/plans/*.md, then read only that section"
+        fi
+        echo "- the Java files named in the task (only the line ranges given) and the C++ files you touch"
+        echo "To update $TASKS_FILE use one targeted edit of the $id block (find it with grep -n '$id |'); change nothing else in it."
+    else
+        cat <<EOF
+Read first (and nothing else from SOURCE_OF_TRUTH unless the task says so):
+- SOURCE_OF_TRUTH/01_MEMORY.md     (architecture, gotchas)
+- SOURCE_OF_TRUTH/CONVENTIONS.md   (C++20 style, naming, tests)
+- the "Rules for every task" section at the top of $TASKS_FILE
+- the Java files named in the task and the C++ files you touch
+EOF
+    fi
+}
+
 build_prompt() {
     local id="$1" attempt="$2" failf="$3"
     cat <<EOF
@@ -318,11 +376,7 @@ The Java source in src/**/*.md (next to each C++ file; Java path -> .md: SOURCE_
 
 YOUR TASK FOR THIS SESSION IS EXACTLY ONE TASK: $id. Do not work on any other task.
 
-Read first (and nothing else from SOURCE_OF_TRUTH unless the task says so):
-- SOURCE_OF_TRUTH/01_MEMORY.md     (architecture, gotchas)
-- SOURCE_OF_TRUTH/CONVENTIONS.md   (C++20 style, naming, tests)
-- the "Rules for every task" section at the top of $TASKS_FILE
-- the Java files named in the task and the C++ files you touch
+$(read_first_block "$id")
 
 The task (verbatim from $TASKS_FILE):
 -----
@@ -367,6 +421,10 @@ EOF
 # For freellmapi/* models: make sure the local router answers; otherwise use the
 # fallback model (if any) or wait for it to come back.
 check_model_backend() {
+    if [[ "$MODEL" == localllm/* ]]; then   # local Ollama: start it if it is down (it dies with the WSL VM)
+        "$PROJECT_DIR/tools/local_llm/local_llm.sh" ensure || die "local LLM server unavailable (tools/local_llm/local_llm.sh status)"
+        return 0
+    fi
     [[ "$MODEL" == freellmapi/* ]] || return 0
     local waited=0
     until curl -sf -m 5 -o /dev/null "$FREELLMAPI_URL/v1/models" \
@@ -681,6 +739,7 @@ pick_parallel_task() {
     local cand s cand_paths busy=" ${SLOT_TASK[*]} " clash
     for cand in $(eligible_tasks); do
         [[ "$busy" == *" $cand "* ]] && continue
+        [[ -n "$TAG" ]] && ! task_has_tag "$cand" "$TAG" && continue
         if [[ $AVOID_OVERLAP -eq 1 && ${#SLOT_TASK[@]} -gt 0 ]]; then
             cand_paths="$(task_paths "$cand")"
             clash=0

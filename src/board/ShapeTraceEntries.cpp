@@ -136,12 +136,13 @@ void ShapeTraceEntries::fast_cutout_trace(PolylineTrace* p_trace,
     const geometry::planar::Polyline* piece_polylines[2] = {&p_start_piece, &p_end_piece};
     for (int i = 0; i < 2; ++i)
     {
-        pieces[i] = new PolylineTrace(std::make_shared<geometry::planar::Polyline>(*piece_polylines[i]),
-                                      p_trace->get_layer(), p_trace->get_half_width(), p_trace->get_net_nos(),
-                                      p_trace->get_clearance_class(), board->generate_item_id(), 0,
-                                      FixedState::NOT_FIXED);
+        auto piece = std::make_unique<PolylineTrace>(
+            std::make_shared<geometry::planar::Polyline>(*piece_polylines[i]), p_trace->get_layer(),
+            p_trace->get_half_width(), p_trace->get_net_nos(), p_trace->get_clearance_class(),
+            board->generate_item_id(), 0, FixedState::NOT_FIXED);
+        pieces[i] = piece.get();
         pieces[i]->set_board(board);
-        board->add_item(pieces[i]);
+        board->add_item(std::move(piece));
         pieces[i]->set_on_board(true);
     }
     board->get_search_tree_manager()->reuse_entries_after_cutout(*p_trace, *pieces[0], *pieces[1]);
@@ -610,7 +611,7 @@ bool ShapeTraceEntries::calculate_stack_levels()
     return cur_level == 1 || list_anchor_ == nullptr;
 }
 
-PolylineTrace* ShapeTraceEntries::next_substitute_trace_piece()
+std::unique_ptr<PolylineTrace> ShapeTraceEntries::next_substitute_trace_piece()
 {
     // Port of Java ShapeTraceEntries.nextSubstituteTracePiece()
     // (ShapeTraceEntries.java:226-282). pop_piece_internal() returns the
@@ -695,10 +696,10 @@ PolylineTrace* ShapeTraceEntries::next_substitute_trace_piece()
     // obstruct its own segments). Java passes id 0 together with the board, so
     // the Item constructor draws a fresh id here, also for the pieces that
     // TraceShover.check() only inspects (T611f: item id parity).
-    auto* result = new PolylineTrace(poly, layer_, cur_trace->get_half_width(),
-                                     cur_trace->get_net_nos(), cur_trace->get_clearance_class(),
-                                     board_ != nullptr ? board_->generate_item_id() : 0, 0,
-                                     FixedState::NOT_FIXED);
+    auto result = std::make_unique<PolylineTrace>(poly, layer_, cur_trace->get_half_width(),
+                                                  cur_trace->get_net_nos(), cur_trace->get_clearance_class(),
+                                                  board_ != nullptr ? board_->generate_item_id() : 0, 0,
+                                                  FixedState::NOT_FIXED);
     result->set_board(board_);
     return result;
 }

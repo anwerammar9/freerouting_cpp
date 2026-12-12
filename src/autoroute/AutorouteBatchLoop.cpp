@@ -144,6 +144,8 @@ bool AutorouteBatchLoop::run()
                     logger::FRLogger::instance().info(message);
                 });
             router_->set_fanout_timed_out(fanout_summary.is_timed_out);
+            // T618b: free the items the fanout stage removed (see the release after each routing pass).
+            board->release_removed_items();
 
             const BatchFanout::EscapeStatistics& final_escape = fanout_summary.escape_statistics;
             const std::string completion_status = fanout_summary.is_timed_out
@@ -198,6 +200,9 @@ bool AutorouteBatchLoop::run()
 
         // Run one routing pass (Java line 340).
         continue_autorouting = autoroute_pass(current_pass);
+        // T618b: Java's garbage collector frees the items the pass removed; here the board owns them until this
+        // point, where no AutorouteEngine is alive and no ripped item list survives the pass.
+        board->release_removed_items();
 
         // Compute score after this pass (Java lines 342–343).
         core::scoring::BoardStatistics stats_after(board);

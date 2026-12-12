@@ -52,7 +52,7 @@ void insert_area(board::RoutingBoard* p_board, int x, int y, int net_no)
         0, "a", false, board::FixedState::NOT_FIXED,
         p_board);
     p_board->get_search_tree_manager()->insert(ca);
-    p_board->add_item(ca);
+    p_board->add_item(std::unique_ptr<board::ConductionArea>(ca));
 }
 
 // Convenience: build 3 boards with distinct state_hashes and fill a score map.
