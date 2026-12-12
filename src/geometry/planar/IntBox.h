@@ -73,7 +73,7 @@ public:
 
     double max_width() const;
     double min_width() const;
-    double area() const;
+    double area() const override;
 
     IntBox intersection(const IntBox& p_box) const;
     IntBox union_with(const IntBox& p_box) const;

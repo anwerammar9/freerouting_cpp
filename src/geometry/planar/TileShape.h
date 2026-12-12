@@ -131,7 +131,9 @@ public:
     int intersecting_border_line_no(const Point& p_from_point,
                                      const Direction& p_direction) const;
     bool contains_on_border(const IntPoint& p_point) const;
-    double area() const;
+    // virtual like Java: IntOctagon and IntBox override it with a closed formula (same value: the
+    // corner products are exact in double for board coordinates).
+    virtual double area() const;
     double distance(const FloatPoint& p_point) const;
     double border_distance(const FloatPoint& p_point) const;
     double smallest_radius() const;

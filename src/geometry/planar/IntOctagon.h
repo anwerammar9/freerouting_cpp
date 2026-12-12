@@ -73,7 +73,7 @@ public:
     bool is_normalized() const;
     int64_t corner_x(int p_no) const;
     int64_t corner_y(int p_no) const;
-    double area() const;
+    double area() const override;
     double max_width() const;
     double min_width() const;
 

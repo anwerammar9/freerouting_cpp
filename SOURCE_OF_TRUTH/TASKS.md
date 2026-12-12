@@ -1601,6 +1601,10 @@ RAM, ~1.3 GB free: fixed `-Xmx` for Java, no builds in parallel), report in-prog
     dynamic_casts. (3) FR_TRACE(...) only builds the message when trace output is on (88 call sites). Parity 5/5
     byte-identical, ctest 1411/1411. Next: IntOctagon::intersects/corner_approx, TileShape::area, allocations,
     then per-net incomplete counts after a candidate (calculate_incomplete_count is a whole-board DRC per candidate).
+  - result (round 2): TileShape::area() virtual like Java (IntOctagon/IntBox closed formulas; same value, the
+    corner products are exact in double), IntPoint ctor and to_float inline. Callgrind Issue558 after round 1:
+    17.5 G (from 31.9 G). Same load, original vs new binary: Issue034 65.7 -> 32.8 s, Issue558 27.1 -> 10.7 s wall
+    (108 -> 36 CPU s). Parity 5/5, ctest 1411/1411.
 - [ ] T810 | deps: T809,T804,T423 | Final benchmark run (st + mt, all tiers that pass G4) and write-up in docs/migration/BENCHMARK.md
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T810)
 
