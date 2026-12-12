@@ -72,12 +72,12 @@ double MazeRipupResolver::calc_fanout_via_ripup_cost_factor(const board::Trace* 
         }
         board::Item* current_trace_contact = *current_end_contacts.begin();
         bool protect_fanout_via = false;
-        if (dynamic_cast<board::Pin*>(current_trace_contact) != nullptr
+        if (item_cast<board::Pin>(current_trace_contact) != nullptr
             && current_trace_contact->first_layer() == current_trace_contact->last_layer())
         {
             protect_fanout_via = true;
         }
-        else if (auto* contact_trace = dynamic_cast<board::PolylineTrace*>(current_trace_contact))
+        else if (auto* contact_trace = item_cast<board::PolylineTrace>(current_trace_contact))
         {
             if (current_trace_contact->get_fixed_state() == board::FixedState::SHOVE_FIXED
                 && contact_trace->corner_count() == 2)
@@ -123,7 +123,7 @@ int MazeRipupResolver::check_ripup(const MazeListElement& p_list_element,
     }
     bool room_was_shoved = p_list_element.adjustment != MazeSearchElement::Adjustment::NONE;
     board::Item* previous_item = nullptr;
-    if (auto* room = dynamic_cast<ObstacleExpansionRoom*>(previous_room))
+    if (auto* room = room_cast<ObstacleExpansionRoom>(previous_room))
     {
         previous_item = room->get_item();
     }
@@ -150,7 +150,7 @@ int MazeRipupResolver::check_ripup(const MazeListElement& p_list_element,
     double cost_factor = 1;
     bool preserve_fanout_protection = !ctrl.remove_unconnected_vias
                                       && ctrl.ripup_costs <= (start_ripup_costs * 2);
-    if (auto* obstacle_trace = dynamic_cast<board::Trace*>(p_obstacle_item))
+    if (auto* obstacle_trace = item_cast<board::Trace>(p_obstacle_item))
     {
         cost_factor = obstacle_trace->get_half_width();
         if (preserve_fanout_protection)
@@ -158,14 +158,14 @@ int MazeRipupResolver::check_ripup(const MazeListElement& p_list_element,
             fanout_via_cost_factor = calc_fanout_via_ripup_cost_factor(obstacle_trace);
         }
     }
-    else if (dynamic_cast<board::Via*>(p_obstacle_item) != nullptr)
+    else if (item_cast<board::Via>(p_obstacle_item) != nullptr)
     {
         bool look_if_fanout_via = preserve_fanout_protection;
         std::vector<board::Item*> contact_list = p_obstacle_item->get_normal_contacts();
         int contact_count = 0;
         for (board::Item* current_contact : contact_list)
         {
-            auto* obstacle_trace = dynamic_cast<board::Trace*>(current_contact);
+            auto* obstacle_trace = item_cast<board::Trace>(current_contact);
             if (obstacle_trace == nullptr || current_contact->is_user_fixed())
             {
                 return -1;
@@ -276,7 +276,7 @@ bool MazeRipupResolver::check_leaving_ripped_item(const MazeListElement& p_list_
         return false;
     }
     CompleteExpansionRoom* from_room = current_door->other_room(p_list_element.next_room);
-    auto* obstacle_room = dynamic_cast<ObstacleExpansionRoom*>(from_room);
+    auto* obstacle_room = room_cast<ObstacleExpansionRoom>(from_room);
     if (obstacle_room == nullptr)
     {
         return false;
@@ -359,7 +359,7 @@ bool MazeRipupResolver::enter_through_small_door(const MazeListElement& p_list_e
 
     for (board::SearchTreeObject* current_object : overlapping_objects)
     {
-        auto* current_item = dynamic_cast<board::Item*>(current_object);
+        auto* current_item = board::as_board_item(current_object);
         if (current_item == nullptr || current_item == p_ignore_item)
         {
             continue;

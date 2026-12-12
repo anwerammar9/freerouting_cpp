@@ -19,7 +19,6 @@ class IntBox final : public RegularTileShape
 {
 public:
     static constexpr TileKind KIND = TileKind::INT_BOX;
-    TileKind tile_kind() const override { return KIND; }
 
     IntPoint ll;
     IntPoint ur;

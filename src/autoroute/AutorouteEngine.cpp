@@ -578,13 +578,13 @@ void AutorouteEngine::complete_neighbour_rooms(CompleteExpansionRoom* p_room)
             ++door_index;
             continue;
         }
-        if (auto* free_room = dynamic_cast<IncompleteFreeSpaceExpansionRoom*>(neighbour_room))
+        if (auto* free_room = room_cast<IncompleteFreeSpaceExpansionRoom>(neighbour_room))
         {
             complete_expansion_room(free_room);
             // The door set may have changed, so start over.
             door_index = 0;
         }
-        else if (auto* obstacle_room = dynamic_cast<ObstacleExpansionRoom*>(neighbour_room))
+        else if (auto* obstacle_room = room_cast<ObstacleExpansionRoom>(neighbour_room))
         {
             if (!obstacle_room->all_doors_calculated())
             {
@@ -711,7 +711,7 @@ void AutorouteEngine::remove_all_doors(ExpansionRoom* p_room)
                 continue;
             }
             other_room->remove_door(door);
-            auto* free_room = dynamic_cast<IncompleteFreeSpaceExpansionRoom*>(other_room);
+            auto* free_room = room_cast<IncompleteFreeSpaceExpansionRoom>(other_room);
             if (free_room != nullptr)
             {
                 incomplete_rooms_to_remove.push_back(free_room);
@@ -773,7 +773,7 @@ std::vector<CompleteFreeSpaceExpansionRoom*> AutorouteEngine::complete_expansion
             continue;
         }
         auto* other_room = current_door->other_room(p_room);
-        auto* free_room = dynamic_cast<CompleteFreeSpaceExpansionRoom*>(other_room);
+        auto* free_room = room_cast<CompleteFreeSpaceExpansionRoom>(other_room);
         if (free_room != nullptr && current_door->get_dimension() == 2)
         {
             from_door_shape = current_door->get_shape_tile();
@@ -889,7 +889,7 @@ CompleteFreeSpaceExpansionRoom* AutorouteEngine::add_complete_room(int p_layer,
     // SortedRoomNeighbours.calculateNeighbours().
     IncompleteFreeSpaceExpansionRoom incomplete_room(nullptr, p_layer, shape, contained_shape);
     CompleteExpansionRoom* calculated_room = SortedRoomNeighbours::calculate(&incomplete_room, this);
-    auto* completed_room = dynamic_cast<CompleteFreeSpaceExpansionRoom*>(calculated_room);
+    auto* completed_room = room_cast<CompleteFreeSpaceExpansionRoom>(calculated_room);
     if (completed_room == nullptr)
     {
         return nullptr;

@@ -46,10 +46,15 @@ public:
     // Keep the base insert(Storable&) visible next to the leaf insert override.
     using ShapeTree::insert;
 
+    /** The leaves overlaps returns, ordered by LeafLess like the Java TreeSet. */
+    using LeafList = std::vector<Leaf*>;
+
     /**
-     * Calculates the objects in this tree, which overlap with p_shape.
+     * Calculates the objects in this tree, which overlap with p_shape. Java returns a TreeSet;
+     * this is the same leaves in the same order (sorted by LeafLess, the first of equal ones
+     * kept), without a node allocation per leaf.
      */
-    std::set<Leaf*, LeafLess> overlaps(const geometry::planar::RegularTileShape& p_shape);
+    LeafList overlaps(const geometry::planar::RegularTileShape& p_shape);
 
     void insert(Leaf& p_leaf) override;
 

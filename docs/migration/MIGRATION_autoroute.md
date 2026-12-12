@@ -1307,3 +1307,31 @@ Not the cause: the per-candidate board copy (~3 % of candidate time) and expired
 Issue107). Issue107 is slow for another reason: the C++ autoroute result differs from Java's there (optimizer
 baseline 927.13 vs 924.09), so the optimizer finds improvements and never stops early.
 
+
+## T809 rounds 3 and 4 (2026-12-12)
+
+- **Incremental incomplete count** (C++ only): `DesignRulesChecker::snapshot_incompletes()` keeps, per net, the
+  incomplete count and a hash of the net's connectable items (id, kind, layers, nets, bounding box, trace corners
+  and half width). `incomplete_count_since(snapshot)` recounts only the nets whose hash changed. The optimizer takes
+  the snapshot once per pass with the baseline metrics. `FREEROUTING_VERIFY_CACHES=1` compares the result with the
+  full `calculate_incomplete_count` on every candidate.
+- **MinAreaTree**: `position_locate` unions octagons by value. `overlaps` returns a vector sorted by `LeafLess`
+  (stable sort, the first of equivalent leaves kept: the same leaves and order as the Java `TreeSet`) and tests
+  octagon against octagon inline.
+- **TileShape kind is a field**: `TileShape::tile_kind()` is no longer virtual; the constructors of `Simplex`,
+  `IntBox` and `IntOctagon` set it, so `tile_cast<T>` is a load and a compare.
+- **No dynamic_cast for items and rooms**:
+  - `Item::as_trace/as_polyline_trace/as_drill_item/as_via/as_pin/as_conduction_area` (base `nullptr`, the class
+    returns `this`, subclasses inherit it, so the result is the `dynamic_cast`'s) with `item_cast<T>(Item*)`.
+    There is also an overload for `Storable*` that goes through `as_board_item()` (`is_board_item()`).
+  - `ExpansionRoom::as_obstacle_room/as_incomplete_free_space_room/as_complete_free_space_room` with
+    `room_cast<T>`.
+  - `as_free_space_room(SearchTreeObject*)`: `CompleteFreeSpaceExpansionRoom` is the only search tree object that
+    is a room.
+  - All `dynamic_cast`s to these classes outside the tests were converted; a non-item or non-room operand does not
+    compile.
+- **Sorted45DegreeRoomNeighbours::calculate_neighbours** uses Java's `currentShape.boundingOctagon()`. The port
+  computed it through `to_Simplex()` (4 % of Issue558); both gave the same octagon on 12 test boards.
+
+Callgrind on Issue558 (optimizer off): 13.7 G instructions before round 4, 11.3 G after. Wall time with the
+optimizer: Issue558 10.7 s after round 2, 4.9 s after round 3, 3.4 s after round 4; Issue034 32.8 s → 12.2 s.

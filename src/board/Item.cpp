@@ -98,9 +98,9 @@ namespace {
 bool is_connectable(const Item* p_item)
 {
     return p_item != nullptr &&
-           (dynamic_cast<const Trace*>(p_item) != nullptr ||
-            dynamic_cast<const DrillItem*>(p_item) != nullptr ||
-            dynamic_cast<const ConductionArea*>(p_item) != nullptr);
+           (item_cast<Trace>(p_item) != nullptr ||
+            item_cast<DrillItem>(p_item) != nullptr ||
+            item_cast<ConductionArea>(p_item) != nullptr);
 }
 
 } // namespace
@@ -124,7 +124,7 @@ ItemSet Item::get_all_contacts() const
             board_->overlapping_objects(*tile_shape, shape_layer(i));
         for (SearchTreeObject* curr_object : overlapping_objects)
         {
-            auto* curr_item = dynamic_cast<Item*>(curr_object);
+            auto* curr_item = as_board_item(curr_object);
             if (curr_item == nullptr)
             {
                 continue;
@@ -161,7 +161,7 @@ ItemSet Item::get_all_contacts(int p_layer) const
             board_->overlapping_objects(*tile_shape, p_layer);
         for (SearchTreeObject* curr_object : overlapping_objects)
         {
-            auto* curr_item = dynamic_cast<Item*>(curr_object);
+            auto* curr_item = as_board_item(curr_object);
             if (curr_item == nullptr)
             {
                 continue;
@@ -230,7 +230,7 @@ void Item::get_connected_set_recu(ItemSet& p_result, int p_net_no, bool p_stop_a
     {
         if (p_stop_at_plane)
         {
-            const auto* curr_area = dynamic_cast<const ConductionArea*>(curr_contact);
+            const auto* curr_area = item_cast<ConductionArea>(curr_contact);
             if (curr_area != nullptr && curr_contact->get_component_no() <= 0)
             {
                 continue;
@@ -405,7 +405,7 @@ bool Item::is_deletion_forbidden() const
         return true;
     }
     // Also power planes are delete_fixed.
-    if (const ConductionArea* area = dynamic_cast<const ConductionArea*>(this))
+    if (const ConductionArea* area = item_cast<ConductionArea>(this))
     {
         BasicBoard* board = get_board();
         if (board == nullptr)
@@ -460,7 +460,7 @@ bool Item::is_cycle_recu(ItemSet& p_visited_items,
                          const Item* p_come_from_item,
                          bool p_ignore_areas) const
 {
-    if (p_ignore_areas && dynamic_cast<const ConductionArea*>(this) != nullptr)
+    if (p_ignore_areas && item_cast<ConductionArea>(this) != nullptr)
     {
         return false;
     }
@@ -614,7 +614,7 @@ std::vector<Item*> Item::get_connection_items(StopConnectionOption p_stop_option
             continue;
         }
         int prev_contact_layer = first_common_layer(current_item);
-        if (const Trace* start_trace = dynamic_cast<const Trace*>(this))
+        if (const Trace* start_trace = item_cast<Trace>(this))
         {
             // Check, that there is only 1 contact at this location.
             // Only for pins and vias items of more than 1 connection
@@ -634,7 +634,7 @@ std::vector<Item*> Item::get_connection_items(StopConnectionOption p_stop_option
                 // connection ends
                 break;
             }
-            if (dynamic_cast<const Via*>(current_item) != nullptr)
+            if (item_cast<Via>(current_item) != nullptr)
             {
                 if (p_stop_option == StopConnectionOption::VIA)
                 {
@@ -699,13 +699,13 @@ bool Item::is_fanout_via(const ItemSet* p_ignore_items) const
     const std::vector<Item*> contact_list = get_normal_contacts();
     for (Item* current_contact : contact_list)
     {
-        if (dynamic_cast<const Pin*>(current_contact) != nullptr
+        if (item_cast<Pin>(current_contact) != nullptr
             && current_contact->first_layer() == current_contact->last_layer()
             && static_cast<int>(current_contact->get_normal_contacts().size()) <= 1)
         {
             return true;
         }
-        if (const Trace* current_trace = dynamic_cast<const Trace*>(current_contact))
+        if (const Trace* current_trace = item_cast<Trace>(current_contact))
         {
             if (p_ignore_items != nullptr
                 && p_ignore_items->find(current_contact) != p_ignore_items->end())
@@ -719,13 +719,13 @@ bool Item::is_fanout_via(const ItemSet* p_ignore_items) const
             const std::vector<Item*> trace_contact_list = current_trace->get_normal_contacts();
             for (Item* tmp_contact : trace_contact_list)
             {
-                if (dynamic_cast<const Pin*>(tmp_contact) != nullptr
+                if (item_cast<Pin>(tmp_contact) != nullptr
                     && tmp_contact->first_layer() == tmp_contact->last_layer()
                     && static_cast<int>(tmp_contact->get_normal_contacts().size()) <= 1)
                 {
                     return true;
                 }
-                if (const PolylineTrace* contact_trace = dynamic_cast<const PolylineTrace*>(tmp_contact))
+                if (const PolylineTrace* contact_trace = item_cast<PolylineTrace>(tmp_contact))
                 {
                     // look for shove fixed exit traces of SMD-pins
                     if (contact_trace->get_fixed_state() == FixedState::SHOVE_FIXED

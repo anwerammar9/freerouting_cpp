@@ -114,7 +114,7 @@ std::optional<geometry::planar::IntPoint> calc_pin_center_in_drill(
     }
     for (auto* current_object : p_board->overlapping_objects(p_drill_shape, p_layer))
     {
-        auto* current_pin = dynamic_cast<board::Pin*>(current_object);
+        auto* current_pin = item_cast<board::Pin>(current_object);
         if (current_pin == nullptr || !current_pin->drill_allowed())
         {
             continue;
@@ -208,7 +208,7 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
     std::unique_ptr<TileShape> prev_obstacle_shape = std::make_unique<IntBox>(IntBox::EMPTY);
     for (const auto& current_entry : overlaps)
     {
-        auto* current_item = dynamic_cast<board::Item*>(current_entry.object);
+        auto* current_item = board::as_board_item(current_entry.object);
         if (current_item == nullptr)
         {
             continue;
@@ -217,7 +217,7 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
         {
             continue;
         }
-        if (auto* current_pin = dynamic_cast<board::Pin*>(current_item))
+        if (auto* current_pin = item_cast<board::Pin>(current_item))
         {
             if (p_attach_smd && current_pin->drill_allowed())
             {

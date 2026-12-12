@@ -87,7 +87,7 @@ ItemSet BasicBoard::pick_items(const geometry::planar::Point& p_location, int p_
     ItemSet result;
     for (SearchTreeObject* curr : overlaps)
     {
-        if (auto* item = dynamic_cast<Item*>(curr))
+        if (auto* item = as_board_item(curr))
         {
             result.insert(item);
         }
@@ -126,14 +126,14 @@ bool BasicBoard::check_trace_shape(const geometry::planar::TileShape& p_shape,
     }
     for (const auto& curr_entry : tree_entries)
     {
-        auto* curr_item = dynamic_cast<Item*>(curr_entry.object);
+        auto* curr_item = as_board_item(curr_entry.object);
         if (curr_item == nullptr)
         {
             continue;
         }
         if (p_contact_pins != nullptr)
         {
-            auto* curr_pin = dynamic_cast<Pin*>(curr_item);
+            auto* curr_pin = item_cast<Pin>(curr_item);
             if (curr_pin != nullptr)
             {
                 if (p_contact_pins->count(curr_pin) > 0)
@@ -269,7 +269,7 @@ bool BasicBoard::split_traces(const geometry::planar::Point& p_location, int p_l
     bool trace_split = false;
     for (Item* curr_item : picked_items)
     {
-        auto* curr_trace = dynamic_cast<Trace*>(curr_item);
+        auto* curr_trace = item_cast<Trace>(curr_item);
         if (curr_trace != nullptr && curr_trace->contains_net(p_net_no))
         {
             std::vector<PolylineTrace*> split_pieces = curr_trace->split(&location_shape);

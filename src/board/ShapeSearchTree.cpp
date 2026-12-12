@@ -114,13 +114,13 @@ void ShapeSearchTree::remove(Item* p_item)
     ::freerouting::datastructures::ShapeTree::remove(entries);
 }
 
-std::set<ShapeSearchTree::Leaf*, ShapeSearchTree::LeafLess> ShapeSearchTree::overlaps(const fp::IntBox& p_box)
+ShapeSearchTree::LeafList ShapeSearchTree::overlaps(const fp::IntBox& p_box)
 {
     fp::IntOctagon octagon = p_box.bounding_octagon();
     return overlaps(octagon);
 }
 
-std::set<ShapeSearchTree::Leaf*, ShapeSearchTree::LeafLess> ShapeSearchTree::overlaps(const fp::IntOctagon& p_oct)
+ShapeSearchTree::LeafList ShapeSearchTree::overlaps(const fp::IntOctagon& p_oct)
 {
     return ::freerouting::datastructures::MinAreaTree::overlaps(p_oct);
 }
@@ -146,7 +146,7 @@ void ShapeSearchTree::overlapping_tree_entries(const fp::TileShape& p_shape, int
         logger::FRLogger::instance().warn("ShapeSearchTree.overlapping_tree_entries: p_shape not bounded");
         return;
     }
-    std::set<Leaf*, LeafLess> tmp_list = overlaps(bounds);
+    LeafList tmp_list = overlaps(bounds);
     bool is_45_degree = fp::tile_cast<fp::IntOctagon>(&p_shape) != nullptr;
 
     for (Leaf* curr_leaf : tmp_list)
@@ -248,7 +248,7 @@ void ShapeSearchTree::overlapping_tree_entries_with_clearance_exact(const fp::Ti
     // search with the bounds enlarged by the maximum clearance to get all
     // candidates for overlap
     fp::IntOctagon offset_bounds = bounds.offset(max_clearance);
-    std::set<Leaf*, LeafLess> tmp_list = overlaps(offset_bounds);
+    LeafList tmp_list = overlaps(offset_bounds);
     // sort the found items by their clearance to p_cl_type on layer p_layer
     std::set<EntrySortedByClearance, EntrySortedByClearanceLess> sorted_items;
     // Java numbers the entries of each call from 0 (local nextEntryId). A process-wide counter
@@ -278,7 +278,7 @@ void ShapeSearchTree::overlapping_tree_entries_with_clearance_exact(const fp::Ti
         }
         if (!ignore_item)
         {
-            const Item* curr_item = dynamic_cast<const Item*>(curr_object);
+            const Item* curr_item = as_board_item(curr_object);
             int curr_clearance = 0;
             if (curr_item != nullptr)
             {
@@ -362,7 +362,7 @@ std::set<Item*, TreeStorableLess> ShapeSearchTree::overlapping_items_with_cleara
     std::set<Item*, TreeStorableLess> result;
     for (SearchTreeObject* curr_object : overlaps)
     {
-        if (Item* curr_item = dynamic_cast<Item*>(curr_object))
+        if (Item* curr_item = as_board_item(curr_object))
         {
             result.insert(curr_item);
         }
@@ -694,7 +694,7 @@ std::vector<Item*> ShapeSearchTree::find_nearby(const fp::IntBox& p_box, int p_l
     {
         fp::IntBox search_box(fp::IntPoint(p_from_x - r, p_from_y - r), fp::IntPoint(p_from_x + r, p_from_y + r));
 
-        std::set<Leaf*, LeafLess> overlaps = this->overlaps(search_box);
+        LeafList overlaps = this->overlaps(search_box);
 
         for (Leaf* leaf : overlaps)
         {

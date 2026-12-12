@@ -132,7 +132,7 @@ bool DsnFile::adjust_plane_autoroute_settings(board::RoutingBoard* p_board)
 
     for (board::Item* item : p_board->get_items()) // Java getConductionAreas: item-list order
     {
-        auto* area_item = dynamic_cast<board::ConductionArea*>(item);
+        auto* area_item = item_cast<board::ConductionArea>(item);
         if (area_item == nullptr)
         {
             continue;

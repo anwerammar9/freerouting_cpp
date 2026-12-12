@@ -947,7 +947,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_start_corner_at_tr
     ItemSet contact_list = p_trace->get_start_contacts();
     for (Item* curr_contact : contact_list)
     {
-        auto* trace = dynamic_cast<PolylineTrace*>(curr_contact);
+        auto* trace = item_cast<PolylineTrace>(curr_contact);
         if (trace == nullptr || curr_contact->is_shove_fixed())
         {
             return nullptr;
@@ -1122,7 +1122,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_end_corner_at_trac
     ItemSet contact_list = p_trace->get_end_contacts();
     for (Item* curr_contact : contact_list)
     {
-        auto* trace = dynamic_cast<PolylineTrace*>(curr_contact);
+        auto* trace = item_cast<PolylineTrace>(curr_contact);
         if (trace == nullptr || curr_contact->is_shove_fixed())
         {
             return nullptr;

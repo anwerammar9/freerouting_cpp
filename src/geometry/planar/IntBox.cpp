@@ -22,17 +22,17 @@ const IntBox IntBox::EMPTY(0, 0, -1, -1);
 const IntBox IntBox::INFINITE(-2147483647LL, -2147483647LL, 2147483647LL, 2147483647LL);
 
 IntBox::IntBox()
-    : ll(0, 0), ur(-1, -1)
+    : RegularTileShape(KIND), ll(0, 0), ur(-1, -1)
 {
 }
 
 IntBox::IntBox(int64_t p_ll_x, int64_t p_ll_y, int64_t p_ur_x, int64_t p_ur_y)
-    : ll(p_ll_x, p_ll_y), ur(p_ur_x, p_ur_y)
+    : RegularTileShape(KIND), ll(p_ll_x, p_ll_y), ur(p_ur_x, p_ur_y)
 {
 }
 
 IntBox::IntBox(const IntPoint& p_ll, const IntPoint& p_ur)
-    : ll(p_ll), ur(p_ur)
+    : RegularTileShape(KIND), ll(p_ll), ur(p_ur)
 {
 }
 

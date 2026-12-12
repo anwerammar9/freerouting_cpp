@@ -171,7 +171,7 @@ bool ShapeTraceEntries::store_items(const std::vector<Item*>& p_item_list,
             continue;
         }
         bool contains_own_net = curr_item->shares_net_no(own_net_nos_);
-        if (auto* area = dynamic_cast<ConductionArea*>(curr_item))
+        if (auto* area = item_cast<ConductionArea>(curr_item))
         {
             if (contains_own_net || !area->get_is_obstacle()) continue;
         }
@@ -180,14 +180,14 @@ bool ShapeTraceEntries::store_items(const std::vector<Item*>& p_item_list,
             found_obstacle_ = curr_item;
             return false;
         }
-        if (auto* via = dynamic_cast<Via*>(curr_item))
+        if (auto* via = item_cast<Via>(curr_item))
         {
             if (p_is_pad_check || !contains_own_net)
             {
                 shove_via_list.push_back(via);
             }
         }
-        else if (auto* trace = dynamic_cast<PolylineTrace*>(curr_item))
+        else if (auto* trace = item_cast<PolylineTrace>(curr_item))
         {
             if (!store_trace(trace)) return false;
         }
@@ -201,7 +201,7 @@ bool ShapeTraceEntries::store_items(const std::vector<Item*>& p_item_list,
                     return false;
                 }
                 // Java: an own net item blocks a pad unless it is a pin that allows drills (SMD pin).
-                const auto* pin = dynamic_cast<const Pin*>(curr_item);
+                const auto* pin = item_cast<Pin>(curr_item);
                 if (p_is_pad_check && (pin == nullptr || !pin->drill_allowed()))
                 {
                     found_obstacle_ = curr_item;
@@ -280,7 +280,7 @@ bool ShapeTraceEntries::store_trace(PolylineTrace* p_trace)
                         found_obstacle_ = contact_item;
                         return false;
                     }
-                    if (const auto* contact_trace = dynamic_cast<const Trace*>(contact_item))
+                    if (const auto* contact_trace = item_cast<Trace>(contact_item))
                     {
                         // Java compares the contact with itself for half width and
                         // clearance class, so only is_shove_fixed() can trigger here.
@@ -295,7 +295,7 @@ bool ShapeTraceEntries::store_trace(PolylineTrace* p_trace)
                             }
                         }
                     }
-                    else if (const auto* contact_via = dynamic_cast<const Via*>(contact_item))
+                    else if (const auto* contact_via = item_cast<Via>(contact_item))
                     {
                         const geometry::planar::TileShape* via_shape =
                             contact_via->get_tree_shape_on_layer(search_tree, layer_);
@@ -780,7 +780,7 @@ void ShapeTraceEntries::cutout_traces(const std::vector<Item*>& p_item_list)
 {
     for (Item* it : p_item_list)
     {
-        if (auto* tr = dynamic_cast<PolylineTrace*>(it))
+        if (auto* tr = item_cast<PolylineTrace>(it))
         {
             if (!tr->shares_net_no(own_net_nos_))
             {

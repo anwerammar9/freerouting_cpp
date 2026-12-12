@@ -177,7 +177,7 @@ std::unique_ptr<FoundConnectionInserter> FoundConnectionInserter::get_instance(
     {
         return nullptr;
     }
-    if (const auto* target_trace = dynamic_cast<const board::PolylineTrace*>(p_connection->target_item))
+    if (const auto* target_trace = item_cast<board::PolylineTrace>(p_connection->target_item))
     {
         if (new_instance->first_corner_.has_value())
         {
@@ -195,7 +195,7 @@ std::unique_ptr<FoundConnectionInserter> FoundConnectionInserter::get_instance(
                 "This may indicate a degenerate route segment.");
         }
     }
-    if (const auto* start_trace = dynamic_cast<const board::PolylineTrace*>(p_connection->start_item))
+    if (const auto* start_trace = item_cast<board::PolylineTrace>(p_connection->start_item))
     {
         if (new_instance->last_corner_.has_value())
         {
@@ -260,7 +260,7 @@ bool FoundConnectionInserter::insert_trace(const FoundConnectionLocator::ResultI
                 board_->pick_items(current_end_corner, p_trace.layer, &pin_filter);
             for (board::Item* current_item : picked_items)
             {
-                auto* current_pin = dynamic_cast<board::Pin*>(current_item);
+                auto* current_pin = item_cast<board::Pin>(current_item);
                 if (current_pin != nullptr && current_pin->contains_net(ctrl_->net_no)
                     && current_pin->get_center().equals(current_end_corner))
                 {

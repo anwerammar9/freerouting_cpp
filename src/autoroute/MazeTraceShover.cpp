@@ -72,7 +72,7 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
     {
         return true;
     }
-    auto* obstacle_trace = dynamic_cast<board::PolylineTrace*>(p_obstacle_room->get_item());
+    auto* obstacle_trace = item_cast<board::PolylineTrace>(p_obstacle_room->get_item());
     if (obstacle_trace == nullptr)
     {
         return true;
@@ -122,7 +122,7 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
         // an incomplete free space room.
         ExpansionRoom* other_room =
             from_door->other_room(static_cast<ExpansionRoom*>(p_obstacle_room));
-        auto* other_obstacle_room = dynamic_cast<ObstacleExpansionRoom*>(other_room);
+        auto* other_obstacle_room = room_cast<ObstacleExpansionRoom>(other_room);
         if (other_obstacle_room == nullptr)
         {
             return false;
@@ -316,9 +316,9 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
         {
             continue;
         }
-        if (auto* room = dynamic_cast<ObstacleExpansionRoom*>(current_door->first_room_))
+        if (auto* room = room_cast<ObstacleExpansionRoom>(current_door->first_room_))
         {
-            auto* room1 = dynamic_cast<ObstacleExpansionRoom*>(current_door->second_room_);
+            auto* room1 = room_cast<ObstacleExpansionRoom>(current_door->second_room_);
             if (room1 != nullptr)
             {
                 board::Item* first_room_item = room->get_item();
@@ -438,12 +438,12 @@ bool MazeTraceShover::end_points_matching(const board::PolylineTrace& p_trace, c
         return false;
     }
     bool points_matching;
-    if (auto* item = dynamic_cast<const board::DrillItem*>(p_from_item))
+    if (auto* item = item_cast<board::DrillItem>(p_from_item))
     {
         const geometry::planar::IntPoint& from_center = item->get_center();
         points_matching = from_center.equals(&p_trace.first_corner()) || from_center.equals(&p_trace.last_corner());
     }
-    else if (auto* from_trace = dynamic_cast<const board::PolylineTrace*>(p_from_item))
+    else if (auto* from_trace = item_cast<board::PolylineTrace>(p_from_item))
     {
         const geometry::planar::Point& trace_first = p_trace.first_corner();
         const geometry::planar::Point& trace_last = p_trace.last_corner();

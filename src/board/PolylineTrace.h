@@ -34,6 +34,7 @@ class PullTightAlgo;
 class PolylineTrace : public Trace
 {
 public:
+    PolylineTrace* as_polyline_trace() override { return this; }
     PolylineTrace(const std::shared_ptr<geometry::planar::Polyline>& p_polyline,
                   int p_layer, int p_half_width,
                   const std::vector<int>& p_net_no_arr,

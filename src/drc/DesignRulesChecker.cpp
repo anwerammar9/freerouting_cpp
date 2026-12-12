@@ -46,7 +46,7 @@ bool is_connectable(const board::Item* p_item)
     {
         return true;
     }
-    return dynamic_cast<const board::ConductionArea*>(p_item) != nullptr;
+    return item_cast<board::ConductionArea>(p_item) != nullptr;
 }
 
 /** Simple (last) class name of an item for descriptions. */
@@ -174,7 +174,7 @@ std::vector<std::shared_ptr<ClearanceViolation>>
 
         for (const auto& current_entry : overlapping_items)
         {
-            board::Item* current_item = dynamic_cast<board::Item*>(current_entry.object);
+            board::Item* current_item = board::as_board_item(current_entry.object);
             if (current_item == nullptr || current_entry.object == p_item)
             {
                 continue;
@@ -381,7 +381,7 @@ std::vector<UnconnectedItems> DesignRulesChecker::get_all_unconnected_items()
         {
             continue;
         }
-        auto* trace = dynamic_cast<board::Trace*>(item);
+        auto* trace = item_cast<board::Trace>(item);
         if (trace == nullptr)
         {
             continue;
@@ -414,7 +414,7 @@ std::vector<UnconnectedItems> DesignRulesChecker::get_all_unconnected_items()
         {
             continue;
         }
-        auto* via = dynamic_cast<board::Via*>(item);
+        auto* via = item_cast<board::Via>(item);
         if (via == nullptr)
         {
             continue;
@@ -449,7 +449,7 @@ std::vector<ZoneIslandViolation> DesignRulesChecker::get_zone_island_violations(
 
     for (int i = 0; i < routing_board_->get_item_count(); ++i)
     {
-        auto* ca = dynamic_cast<board::ConductionArea*>(routing_board_->get_item(i));
+        auto* ca = item_cast<board::ConductionArea>(routing_board_->get_item(i));
         if (ca == nullptr)
         {
             continue;
@@ -476,7 +476,7 @@ board::Item* DesignRulesChecker::find_representative_item(const std::vector<boar
     // Prefer Pins
     for (board::Item* item : p_connected_set)
     {
-        if (dynamic_cast<board::Pin*>(item) != nullptr)
+        if (item_cast<board::Pin>(item) != nullptr)
         {
             return item;
         }
@@ -720,11 +720,11 @@ std::shared_ptr<DrcViolation> DesignRulesChecker::convert_to_drc_violation(
 
 bool DesignRulesChecker::is_hole(const board::Item* p_item)
 {
-    if (dynamic_cast<const board::Via*>(p_item) != nullptr)
+    if (item_cast<board::Via>(p_item) != nullptr)
     {
         return true;
     }
-    return dynamic_cast<const board::Pin*>(p_item) != nullptr;
+    return item_cast<board::Pin>(p_item) != nullptr;
 }
 
 std::string DesignRulesChecker::get_item_description(const board::Item* p_item) const
@@ -742,7 +742,7 @@ std::string DesignRulesChecker::get_item_description(const board::Item* p_item) 
     {
         desc = "Pin";
     }
-    else if (dynamic_cast<const board::ConductionArea*>(p_item) != nullptr)
+    else if (item_cast<board::ConductionArea>(p_item) != nullptr)
     {
         desc = "Conduction Area";
     }
@@ -768,7 +768,7 @@ std::string DesignRulesChecker::get_detailed_trace_description(const board::Item
         desc += " [" + get_net_name(p_item->get_net_nos()[0]) + "]";
     }
 
-    const board::Trace* trace = dynamic_cast<const board::Trace*>(p_item);
+    const board::Trace* trace = item_cast<board::Trace>(p_item);
     if (trace != nullptr)
     {
         int layer = trace->get_layer();
@@ -891,8 +891,8 @@ void DesignRulesChecker::calculate_all_incompletes()
         int endpoint_count = 0;
         for (board::Item* item : list)
         {
-            if (dynamic_cast<board::Pin*>(item) != nullptr
-                || dynamic_cast<board::ConductionArea*>(item) != nullptr)
+            if (item_cast<board::Pin>(item) != nullptr
+                || item_cast<board::ConductionArea>(item) != nullptr)
             {
                 ++endpoint_count;
             }
@@ -979,7 +979,7 @@ uint64_t net_items_signature(const std::vector<board::Item*>& p_items)
         mix(box.ll.y);
         mix(box.ur.x);
         mix(box.ur.y);
-        if (const auto* trace = dynamic_cast<const board::PolylineTrace*>(item))
+        if (const auto* trace = item_cast<board::PolylineTrace>(item))
         {
             mix(trace->get_half_width());
             for (const planar::Line& line : trace->polyline().arr)
@@ -1368,7 +1368,7 @@ std::string DesignRulesChecker::format_item_with_context(const board::Item* item
         return "none";
     }
     std::string result;
-    const board::Pin* pin = dynamic_cast<const board::Pin*>(item);
+    const board::Pin* pin = item_cast<board::Pin>(item);
     if (pin != nullptr)
     {
         result += "Pin ";
@@ -1407,7 +1407,7 @@ std::string DesignRulesChecker::format_item_with_context(const board::Item* item
     {
         result = "Via";
     }
-    else if (dynamic_cast<const board::ConductionArea*>(item) != nullptr)
+    else if (item_cast<board::ConductionArea>(item) != nullptr)
     {
         result = "ConductionArea";
     }

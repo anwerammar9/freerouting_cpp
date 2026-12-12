@@ -1124,7 +1124,7 @@ void Structure::insert_missing_power_planes(
     std::vector<const board::ConductionArea*> conduction_areas;
     for (const board::Item* item : p_board.get_items())
     {
-        if (const auto* area = dynamic_cast<const board::ConductionArea*>(item))
+        if (const auto* area = item_cast<board::ConductionArea>(item))
         {
             conduction_areas.push_back(area);
         }

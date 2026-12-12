@@ -116,7 +116,7 @@ ForcedPadAlgo::CheckDrillResult ForcedPadAlgo::check_forced_pad(const geometry::
     {
         for (Item* curr_obstacle : obstacles)
         {
-            if (dynamic_cast<Pin*>(curr_obstacle))
+            if (item_cast<Pin>(curr_obstacle))
             {
                 result = CheckDrillResult::DRILLABLE_WITH_ATTACH_SMD;
                 break;

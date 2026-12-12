@@ -16,6 +16,7 @@ class Padstack;
 class DrillItem : public Item
 {
 public:
+    DrillItem* as_drill_item() override { return this; }
     /**
      * Returns the center point of this drill item. The Java DrillItem.center
      * field is null until it is calculated or set, so a pin overrides this
@@ -161,6 +162,7 @@ protected:
 class Via : public DrillItem
 {
 public:
+    Via* as_via() override { return this; }
     Via(Padstack* p_padstack,
         const geometry::planar::IntPoint& p_center,
         const std::vector<int>& p_net_nos,

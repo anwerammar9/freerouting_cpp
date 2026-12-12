@@ -99,22 +99,22 @@ bool pin_is_escaped(board::Pin* p_pin, board::RoutingBoard* p_board)
     (void)p_board;
     for (board::Item* contact : p_pin->get_normal_contacts())
     {
-        if (dynamic_cast<board::Trace*>(contact) != nullptr)
+        if (item_cast<board::Trace>(contact) != nullptr)
         {
             return true;
         }
-        if (auto* via = dynamic_cast<board::Via*>(contact))
+        if (auto* via = item_cast<board::Via>(contact))
         {
             for (board::Item* via_contact : via->get_normal_contacts())
             {
-                if (dynamic_cast<board::Trace*>(via_contact) != nullptr
-                    || dynamic_cast<board::ConductionArea*>(via_contact) != nullptr)
+                if (item_cast<board::Trace>(via_contact) != nullptr
+                    || item_cast<board::ConductionArea>(via_contact) != nullptr)
                 {
                     return true;
                 }
             }
         }
-        else if (dynamic_cast<board::ConductionArea*>(contact) != nullptr)
+        else if (item_cast<board::ConductionArea>(contact) != nullptr)
         {
             return true;
         }
@@ -273,17 +273,17 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
         board::Item* curr_item = board->get_item(i);
         if (curr_item == nullptr) continue;
         items_.totalCount++;
-        if (dynamic_cast<board::Trace*>(curr_item) != nullptr) {
+        if (item_cast<board::Trace>(curr_item) != nullptr) {
             items_.traceCount++;
-        } else if (dynamic_cast<board::Via*>(curr_item) != nullptr) {
+        } else if (item_cast<board::Via>(curr_item) != nullptr) {
             items_.viaCount++;
             items_.drillItemCount++;
-        } else if (dynamic_cast<board::ConductionArea*>(curr_item) != nullptr) {
+        } else if (item_cast<board::ConductionArea>(curr_item) != nullptr) {
             items_.conductionAreaCount++;
-        } else if (dynamic_cast<board::Pin*>(curr_item) != nullptr) {
+        } else if (item_cast<board::Pin>(curr_item) != nullptr) {
             items_.pinCount++;
             items_.drillItemCount++;
-        } else if (dynamic_cast<board::DrillItem*>(curr_item) != nullptr) {
+        } else if (item_cast<board::DrillItem>(curr_item) != nullptr) {
             items_.drillItemCount++;
         } else if (dynamic_cast<board::ComponentOutline*>(curr_item) != nullptr) {
             items_.componentOutlineCount++;
@@ -330,7 +330,7 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
     traces_.totalLengthMm = static_cast<float>(traces_.totalLength * board_unit_to_mm_factor);
 
     for (board::Trace* curr_trace : all_traces) {
-        if (auto* poly_trace = dynamic_cast<board::PolylineTrace*>(curr_trace)) {
+        if (auto* poly_trace = item_cast<board::PolylineTrace>(curr_trace)) {
             const auto& polyline = poly_trace->polyline();
             int cornerCount = polyline.corner_count();
             if (cornerCount > 1) {
@@ -382,7 +382,7 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
     bends_.fortyFiveDegreeCount = 0;
     bends_.otherAngleCount = 0;
     for (board::Trace* curr_trace : all_traces) {
-        if (auto* poly_trace = dynamic_cast<board::PolylineTrace*>(curr_trace)) {
+        if (auto* poly_trace = item_cast<board::PolylineTrace>(curr_trace)) {
             const auto& polyline = poly_trace->polyline();
             int cornerCount = polyline.corner_count();
             if (cornerCount >= 3) {

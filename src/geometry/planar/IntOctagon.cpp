@@ -24,7 +24,7 @@ const IntOctagon IntOctagon::EMPTY(
     Limits::CRIT_INT, -Limits::CRIT_INT, Limits::CRIT_INT, -Limits::CRIT_INT);
 
 IntOctagon::IntOctagon()
-    : left(0), bottom(0), right(-1), top(-1),
+    : RegularTileShape(KIND), left(0), bottom(0), right(-1), top(-1),
       left_top(0), right_bottom(-1), left_bottom(0), right_top(-1)
 {
 }
@@ -32,7 +32,7 @@ IntOctagon::IntOctagon()
 IntOctagon::IntOctagon(int64_t p_left, int64_t p_bottom, int64_t p_right, int64_t p_top,
                        int64_t p_left_top, int64_t p_right_bottom,
                        int64_t p_left_bottom, int64_t p_right_top)
-    : left(p_left), bottom(p_bottom), right(p_right), top(p_top),
+    : RegularTileShape(KIND), left(p_left), bottom(p_bottom), right(p_right), top(p_top),
       left_top(p_left_top), right_bottom(p_right_bottom),
       left_bottom(p_left_bottom), right_top(p_right_top)
 {
@@ -330,14 +330,6 @@ IntOctagon IntOctagon::union_with(const IntOctagon& p_other) const
 IntOctagon IntOctagon::union_with(const IntBox& p_other) const
 {
     return union_with(p_other.to_IntOctagon());
-}
-
-bool IntOctagon::intersects(const IntOctagon& p_other) const
-{
-    if (std::max(p_other.left, left) > std::min(p_other.right, right)) return false;
-    if (std::max(p_other.bottom, bottom) > std::min(p_other.top, top)) return false;
-    if (std::max(p_other.left_bottom, left_bottom) > std::min(p_other.right_top, right_top)) return false;
-    return std::max(p_other.left_top, left_top) <= std::min(p_other.right_bottom, right_bottom);
 }
 
 bool IntOctagon::intersects(const IntBox& p_other) const

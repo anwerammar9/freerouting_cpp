@@ -15,7 +15,6 @@ class Simplex final : public TileShape
 {
 public:
     static constexpr TileKind KIND = TileKind::SIMPLEX;
-    TileKind tile_kind() const override { return KIND; }
 
     std::vector<Line> lines;
 

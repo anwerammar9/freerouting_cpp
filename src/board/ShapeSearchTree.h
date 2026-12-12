@@ -131,8 +131,8 @@ public:
     void reuse_entries_after_cutout(PolylineTrace& p_from_trace, PolylineTrace& p_start_piece, PolylineTrace& p_end_piece);
 
     std::vector<Item*> find_nearby(const ::freerouting::geometry::planar::IntBox& p_box, int p_layer, int p_from_x, int p_from_y);
-    std::set<Leaf*, LeafLess> overlaps(const ::freerouting::geometry::planar::IntBox& p_box);
-    std::set<Leaf*, LeafLess> overlaps(const ::freerouting::geometry::planar::IntOctagon& p_oct);
+    LeafList overlaps(const ::freerouting::geometry::planar::IntBox& p_box);
+    LeafList overlaps(const ::freerouting::geometry::planar::IntOctagon& p_oct);
 
     /**
      * Returns the clearance compensation value of p_clearance_class_no to the

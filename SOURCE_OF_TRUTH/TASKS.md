@@ -1610,6 +1610,12 @@ RAM, ~1.3 GB free: fixed `-Xmx` for Java, no builds in parallel), report in-prog
     whose items changed (FREEROUTING_VERIFY_CACHES=1 compares with the full count). MinAreaTree::position_locate
     unions octagons by value (no allocation per candidate leaf). Issue558 10.7 -> 4.9 s wall. Parity 5/5 (also with
     verify on), ctest 1412/1412.
+  - result (round 4): TileShape kind as a field (tile_cast without a virtual call); MinAreaTree::overlaps returns a
+    sorted vector (same leaves and order as the Java TreeSet) and tests octagons inline; item_cast<T>/room_cast<T>/
+    as_board_item/as_free_space_room replace every non-test dynamic_cast to Trace, PolylineTrace, DrillItem, Via,
+    Pin, ConductionArea, Item and the room classes (virtual as_...() accessors, exact dynamic_cast results);
+    calculate_neighbours uses Java's bounding_octagon() without to_Simplex(). Callgrind Issue558 13.7 -> 11.3 G;
+    wall Issue558 4.9 -> 3.4 s, Issue034 32.8 (round 2) -> 12.2 s. Parity 5/5 (also with verify on), ctest 1415/1415.
 - [ ] T810 | deps: T809,T804,T423 | Final benchmark run (st + mt, all tiers that pass G4) and write-up in docs/migration/BENCHMARK.md
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T810)
 

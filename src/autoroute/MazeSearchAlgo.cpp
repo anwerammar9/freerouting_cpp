@@ -223,14 +223,14 @@ void reduce_trace_shapes_at_tie_pins(const board::ItemSet& p_item_list, int p_ow
         {
             continue;
         }
-        auto* current_tie_pin = dynamic_cast<board::Pin*>(current_item);
+        auto* current_tie_pin = item_cast<board::Pin>(current_item);
         if (current_tie_pin == nullptr || current_item->net_count() <= 1)
         {
             continue;
         }
         for (board::Item* current_contact : current_item->get_normal_contacts())
         {
-            auto* current_trace = dynamic_cast<board::PolylineTrace*>(current_contact);
+            auto* current_trace = item_cast<board::PolylineTrace>(current_contact);
             if (current_trace == nullptr || current_trace->contains_net(p_own_net_no))
             {
                 continue;
@@ -704,7 +704,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
         if (auto* door = dynamic_cast<TargetItemExpansionDoor*>(p_list_element.door))
         {
             // try evtl. neckdown at a start pin
-            if (auto* pin = dynamic_cast<board::Pin*>(door->item))
+            if (auto* pin = item_cast<board::Pin>(door->item))
             {
                 double neckdown_half_width = pin->get_trace_neckdown_halfwidth(layer_index);
                 if (neckdown_half_width > 0)
@@ -716,7 +716,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
     }
 
     bool next_room_is_thick = true;
-    if (auto* room = dynamic_cast<ObstacleExpansionRoom*>(next_room))
+    if (auto* room = room_cast<ObstacleExpansionRoom>(next_room))
     {
         next_room_is_thick = room_shape_is_thick(room);
     }
@@ -780,7 +780,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
 
     int ripup_costs = 0;
 
-    if (dynamic_cast<CompleteFreeSpaceExpansionRoom*>(next_room) != nullptr)
+    if (room_cast<CompleteFreeSpaceExpansionRoom>(next_room) != nullptr)
     {
         if (!p_list_element.already_checked)
         {
@@ -800,7 +800,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
             }
         }
     }
-    else if (auto* obstacle_room = dynamic_cast<ObstacleExpansionRoom*>(next_room))
+    else if (auto* obstacle_room = room_cast<ObstacleExpansionRoom>(next_room))
     {
         if (!p_list_element.already_checked)
         {
@@ -816,7 +816,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
             {
                 board::Item* obstacle_item = obstacle_room->get_item();
                 if (!current_door_is_small && control_.max_shove_trace_recursion_depth > 0
-                    && dynamic_cast<board::PolylineTrace*>(obstacle_item) != nullptr)
+                    && item_cast<board::PolylineTrace>(obstacle_item) != nullptr)
                 {
                     bool shoved = shove_trace_room(p_list_element, obstacle_room);
                     if (!shoved)
@@ -881,7 +881,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
     if (control_.vias_allowed && dynamic_cast<ExpansionDrill*>(p_list_element.door) == nullptr)
     {
         if ((something_expanded || next_room_is_thick)
-            && dynamic_cast<CompleteFreeSpaceExpansionRoom*>(next_room) != nullptr)
+            && room_cast<CompleteFreeSpaceExpansionRoom>(next_room) != nullptr)
         {
             // Avoid setting something_expanded to true when next_room is thin, to
             // allow occupying it by different sections of the door.
@@ -897,10 +897,10 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
                 }
             }
         }
-        else if (auto* obstacle_room = dynamic_cast<ObstacleExpansionRoom*>(next_room))
+        else if (auto* obstacle_room = room_cast<ObstacleExpansionRoom>(next_room))
         {
             board::Item* current_obstacle_item = obstacle_room->get_item();
-            if (auto* current_via = dynamic_cast<board::Via*>(current_obstacle_item))
+            if (auto* current_via = item_cast<board::Via>(current_obstacle_item))
             {
                 if (search_tree_ != nullptr)
                 {
@@ -931,7 +931,7 @@ bool MazeSearchAlgo::expand_to_target_doors(const MazeListElement& p_list_elemen
         if (auto* door = as_expansion_door(p_list_element.door))
         {
             CompleteExpansionRoom* from_room = door->other_room(next_room);
-            if (dynamic_cast<ObstacleExpansionRoom*>(from_room) != nullptr)
+            if (room_cast<ObstacleExpansionRoom>(from_room) != nullptr)
             {
                 // otherwise entering through the small door may fail, because it was not
                 // checked.
@@ -1040,8 +1040,8 @@ bool MazeSearchAlgo::expand_to_door(ExpansionDoor* p_to_door,
         {
             new_shape_entry = line_sections[i];
             if (p_to_door->get_dimension() == 1 && line_sections.size() == 1
-                && dynamic_cast<CompleteFreeSpaceExpansionRoom*>(p_to_door->first_room_) != nullptr
-                && dynamic_cast<CompleteFreeSpaceExpansionRoom*>(p_to_door->second_room_) != nullptr)
+                && room_cast<CompleteFreeSpaceExpansionRoom>(p_to_door->first_room_) != nullptr
+                && room_cast<CompleteFreeSpaceExpansionRoom>(p_to_door->second_room_) != nullptr)
             {
                 // check entering the toDoor at an acute corner of the shape of
                 // listElement.nextRoom
@@ -1191,8 +1191,8 @@ bool MazeSearchAlgo::door_is_small(ExpansionDoor* p_door, double p_trace_width) 
         return true;
     }
     if (p_door->get_dimension() == 1
-        || (dynamic_cast<CompleteFreeSpaceExpansionRoom*>(p_door->first_room_) != nullptr
-            && dynamic_cast<CompleteFreeSpaceExpansionRoom*>(p_door->second_room_) != nullptr))
+        || (room_cast<CompleteFreeSpaceExpansionRoom>(p_door->first_room_) != nullptr
+            && room_cast<CompleteFreeSpaceExpansionRoom>(p_door->second_room_) != nullptr))
     {
         const std::unique_ptr<TileShape> door_shape_ptr = p_door->get_shape_exact();
         const TileShape& door_shape = *door_shape_ptr;
@@ -1245,7 +1245,7 @@ bool MazeSearchAlgo::room_shape_is_thick(ObstacleExpansionRoom* p_obstacle_room)
     {
         obstacle_half_width = 0;
     }
-    else if (auto* trace = dynamic_cast<board::Trace*>(obstacle_item))
+    else if (auto* trace = item_cast<board::Trace>(obstacle_item))
     {
         obstacle_half_width = trace->get_half_width();
         if (search_tree_ != nullptr)
@@ -1254,7 +1254,7 @@ bool MazeSearchAlgo::room_shape_is_thick(ObstacleExpansionRoom* p_obstacle_room)
                 layer);
         }
     }
-    else if (auto* via = dynamic_cast<board::Via*>(obstacle_item))
+    else if (auto* via = item_cast<board::Via>(obstacle_item))
     {
         const TileShape* via_tree_shape =
             search_tree_ != nullptr ? via->get_tree_shape_on_layer(search_tree_, layer) : nullptr;
@@ -1352,7 +1352,7 @@ int MazeSearchAlgo::check_neck_down_at_dest_pin(CompleteExpansionRoom* p_room) c
         {
             continue;
         }
-        if (auto* pin = dynamic_cast<board::Pin*>(target_door->item))
+        if (auto* pin = item_cast<board::Pin>(target_door->item))
         {
             return pin->get_trace_neckdown_halfwidth(p_room->get_layer());
         }
@@ -1435,7 +1435,7 @@ bool MazeSearchAlgo::is_connectable(const board::Item* p_item)
         return false;
     }
     return p_item->is_trace() || p_item->is_via() || p_item->is_pin()
-        || dynamic_cast<const board::ConductionArea*>(p_item) != nullptr;
+        || item_cast<board::ConductionArea>(p_item) != nullptr;
 }
 
 std::vector<ExpandableObject*> MazeSearchAlgo::reconstruct_path(const Result& p_result) const
@@ -1525,11 +1525,11 @@ std::string MazeSearchAlgo::describe_room(const CompleteExpansionRoom* p_room)
     }
     IntBox bounds = p_room->get_shape().bounding_box();
     std::string name = "CompleteExpansionRoom";
-    if (dynamic_cast<const CompleteFreeSpaceExpansionRoom*>(p_room) != nullptr)
+    if (room_cast<CompleteFreeSpaceExpansionRoom>(p_room) != nullptr)
     {
         name = "CompleteFreeSpaceExpansionRoom";
     }
-    else if (dynamic_cast<const ObstacleExpansionRoom*>(p_room) != nullptr)
+    else if (room_cast<ObstacleExpansionRoom>(p_room) != nullptr)
     {
         name = "ObstacleExpansionRoom";
     }

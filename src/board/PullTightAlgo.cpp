@@ -191,7 +191,7 @@ void PullTightAlgo::opt_changed_area(
                 {
                     return;
                 }
-                if (auto* curr_trace = dynamic_cast<PolylineTrace*>(curr_ob))
+                if (auto* curr_trace = item_cast<PolylineTrace>(curr_ob))
                 {
                     if (curr_trace->pull_tight(this))
                     {
@@ -209,7 +209,7 @@ void PullTightAlgo::opt_changed_area(
                         break; // because items may be removed
                     }
                 }
-                else if (auto* via = dynamic_cast<Via*>(curr_ob))
+                else if (auto* via = item_cast<Via>(curr_ob))
                 {
                     if (p_trace_cost_arr != nullptr
                         && OptViaAlgo::opt_via_location(board_, via, p_trace_cost_arr,
@@ -598,7 +598,7 @@ bool PullTightAlgo::split_traces_at_keep_point()
         board_->pick_items(*keep_point_, keep_point_layer_, &filter);
     for (Item* curr_item : picked_items)
     {
-        if (auto* trace = dynamic_cast<Trace*>(curr_item))
+        if (auto* trace = item_cast<Trace>(curr_item))
         {
             std::vector<Trace*> split_pieces = trace->split(*keep_point_);
             if (!split_pieces.empty())

@@ -573,8 +573,8 @@ std::vector<Item*> ShoveTraceAlgo::get_ignore_items_at_tie_pins(const geometry::
         board_->overlapping_objects(p_trace_shape, p_layer);
     for (auto* obj : overlapping)
     {
-        auto* item = dynamic_cast<Item*>(obj);
-        auto* pin = dynamic_cast<Pin*>(item);
+        auto* item = as_board_item(obj);
+        auto* pin = item_cast<Pin>(item);
         if (pin != nullptr && pin->shares_net_no(p_net_no_arr))
         {
             for (Item* contact : pin->get_all_contacts(p_layer))
@@ -627,11 +627,11 @@ ShoveTraceAlgo::SpringOverResult ShoveTraceAlgo::spring_over(const geometry::pla
             if (current_item->shares_net_no(p_net_no_arr))
             {
                 // to avoid acid traps
-                const auto* current_pin = dynamic_cast<const Pin*>(current_item);
+                const auto* current_pin = item_cast<Pin>(current_item);
                 is_obstacle = current_pin != nullptr && p_contact_pins != nullptr &&
                               p_contact_pins->count(const_cast<Pin*>(current_pin)) == 0;
             }
-            else if (const auto* current_area = dynamic_cast<const ConductionArea*>(current_item))
+            else if (const auto* current_area = item_cast<ConductionArea>(current_item))
             {
                 is_obstacle = current_area->get_is_obstacle();
             }
@@ -640,7 +640,7 @@ ShoveTraceAlgo::SpringOverResult ShoveTraceAlgo::spring_over(const geometry::pla
             {
                 is_obstacle = false;
             }
-            else if (dynamic_cast<const PolylineTrace*>(current_item) != nullptr)
+            else if (item_cast<PolylineTrace>(current_item) != nullptr)
             {
                 if (current_item->is_shove_fixed())
                 {
@@ -713,7 +713,7 @@ ShoveTraceAlgo::SpringOverResult ShoveTraceAlgo::spring_over(const geometry::pla
     // Java additionally rejects the board outline here. The C++ BoardOutline is
     // not a board::Item and therefore can never be the found obstacle.
     if (p_recursion_depth <= 0 ||
-        (dynamic_cast<const Trace*>(found_obstacle) != nullptr && !found_obstacle->is_shove_fixed()))
+        (item_cast<Trace>(found_obstacle) != nullptr && !found_obstacle->is_shove_fixed()))
     {
         board_->set_shove_failing_obstacle(found_obstacle);
         return result;
@@ -725,7 +725,7 @@ ShoveTraceAlgo::SpringOverResult ShoveTraceAlgo::spring_over(const geometry::pla
         // check if the obstacle has a trace contact on p_layer
         for (Item* current_contact : found_obstacle->get_all_contacts(p_layer))
         {
-            if (dynamic_cast<const Trace*>(current_contact) != nullptr)
+            if (item_cast<Trace>(current_contact) != nullptr)
             {
                 try_spring_over = false;
                 break;
@@ -736,7 +736,7 @@ ShoveTraceAlgo::SpringOverResult ShoveTraceAlgo::spring_over(const geometry::pla
     if (try_spring_over)
     {
         if (dynamic_cast<const ObstacleArea*>(found_obstacle) != nullptr ||
-            dynamic_cast<const Trace*>(found_obstacle) != nullptr)
+            item_cast<Trace>(found_obstacle) != nullptr)
         {
             if (found_obstacle->tree_shape_count(*search_tree) == 1)
             {
@@ -747,7 +747,7 @@ ShoveTraceAlgo::SpringOverResult ShoveTraceAlgo::spring_over(const geometry::pla
                 try_spring_over = false;
             }
         }
-        else if (const auto* found_drill_item = dynamic_cast<const DrillItem*>(found_obstacle))
+        else if (const auto* found_drill_item = item_cast<DrillItem>(found_obstacle))
         {
             obstacle_shape = found_drill_item->get_tree_shape_on_layer(search_tree, p_layer);
         }

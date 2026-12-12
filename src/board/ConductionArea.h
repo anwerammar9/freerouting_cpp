@@ -29,6 +29,7 @@ class ItemSelectionFilter;
 class ConductionArea : public ObstacleArea
 {
 public:
+    ConductionArea* as_conduction_area() override { return this; }
     ConductionArea(const std::shared_ptr<geometry::planar::Area>& p_area,
                    int p_layer,
                    const geometry::planar::Vector& p_translation,

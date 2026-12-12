@@ -119,7 +119,7 @@ Terminal to_terminal(const board::RoutingBoard& board, board::Item* item)
     t.x = 0;
     t.y = 0;
 
-    if (auto* pin = dynamic_cast<board::Pin*>(item))
+    if (auto* pin = item_cast<board::Pin>(item))
     {
         auto center = pin->get_center().to_float();
         t.x = center.x;
@@ -130,7 +130,7 @@ Terminal to_terminal(const board::RoutingBoard& board, board::Item* item)
                 add_signal_layer(board, layer, t.signal_layers);
         }
     }
-    else if (auto* area = dynamic_cast<board::ConductionArea*>(item))
+    else if (auto* area = item_cast<board::ConductionArea>(item))
     {
         auto center = area->get_area()->bounding_box().centre_of_gravity();
         t.x = center.x;
@@ -154,7 +154,7 @@ std::vector<Terminal> get_terminals(const board::RoutingBoard& board, int net_no
         if (item == nullptr)
             continue;
         // Only pins and conduction areas are terminal items (not traces/vias).
-        if (!item->is_pin() && dynamic_cast<board::ConductionArea*>(item) == nullptr)
+        if (!item->is_pin() && item_cast<board::ConductionArea>(item) == nullptr)
             continue;
         Terminal t = to_terminal(board, item);
         if (!t.signal_layers.empty())

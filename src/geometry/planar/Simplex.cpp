@@ -28,7 +28,7 @@ constexpr int64_t INTEGER_MAX_VALUE = 2147483647;
 const Simplex Simplex::EMPTY{std::vector<Line>()};
 
 Simplex::Simplex(const std::vector<Line>& p_lines)
-    : lines(p_lines)
+    : TileShape(KIND), lines(p_lines)
 {
 }
 

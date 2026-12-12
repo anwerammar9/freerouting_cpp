@@ -27,7 +27,7 @@ namespace {
 bool is_connectable(const board::Item* p_item)
 {
     return p_item->is_pin() || p_item->is_via() || p_item->is_trace()
-        || dynamic_cast<const board::ConductionArea*>(p_item) != nullptr;
+        || item_cast<board::ConductionArea>(p_item) != nullptr;
 }
 
 /**
@@ -123,26 +123,26 @@ RatsNestItemInfo RatsNest::AirLine::get_item_info(board::RoutingBoard* p_board,
                                                   board::Item* p_item) const
 {
     RatsNestItemInfo result;
-    if (auto* pin = dynamic_cast<board::Pin*>(p_item))
+    if (auto* pin = item_cast<board::Pin>(p_item))
     {
         result.type = RatsNestItemType::PIN;
         result.component_name = component_name(p_board, pin->get_component_no());
         result.name = std::to_string(pin->get_pin_no());
         result.text = result.component_name + ", " + result.name;
     }
-    else if (auto* via = dynamic_cast<board::Via*>(p_item))
+    else if (auto* via = item_cast<board::Via>(p_item))
     {
         result.type = RatsNestItemType::VIA;
         result.component_name = component_name(p_board, via->get_component_no());
         result.text = "Via";
     }
-    else if (auto* trace = dynamic_cast<board::Trace*>(p_item))
+    else if (auto* trace = item_cast<board::Trace>(p_item))
     {
         result.type = RatsNestItemType::TRACE;
         result.component_name = component_name(p_board, trace->get_component_no());
         result.text = "Trace";
     }
-    else if (auto* conduction_area = dynamic_cast<board::ConductionArea*>(p_item))
+    else if (auto* conduction_area = item_cast<board::ConductionArea>(p_item))
     {
         result.type = RatsNestItemType::CONDUCTION_AREA;
         result.component_name = component_name(p_board, conduction_area->get_component_no());

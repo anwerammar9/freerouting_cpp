@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -20,7 +21,6 @@ class IntOctagon final : public RegularTileShape
 {
 public:
     static constexpr TileKind KIND = TileKind::INT_OCTAGON;
-    TileKind tile_kind() const override { return KIND; }
 
     // Java parity: leftX, bottomY, rightX, topY, upperLeftDiagonalX,
     // lowerRightDiagonalX, lowerLeftDiagonalX, upperRightDiagonalX
@@ -150,6 +150,14 @@ bool java_is_empty(const TileShape& p_shape);
 
 /** Java IntOctagon.dimension(): -1 for EMPTY, 0 for a point, 1 for a segment, else 2 (gotcha 15). */
 int java_dimension(const IntOctagon& p_oct);
+
+inline bool IntOctagon::intersects(const IntOctagon& p_other) const
+{
+    if (std::max(p_other.left, left) > std::min(p_other.right, right)) return false;
+    if (std::max(p_other.bottom, bottom) > std::min(p_other.top, top)) return false;
+    if (std::max(p_other.left_bottom, left_bottom) > std::min(p_other.right_top, right_top)) return false;
+    return std::max(p_other.left_top, left_top) <= std::min(p_other.right_bottom, right_bottom);
+}
 
 } // namespace planar
 } // namespace geometry

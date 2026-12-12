@@ -14,6 +14,7 @@ class Component;
 class Pin : public DrillItem
 {
 public:
+    Pin* as_pin() override { return this; }
     Pin(int p_component_no,
         int p_pin_no,
         const std::vector<int>& p_net_nos,

@@ -46,8 +46,11 @@ class TileShape
 public:
     virtual ~TileShape() = default;
 
-    /** The concrete class of this shape: Simplex, IntBox and IntOctagon are final. */
-    virtual TileKind tile_kind() const { return TileKind::OTHER; }
+    /**
+     * The concrete class of this shape: Simplex, IntBox and IntOctagon are final. A field set by
+     * the constructor, not a virtual, so that tile_cast costs a load and a compare.
+     */
+    TileKind tile_kind() const { return kind_; }
 
     // ---- geometric queries -------------------------------------------------
 
@@ -378,6 +381,15 @@ public:
 private:
     /** Dispatches p_shape.cutout_from(this) on the concrete types (Java double dispatch). */
     std::vector<std::unique_ptr<TileShape>> cutout_pieces(const TileShape& p_shape) const;
+
+protected:
+    TileShape() = default;
+    explicit TileShape(TileKind p_kind) : kind_(p_kind) {}
+    TileShape(const TileShape&) = default;
+    TileShape& operator=(const TileShape&) = default;
+
+private:
+    TileKind kind_ = TileKind::OTHER;
 };
 
 /**

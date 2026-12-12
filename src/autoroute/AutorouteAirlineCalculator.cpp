@@ -230,11 +230,11 @@ std::optional<geometry::planar::FloatPoint> AutorouteAirlineCalculator::get_item
         return std::nullopt;
     }
 
-    if (const auto* drill_item = dynamic_cast<const board::DrillItem*>(item))
+    if (const auto* drill_item = item_cast<board::DrillItem>(item))
     {
         return drill_item->get_center().to_float();
     }
-    if (const auto* trace = dynamic_cast<const board::PolylineTrace*>(item))
+    if (const auto* trace = item_cast<board::PolylineTrace>(item))
     {
         geometry::planar::FloatPoint first = trace->first_corner().to_float();
         geometry::planar::FloatPoint last = trace->last_corner().to_float();

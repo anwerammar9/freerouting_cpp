@@ -152,7 +152,7 @@ bool BatchOptimizer::contains_only_unfixed_traces(
     for (board::Item* item : item_list) {
         if (!item) continue;
         if (item->is_user_fixed()) return false;
-        if (dynamic_cast<board::Trace*>(item) == nullptr) return false;
+        if (item_cast<board::Trace>(item) == nullptr) return false;
     }
     return true;
 }
@@ -231,19 +231,19 @@ bool BatchOptimizer::are_all_vias_mandatory_layer_transitions(board::RoutingBoar
         bool only_smd_pins_and_traces = true;
 
         for (board::Item* item : connected) {
-            if (auto* pin = dynamic_cast<board::Pin*>(item)) {
+            if (auto* pin = item_cast<board::Pin>(item)) {
                 if (pin->first_layer() == pin->last_layer()) {
                     smd_pins.push_back(pin);
                 } else {
                     only_smd_pins_and_traces = false;
                     break;
                 }
-            } else if (auto* v = dynamic_cast<board::Via*>(item)) {
+            } else if (auto* v = item_cast<board::Via>(item)) {
                 if (v != via) {
                     only_smd_pins_and_traces = false;
                     break;
                 }
-            } else if (dynamic_cast<board::Trace*>(item) == nullptr) {
+            } else if (item_cast<board::Trace>(item) == nullptr) {
                 only_smd_pins_and_traces = false;
                 break;
             }
@@ -293,7 +293,7 @@ board::Item* BatchOptimizer::ReadSortedRouteItems::next()
 
     // Pass 1: scan vias (prefer over traces at same location, Java parity)
     for (board::Item* raw_item : board_->get_items()) {
-        auto* current_via = dynamic_cast<board::Via*>(raw_item);
+        auto* current_via = item_cast<board::Via>(raw_item);
         if (!current_via) continue;
         if (current_via->is_user_fixed()) continue;
 
@@ -323,7 +323,7 @@ board::Item* BatchOptimizer::ReadSortedRouteItems::next()
 
     // Pass 2: scan traces — vias at the same location already win (result != nullptr)
     for (board::Item* raw_item : board_->get_items()) {
-        auto* current_trace = dynamic_cast<board::Trace*>(raw_item);
+        auto* current_trace = item_cast<board::Trace>(raw_item);
         if (!current_trace) continue;
         if (current_trace->is_shove_fixed()) continue;
 
@@ -359,7 +359,7 @@ board::Item* BatchOptimizer::ReadSortedRouteItems::next()
         bool connected_to_via = false;
         auto contacts = current_trace->get_normal_contacts();
         for (board::Item* contact : contacts) {
-            if (dynamic_cast<board::Via*>(contact) != nullptr && !contact->is_user_fixed()) {
+            if (item_cast<board::Via>(contact) != nullptr && !contact->is_user_fixed()) {
                 connected_to_via = true;
                 break;
             }
@@ -696,7 +696,7 @@ ItemRouteResult BatchOptimizer::opt_route_item_on_board(
     board::ItemSet ripped_items;
     ripped_items.insert(item);
 
-    if (auto* current_trace = dynamic_cast<board::Trace*>(item)) {
+    if (auto* current_trace = item_cast<board::Trace>(item)) {
         // Java: check start contacts then end contacts, each once
         board::ItemSet start_contacts = current_trace->get_start_contacts();
         std::vector<board::Item*> start_vec(start_contacts.begin(), start_contacts.end());
@@ -736,7 +736,7 @@ ItemRouteResult BatchOptimizer::opt_route_item_on_board(
     if (use_increased_ripup_costs && settings.optimizer.additional_ripup_cost_factor_at_start.has_value()) {
         ripup_costs *= settings.optimizer.additional_ripup_cost_factor_at_start.value();
     }
-    if (dynamic_cast<board::Trace*>(item) != nullptr && settings.optimizer.trace_ripup_cost_factor.has_value()) {
+    if (item_cast<board::Trace>(item) != nullptr && settings.optimizer.trace_ripup_cost_factor.has_value()) {
         ripup_costs = static_cast<int>(
             std::round(settings.optimizer.trace_ripup_cost_factor.value() *
                        static_cast<double>(ripup_costs)));
@@ -808,10 +808,10 @@ ItemRouteResult BatchOptimizer::opt_route_item_on_board(
 
 geometry::planar::FloatPoint BatchOptimizer::get_item_position(board::Item* item)
 {
-    if (auto* via = dynamic_cast<board::Via*>(item)) {
+    if (auto* via = item_cast<board::Via>(item)) {
         return via->get_center().to_float();
     }
-    if (auto* trace = dynamic_cast<board::Trace*>(item)) {
+    if (auto* trace = item_cast<board::Trace>(item)) {
         return trace->first_corner().to_float();
     }
     return {0.0, 0.0};

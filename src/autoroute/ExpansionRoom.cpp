@@ -131,8 +131,10 @@ int CompleteFreeSpaceExpansionRoom::compare_to(const datastructures::ShapeTree::
 {
     // Mirrors Java CompleteFreeSpaceExpansionRoom.compareTo(): rooms are
     // ordered by reversed id before any non-room object.
-    const CompleteFreeSpaceExpansionRoom* other =
-        dynamic_cast<const CompleteFreeSpaceExpansionRoom*>(&p_other);
+    // A board item is never a room (the check spares the dynamic_cast in the search tree).
+    const CompleteFreeSpaceExpansionRoom* other = p_other.is_board_item()
+        ? nullptr
+        : dynamic_cast<const CompleteFreeSpaceExpansionRoom*>(&p_other);
     if (other == nullptr)
     {
         return -1;
@@ -191,7 +193,7 @@ bool ObstacleExpansionRoom::create_overlap_door(ObstacleExpansionRoom* p_other, 
     {
         // Two expansion rooms of the same item are only connected if their
         // shapes are neighbouring along a trace polyline.
-        if (dynamic_cast<board::PolylineTrace*>(item_) == nullptr)
+        if (item_cast<board::PolylineTrace>(item_) == nullptr)
         {
             return false;
         }
@@ -221,13 +223,13 @@ void CompleteFreeSpaceExpansionRoom::calculate_target_doors(
     // Connectable interface is a dead draft implemented by no real item, so a
     // connectable object is a routeable item (trace, drill) or a conduction
     // area.
-    auto* current_item = dynamic_cast<board::Item*>(p_own_net_object.object);
+    auto* current_item = board::as_board_item(p_own_net_object.object);
     if (current_item == nullptr)
     {
         return;
     }
     if (!(current_item->is_trace() || current_item->is_via() || current_item->is_pin()
-          || dynamic_cast<board::ConductionArea*>(current_item) != nullptr))
+          || item_cast<board::ConductionArea>(current_item) != nullptr))
     {
         return;
     }
@@ -445,8 +447,8 @@ std::vector<geometry::planar::FloatLine> ExpansionDoor::get_section_segments(dou
             fp::FloatLine(door_shape->corner_approx(0), door_shape->corner_approx(door_shape->border_line_count() / 2));
         shrinked_line_segment = door_line_segment.shrink_segment(offset);
     }
-    else if (dimension_ == 2 && dynamic_cast<CompleteFreeSpaceExpansionRoom*>(first_room_) != nullptr
-             && dynamic_cast<CompleteFreeSpaceExpansionRoom*>(second_room_) != nullptr)
+    else if (dimension_ == 2 && room_cast<CompleteFreeSpaceExpansionRoom>(first_room_) != nullptr
+             && room_cast<CompleteFreeSpaceExpansionRoom>(second_room_) != nullptr)
     {
         // Overlapping doors at a corner possible in case of 90- or 45-degree routing.
         // In case of freeangle routing the corners are cut off.

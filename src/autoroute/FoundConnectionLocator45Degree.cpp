@@ -91,7 +91,7 @@ std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_cor
     // add some tolerance for free space expansion rooms.
     double trace_halfwidth_add = trace_halfwidth + AutorouteEngine::TRACE_WIDTH_TOLERANCE;
     double shrink_offset;
-    if (dynamic_cast<const ObstacleExpansionRoom*>(current_from_info.next_room) != nullptr)
+    if (room_cast<ObstacleExpansionRoom>(current_from_info.next_room) != nullptr)
     {
         shrink_offset = trace_halfwidth;
     }

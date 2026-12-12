@@ -26,6 +26,7 @@ class ShapeSearchTree;
 class Trace : public Item
 {
 public:
+    Trace* as_trace() override { return this; }
     Trace(int p_layer, int p_half_width,
           const std::vector<int>& p_net_no_arr,
           int p_clearance_type, int p_id_no, int p_group_no,

@@ -1,5 +1,6 @@
 #include "datastructures/MinAreaTree.h"
 
+#include <algorithm>
 #include <memory>
 
 #include "geometry/planar/RegularTileShape.h"
@@ -19,13 +20,16 @@ MinAreaTree::MinAreaTree(const geometry::planar::ShapeBoundingDirections& p_dire
 {
 }
 
-std::set<MinAreaTree::Leaf*, MinAreaTree::LeafLess> MinAreaTree::overlaps(const RegularTileShape& p_shape)
+MinAreaTree::LeafList MinAreaTree::overlaps(const RegularTileShape& p_shape)
 {
-    std::set<Leaf*, LeafLess> found_overlaps;
+    LeafList found_overlaps;
     if (this->root == nullptr)
     {
         return found_overlaps;
     }
+    // The search shape and the bounding shapes of a 45 degree tree are octagons: test them
+    // inline instead of through two virtual calls per node.
+    const IntOctagon* shape_octagon = geometry::planar::tile_cast<IntOctagon>(&p_shape);
     this->node_stack.clear();
     this->node_stack.push_back(this->root);
     TreeNode* curr_node = nullptr;
@@ -41,11 +45,16 @@ std::set<MinAreaTree::Leaf*, MinAreaTree::LeafLess> MinAreaTree::overlaps(const 
         {
             continue;
         }
-        if (curr_node->bounding_shape->intersects(p_shape))
+        const RegularTileShape* node_shape = curr_node->bounding_shape.get();
+        const IntOctagon* node_octagon =
+            shape_octagon != nullptr ? geometry::planar::tile_cast<IntOctagon>(node_shape) : nullptr;
+        bool intersects = node_octagon != nullptr ? node_octagon->intersects(*shape_octagon)
+                                                  : node_shape->intersects(p_shape);
+        if (intersects)
         {
             if (Leaf* leaf = curr_node->as_leaf())
             {
-                found_overlaps.insert(leaf);
+                found_overlaps.push_back(leaf);
             }
             else
             {
@@ -55,6 +64,11 @@ std::set<MinAreaTree::Leaf*, MinAreaTree::LeafLess> MinAreaTree::overlaps(const 
             }
         }
     }
+    LeafLess less;
+    std::stable_sort(found_overlaps.begin(), found_overlaps.end(), less);
+    found_overlaps.erase(std::unique(found_overlaps.begin(), found_overlaps.end(),
+                             [&less](Leaf* p_a, Leaf* p_b) { return !less(p_a, p_b) && !less(p_b, p_a); }),
+        found_overlaps.end());
     return found_overlaps;
 }
 
