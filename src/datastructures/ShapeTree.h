@@ -1,5 +1,9 @@
 #pragma once
 
+#include "datastructures/ContentEpoch.h"
+
+#include <cstdint>
+
 /**
  * Port of the Java ShapeTree (src/datastructures/ShapeTree.java).
  * Abstract binary search tree for shapes in the plane. The shapes are stored
@@ -199,6 +203,14 @@ public:
     }
 
     /**
+     * Content epoch of the board item entries (see datastructures/ContentEpoch.h): renewed by
+     * every insertion or removal of a leaf whose object is a board item, so equal values mean
+     * unchanged item entries. Leaves of other objects (autoroute rooms) do not renew it.
+     * C++ only; keys the normal contacts cache (board/NormalContactsCache.h).
+     */
+    std::uint64_t get_item_epoch() const { return item_epoch_; }
+
+    /**
      * Outputs some statistic information about the tree.
      */
     void statistics(const std::string& p_message);
@@ -241,7 +253,18 @@ protected:
      */
     int leaf_count = 0;
 
+    /** Renews the item entry epoch if p_leaf stores a board item (see get_item_epoch). */
+    void item_entries_changed(const Leaf& p_leaf)
+    {
+        if (p_leaf.object != nullptr && p_leaf.object->is_board_item())
+        {
+            item_epoch_ = next_content_epoch();
+        }
+    }
+
 private:
+    std::uint64_t item_epoch_ = next_content_epoch();
+
     /**
      * Ownership of all inner nodes created by this tree.
      */

@@ -1623,6 +1623,17 @@ RAM, ~1.3 GB free: fixed `-Xmx` for Java, no builds in parallel), report in-prog
     (13.7 G before round 4). Benchmark (single core, round 4 binary): SES byte-identical to the original C++ build
     on all 10 benchmark boards; wall vs the original C++: BBD_Mars-64 408 -> 133 s, Issue070 571 -> 237 s,
     DAC2020_bm11 78 -> 31 s, Issue034 32 -> 11 s, Issue558 11 -> 3 s. Parity 5/5 (also with verify on), ctest 1415/1415.
+  - result (round 6, 2026-12-14): memoized normal contacts, ported from fastroute (board/epoch.rs, connectivity.rs).
+    datastructures/ContentEpoch (process-wide unique numbers); ShapeTree::get_item_epoch renewed by every insert/remove
+    of a board-item leaf (rooms do not count); BasicBoard::get_item_content_epoch renewed by in-place item changes
+    (nets, Trace::set_layer, polyline changes, DrillItem center/padstack, clear_derived_data, area side change).
+    Item::get_normal_contacts is now the non-virtual memo (per-thread NormalContactsCache, 4 slots keyed by the two
+    epochs, items on the board only); the classes override calculate_normal_contacts. FREEROUTING_CONTACTS_CACHE=0
+    turns it off, FREEROUTING_VERIFY_CACHES=1 recomputes every hit and aborts on a difference. Hit rate Issue034 74 %
+    (237k hits / 82k misses). Wall (-mt 1, same machine, noisy): Issue558 ~4.3 -> ~3.2 s (CPU 21 -> 15 s), Issue034
+    ~16.3 -> ~15.7 s, BBD_Mars-64 191.9 -> 187.1 s (SES identical). Much smaller than fastroute's CM5 gain (22.7 ->
+    13.7 s, mostly fanout); the parity boards spend little time in contacts. Parity 5/5 (also with verify on),
+    ctest 1421/1421.
 - [ ] T810 | deps: T809,T804,T423 | Final benchmark run (st + mt, all tiers that pass G4) and write-up in docs/migration/BENCHMARK.md
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T810)
 

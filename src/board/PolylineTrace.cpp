@@ -206,6 +206,7 @@ void PolylineTrace::set_polyline_keeping_tree_entries(const geometry::planar::Po
     polyline_ = std::make_shared<geometry::planar::Polyline>(p_new_polyline);
     corner_points_.clear();
     set_bounding_box(polyline_->bounding_box().offset(get_half_width()));
+    content_changed();
 }
 
 void PolylineTrace::change(const std::shared_ptr<geometry::planar::Polyline>& p_new_polyline)
@@ -220,6 +221,7 @@ void PolylineTrace::change(const std::shared_ptr<geometry::planar::Polyline>& p_
         polyline_ = p_new_polyline;
         corner_points_.clear();
         set_bounding_box(polyline_->bounding_box().offset(get_half_width()));
+        content_changed();
         return;
     }
     BasicBoard* board = get_board();
@@ -282,6 +284,8 @@ void PolylineTrace::change(const std::shared_ptr<geometry::planar::Polyline>& p_
     polyline_ = p_new_polyline;
     corner_points_.clear();
     set_bounding_box(polyline_->bounding_box().offset(get_half_width()));
+    // change_entries renewed the tree epoch before the corners changed (normal contacts cache).
+    content_changed();
 
     std::unique_ptr<geometry::planar::IntOctagon> clip_shape;
     if (routing_board != nullptr && routing_board->changed_area() != nullptr)

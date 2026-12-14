@@ -1,6 +1,8 @@
 #pragma once
 
 #include "board/ItemSet.h"
+#include "datastructures/ContentEpoch.h"
+#include <cstdint>
 #include <memory>
 #include <set>
 #include <string>
@@ -186,6 +188,17 @@ public:
 
     std::string to_string() const { return "BasicBoard"; }
 
+    /**
+     * Content epoch of the item properties that are changed in place, without a change of the
+     * search tree entries (nets, layer, corners, center, padstack); see
+     * datastructures/ContentEpoch.h. Together with the default tree's item epoch it keys the
+     * normal contacts cache (board/NormalContactsCache.h). C++ only.
+     */
+    std::uint64_t get_item_content_epoch() const { return item_content_epoch_; }
+
+    /** Renews get_item_content_epoch(); called by every in-place change of an item property. */
+    void item_content_changed() { item_content_epoch_ = datastructures::next_content_epoch(); }
+
 protected:
     void set_last_item_id(int p_id) { last_item_id_ = p_id; }
     /** Java serializes the trace half width bounds with the board (RoutingBoard.deepCopy). */
@@ -207,6 +220,8 @@ private:
 
     /** The smallest half width of all traces on the board. */
     int min_trace_half_width_ = 10000;
+
+    std::uint64_t item_content_epoch_ = datastructures::next_content_epoch();
 };
 
 } // namespace freerouting::board

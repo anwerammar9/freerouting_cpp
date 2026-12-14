@@ -4,6 +4,7 @@
 #include "board/ConductionArea.h"
 #include "board/ItemSearchTreesInfo.h"
 #include "board/ItemSelectionFilter.h"
+#include "board/NormalContactsCache.h"
 #include "board/Pin.h"
 #include "board/PolylineTrace.h"
 #include "board/RoutingBoard.h"
@@ -79,11 +80,38 @@ std::shared_ptr<autoroute::ItemAutorouteInfo> Item::get_autoroute_info()
     return autoroute_info_;
 }
 
+std::vector<Item*> Item::calculate_normal_contacts() const
+{
+    return {};
+}
+
 std::vector<Item*> Item::get_normal_contacts() const
 {
-    if (!board_) return {};
-    // Stub: actual implementation would query the board's search trees
-    return {};
+    // Only items in the search trees are cached: their geometry changes go through the tree (item
+    // epoch) or renew the board's item content epoch. Temporary items are computed every time.
+    if (board_ == nullptr || !on_board_ || !NormalContactsCache::enabled())
+    {
+        return calculate_normal_contacts();
+    }
+    const SearchTreeManager* manager = board_->get_search_tree_manager();
+    const ShapeSearchTree* tree = manager != nullptr ? manager->get_default_tree() : nullptr;
+    if (tree == nullptr)
+    {
+        return calculate_normal_contacts();
+    }
+    const NormalContactsCache::Key key{tree->get_item_epoch(), board_->get_item_content_epoch()};
+    NormalContactsCache& cache = NormalContactsCache::for_this_thread();
+    if (const std::vector<Item*>* hit = cache.find(key, this))
+    {
+        if (NormalContactsCache::verify_enabled())
+        {
+            NormalContactsCache::verify(*this, *hit, calculate_normal_contacts());
+        }
+        return *hit;
+    }
+    std::vector<Item*> result = calculate_normal_contacts();
+    cache.put(key, this, result);
+    return result;
 }
 
 namespace {
@@ -292,6 +320,7 @@ bool Item::remove_from_net(int p_net_no)
         return false;
     }
     net_nos_.erase(net_nos_.begin() + found_index);
+    content_changed();
     return true;
 }
 
@@ -341,6 +370,15 @@ bool Item::nets_equal(const std::vector<int>& p_net_no_arr) const
 void Item::clear_derived_data()
 {
     search_trees_info_.reset();
+    content_changed();
+}
+
+void Item::content_changed() const
+{
+    if (board_ != nullptr)
+    {
+        board_->item_content_changed();
+    }
 }
 
 bool Item::nets_normal() const
@@ -761,6 +799,7 @@ void Item::assign_net_no(int p_net_no)
         logger::FRLogger::instance().warn("Item.assign_net_no: unexpected netCount > 1");
     }
     net_nos_[0] = p_net_no;
+    content_changed();
 }
 
 } // namespace freerouting::board

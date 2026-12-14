@@ -227,6 +227,7 @@ if(BUILD_TESTS)
         ${CMAKE_SOURCE_DIR}/src/board/ItemIsRoutable_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/Padstack_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/Via_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/board/NormalContactsCache_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/PolylineTraceChange_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/PolylineTraceConnectionShape_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ForcedPadAlgo_test.cpp
@@ -568,6 +569,19 @@ if(BUILD_TESTS)
         GTest::gtest_main
     )
     gtest_discover_tests(TimeLimit_test)
+
+    add_executable(ContentEpoch_test
+        ${CMAKE_SOURCE_DIR}/src/datastructures/ContentEpoch_test.cpp
+    )
+    target_include_directories(ContentEpoch_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/src
+    )
+    target_link_libraries(ContentEpoch_test PRIVATE
+        freerouting_datastructures
+        GTest::gtest_main
+    )
+    gtest_discover_tests(ContentEpoch_test)
 
     # ---- management (HeadlessBoardManager) ----
     add_executable(HeadlessBoardManager_test ${CMAKE_SOURCE_DIR}/src/management/HeadlessBoardManager_test.cpp)

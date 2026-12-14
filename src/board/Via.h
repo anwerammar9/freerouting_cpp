@@ -29,6 +29,7 @@ public:
         center_ = p_center;
         center_is_set_ = true;
         shapes_precalculated_ = false;
+        content_changed();
     }
 
     /**
@@ -116,7 +117,7 @@ public:
      * Returns all items of a net, which are connected to this drill item via
      * normal contacts. Mirrors Java DrillItem.get_normal_contacts().
      */
-    std::vector<Item*> get_normal_contacts() const override;
+    std::vector<Item*> calculate_normal_contacts() const override;
 
     /**
      * Returns the uncontacted center point used for ratsnest display.

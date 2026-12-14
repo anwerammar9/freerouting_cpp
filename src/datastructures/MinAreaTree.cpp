@@ -76,6 +76,7 @@ MinAreaTree::LeafList MinAreaTree::overlaps(const RegularTileShape& p_shape)
 void MinAreaTree::insert(Leaf& p_leaf)
 {
     ++this->leaf_count;
+    item_entries_changed(p_leaf);
 
     // Tree is empty - just insert the new leaf.
     if (root == nullptr)
@@ -184,6 +185,7 @@ void MinAreaTree::remove_leaf(Leaf* p_leaf)
         return;
     }
     // remove the leaf node
+    item_entries_changed(*p_leaf);
     InnerNode* parent = p_leaf->parent;
     p_leaf->bounding_shape.reset();
     p_leaf->parent = nullptr;

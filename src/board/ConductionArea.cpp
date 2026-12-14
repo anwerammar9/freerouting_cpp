@@ -66,7 +66,7 @@ std::unique_ptr<Item> ConductionArea::copy(int p_id_no) const
                                             p_id_no, component_no_, get_name(), is_obstacle_, fixed_state_, board_);
 }
 
-std::vector<Item*> ConductionArea::get_normal_contacts() const
+std::vector<Item*> ConductionArea::calculate_normal_contacts() const
 {
     std::vector<Item*> result;
     std::set<Item*, TreeStorableLess> result_set;

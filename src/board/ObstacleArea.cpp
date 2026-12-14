@@ -245,6 +245,7 @@ void ObstacleArea::change_placement_side(const geometry::planar::IntPoint& p_pol
     if (board_ != nullptr)
     {
         layer_ = board_->get_layer_count() - layer_ - 1;
+        content_changed();
     }
     const auto* translation = dynamic_cast<const geometry::planar::IntVector*>(translation_.get());
     if (translation == nullptr)

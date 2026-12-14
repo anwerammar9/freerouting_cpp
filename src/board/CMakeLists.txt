@@ -9,6 +9,7 @@ add_library(freerouting_board STATIC
     Communication.cpp
     AngleRestriction.cpp
     Item.cpp
+    NormalContactsCache.cpp
     ItemSearchTreesInfo.cpp
     ShapeSearchTree.cpp
     SearchTreeManager.cpp

@@ -56,6 +56,7 @@ Trace::Trace(int p_layer, int p_half_width,
 void Trace::set_layer(int p_layer)
 {
     layer_ = std::max(p_layer, 0);
+    content_changed();
 }
 
 int Trace::get_compensated_half_width(const ShapeSearchTree& p_search_tree) const
@@ -143,7 +144,7 @@ ItemSet Trace::get_end_contacts() const
     return get_normal_contacts(last_corner(), false);
 }
 
-std::vector<Item*> Trace::get_normal_contacts() const
+std::vector<Item*> Trace::calculate_normal_contacts() const
 {
     ItemSet contacts = get_normal_contacts(first_corner(), false);
     const ItemSet end_contacts = get_normal_contacts(last_corner(), false);

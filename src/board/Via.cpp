@@ -246,7 +246,7 @@ const geometry::planar::TileShape* DrillItem::get_tree_shape_on_layer(
     return get_tree_shape(*p_search_tree, p_layer - from_layer_);
 }
 
-std::vector<Item*> DrillItem::get_normal_contacts() const
+std::vector<Item*> DrillItem::calculate_normal_contacts() const
 {
     std::vector<Item*> result;
     if (board_ == nullptr)
@@ -389,6 +389,7 @@ Via::Via(Padstack* p_padstack,
 void DrillItem::set_padstack(Padstack* p_padstack)
 {
     padstack_ = p_padstack;
+    content_changed();
     if (padstack_ != nullptr)
     {
         if (is_placed_on_front() || padstack_->is_placed_absolute())

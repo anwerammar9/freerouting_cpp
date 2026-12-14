@@ -1348,3 +1348,29 @@ optimizer: Issue558 10.7 s after round 2, 4.9 s after round 3, 3.4 s after round
 
 Callgrind Issue558 (optimizer off): 13.7 G (before round 4), 11.3 G, now 10.1 G. A 10-board single-core benchmark
 of the round-4 binary gives SES files byte-identical to the original C++ build on every board.
+
+## T809 round 6: memoized normal contacts (2026-12-14)
+
+Ported from fastroute (`board/epoch.rs`, `board/connectivity.rs`). C++ only, result-neutral.
+
+- `datastructures/ContentEpoch.h`: `next_content_epoch()` hands out process-wide unique numbers (per-thread blocks of
+  2^16 from one atomic). A number is never reused, so a cache keyed by epochs needs no invalidation.
+- `ShapeTree::get_item_epoch()`: renewed in `MinAreaTree::insert(Leaf&)` / `remove_leaf` when the leaf stores a board
+  item (`Storable::is_board_item`). Autoroute rooms in the default tree do not renew it, otherwise every maze search
+  would empty the cache.
+- `BasicBoard::get_item_content_epoch()`: renewed by `Item::content_changed()`, which the in-place mutators call:
+  `remove_from_net`, `assign_net_no`, `clear_derived_data`, `Trace::set_layer`, the three polyline assignments in
+  `PolylineTrace` (`change` renews it *after* the new corners are set, because `change_entries` runs first),
+  `DrillItem::set_center` / `set_padstack`, `ObstacleArea::change_placement_side`.
+- `Item::get_normal_contacts()` is non-virtual: it looks up the per-thread `NormalContactsCache` (4 slots keyed by
+  the default tree's item epoch and the board's item content epoch) and otherwise calls the virtual
+  `calculate_normal_contacts()` (Trace, DrillItem, ConductionArea). Only items with `is_on_board()` are cached:
+  temporary items change without renewing anything. Item pointers are safe keys because an item leaves the tree
+  (new epoch) before it can be deleted. `Trace` has `using Item::get_normal_contacts` for its point overload.
+- Switches: `FREEROUTING_CONTACTS_CACHE=0` (off, A/B timing), `FREEROUTING_VERIFY_CACHES=1` (recompute every hit,
+  abort on a difference).
+
+Measured (`-mt 1`, noisy WSL machine): Issue558 4.3 -> 3.2 s wall (CPU 21 -> 15 s, the optimizer threads query
+contacts a lot), Issue034 ~16.3 -> ~15.7 s, BBD_Mars-64 191.9 -> 187.1 s. Hit rate on Issue034: 74 %. fastroute got
+CM5 22.7 -> 13.7 s from the same change, almost all of it in fanout; the C++ parity boards spend little time there.
+Parity 5/5 byte-identical (also with verify on), ctest 1421/1421.

@@ -110,7 +110,19 @@ public:
     std::shared_ptr<autoroute::ItemAutorouteInfo> get_autoroute_info_pur() const { return autoroute_info_; }
     /** Clears the data allocated for the autoroute algorithm. Mirrors Java Item.clearAutorouteInfo(). */
     void clear_autoroute_info() { autoroute_info_.reset(); }
-    virtual std::vector<Item*> get_normal_contacts() const;
+    /**
+     * Java Item.getNormalContacts(): the result of calculate_normal_contacts(), memoized per
+     * board content for items on the board (C++ only, see board/NormalContactsCache.h). The
+     * contacts depend only on the item entries of the default search tree and on item
+     * properties, whose changes renew the epochs that key the cache.
+     */
+    std::vector<Item*> get_normal_contacts() const;
+
+    /**
+     * The uncached normal contacts, in Java TreeSet order (descending id). Overridden by the
+     * connectable items (Trace, DrillItem, ConductionArea); empty otherwise.
+     */
+    virtual std::vector<Item*> calculate_normal_contacts() const;
 
     /**
      * Returns all connectable items with a direct contact to this item. The
@@ -318,6 +330,12 @@ public:
     std::string simple_class_name() const;
 
 protected:
+    /**
+     * Renews the board's item content epoch (BasicBoard::get_item_content_epoch); called by every
+     * in-place change of a property that normal contacts depend on.
+     */
+    void content_changed() const;
+
     Item(const std::vector<int>& p_net_nos, int p_clearance_class, int p_id_no,
          int p_component_no, FixedState p_fixed_state, BasicBoard* p_board);
 
