@@ -2,7 +2,9 @@
 # Java 2.1 wrote for the same DSN (tests/data/expected/parity/<board>.java21.ses, see tools/parity_regen.sh).
 #
 # Run as:  cmake -DFREEROUTING=<exe> -DDSN=<board.dsn> -DEXPECTED=<expected.ses> -DWORK_DIR=<scratch dir>
-#                [-DTIMEOUT=<seconds>] -P compare_ses.cmake
+#                [-DTIMEOUT=<seconds>] [-DREFERENCE=<name>] -P compare_ses.cmake
+# REFERENCE names the source of EXPECTED in the messages: java-2.1 (default) or c++-baseline (regression tests,
+# whose expected file is an earlier C++ SES of a board that does not match Java yet).
 #
 # The run sees nothing but a copy of the DSN: no sibling .rules/.ses files, a fresh user data path, and a
 # working directory inside WORK_DIR. `-mt 1` is the same flag the Java reference was made with; the optimizer
@@ -14,6 +16,9 @@ foreach(var FREEROUTING DSN EXPECTED WORK_DIR)
         message(FATAL_ERROR "compare_ses.cmake: -D${var}=... is required")
     endif()
 endforeach()
+if(NOT DEFINED REFERENCE)
+    set(REFERENCE "java-2.1")
+endif()
 if(NOT DEFINED TIMEOUT)
     set(TIMEOUT 120)
 endif()
@@ -50,7 +55,7 @@ endif()
 
 execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${EXPECTED}" "${actual}" RESULT_VARIABLE differs)
 if(differs EQUAL 0)
-    message(STATUS "${board}: SES identical to Java 2.1 (${EXPECTED})")
+    message(STATUS "${board}: SES identical to the ${REFERENCE} SES (${EXPECTED})")
     return()
 endif()
 
@@ -106,7 +111,7 @@ while(line_no LESS common)
         math(EXPR shown "${line_no} + 1")
         unmask("${expected_line}" expected_line)
         unmask("${actual_line}" actual_line)
-        set(first_diff "first difference at line ${shown}:\n  java 2.1: ${expected_line}\n  c++     : ${actual_line}")
+        set(first_diff "first difference at line ${shown}:\n  expected: ${expected_line}\n  c++     : ${actual_line}")
         break()
     endif()
     math(EXPR line_no "${line_no} + 1")
@@ -123,12 +128,13 @@ count_records("${EXPECTED}" expected_wires expected_vias)
 count_records("${actual}" actual_wires actual_vias)
 
 message(FATAL_ERROR
-    "${board}: the C++ SES differs from the Java 2.1 SES\n"
+    "${board}: the C++ SES differs from the ${REFERENCE} SES\n"
     "  ${first_diff}\n"
-    "  lines: java 2.1 ${expected_count}, c++ ${actual_count}\n"
-    "  wires: java 2.1 ${expected_wires}, c++ ${actual_wires}\n"
-    "  vias : java 2.1 ${expected_vias}, c++ ${actual_vias}\n"
+    "  lines: expected ${expected_count}, c++ ${actual_count}\n"
+    "  wires: expected ${expected_wires}, c++ ${actual_wires}\n"
+    "  vias : expected ${expected_vias}, c++ ${actual_vias}\n"
     "  expected: ${EXPECTED}\n"
     "  actual  : ${actual}\n"
     "  log     : ${log_file}\n"
-    "If the change in routing is intended, regenerate the expected files with tools/parity_regen.sh.")
+    "If the change in routing is intended, regenerate the expected file with tools/parity_regen.sh "
+    "(with --cpp for a c++-baseline).")

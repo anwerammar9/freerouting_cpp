@@ -1083,6 +1083,14 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     Library::to_convex_pad_shape (polygon pads at DSN load) and PolygonShape::bounding_tile.
   - done when: faithful port with gtests against Java results on concave, collinear and self-touching corner lists;
     DsnReaderJavaOracle 117/117 and the parity tests green.
+- [ ] T622 | deps: T619 | Issue508-DAC2020_bm11 (4 layers) routes differently from Java 2.1
+  - what: the C++ SES differs from the Java 2.1 SES (both deterministic with `-mt 1`): 71 diff lines of 2600, first at
+    SES line 135 (a wire on x=1491461 ends at y=-1039056 in C++, -1046284 in Java); C++ 335 wires / 53 vias, Java
+    334 / 50. Every C++ build since before the T809 round 6/7 commits gives the same SES, so it is an older divergence.
+  - now: guarded by the regression test `Regression.Issue508-DAC2020_bm11` against the C++'s own SES
+    (`<board>.cpp.ses`, `tools/parity_regen.sh --cpp`); the Java oracle `Issue508-DAC2020_bm11.java21.ses` is committed.
+  - done when: the first divergence is found and fixed (tools/first_divergence.py, route_trace_diff.py), the test is
+    `add_parity_test(Issue508-DAC2020_bm11 300 slow)` and the .cpp.ses file is gone; the other parity tests green.
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 
