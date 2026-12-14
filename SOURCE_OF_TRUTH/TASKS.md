@@ -1634,6 +1634,15 @@ RAM, ~1.3 GB free: fixed `-Xmx` for Java, no builds in parallel), report in-prog
     ~16.3 -> ~15.7 s, BBD_Mars-64 191.9 -> 187.1 s (SES identical). Much smaller than fastroute's CM5 gain (22.7 ->
     13.7 s, mostly fanout); the parity boards spend little time in contacts. Parity 5/5 (also with verify on),
     ctest 1421/1421.
+  - result (round 7, 2026-12-14): layer masks in the search trees, from fastroute (min_area_tree.rs mask,
+    complete_shape.rs). TreeNode::layer_mask: leaf = Storable::leaf_layer_mask (SearchTreeObject: bit of shape_layer;
+    BoardOutline: all), inner = union, kept by MinAreaTree insert/position_locate/remove_leaf. Masked
+    MinAreaTree::overlaps(shape, mask); ShapeSearchTree::overlaps_on_layer for the two layer-filtered overlap
+    searches (all overlapping_objects/_tree_entries/_with_clearance go through them) and the room-layer prune in the
+    three complete_shape walks. FREEROUTING_VERIFY_CACHES=1 walks unpruned and checks the masks of every used leaf.
+    complete_shape node visits: 2-layer boards -6 % (Issue558, Issue034; all parity boards are 2-layer, no measurable
+    wall change), DAC2020_bm11 (4 layers) -21 %, 74.3 -> 62.7 s; DAC2020_bm04 (16 layers) -32 %, 385 -> 352 s (SES
+    identical). Parity 5/5 (also with verify on, and bm11), ctest 1423/1423.
 - [ ] T810 | deps: T809,T804,T423 | Final benchmark run (st + mt, all tiers that pass G4) and write-up in docs/migration/BENCHMARK.md
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T810)
 

@@ -7,6 +7,8 @@
 
 #include "datastructures/ShapeTree.h"
 
+#include <cstdint>
+
 namespace freerouting::board {
 
 class SearchTreeObject : public freerouting::datastructures::ShapeTree::Storable
@@ -28,6 +30,12 @@ public:
      * Returns the layer of the shape with index p_index.
      */
     virtual int shape_layer(int p_index) const = 0;
+
+    /** The bit of shape_layer(p_index) (C++ only, see ShapeTree::TreeNode::layer_mask). */
+    std::uint64_t leaf_layer_mask(int p_index) const override
+    {
+        return freerouting::datastructures::ShapeTree::layer_bit(shape_layer(p_index));
+    }
 
     /**
      * Returns, if this object is a complete free space expansion room.

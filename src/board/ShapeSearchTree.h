@@ -135,6 +135,14 @@ public:
     LeafList overlaps(const ::freerouting::geometry::planar::IntOctagon& p_oct);
 
     /**
+     * overlaps(p_oct) for callers that drop every leaf whose shape layer is not p_layer
+     * (p_layer < 0: all leaves): the layer masks prune the other layers' subtrees; the remaining
+     * leaves are the same and in the same order. C++ only (from fastroute); checked against the
+     * full search with FREEROUTING_VERIFY_CACHES=1.
+     */
+    LeafList overlaps_on_layer(const ::freerouting::geometry::planar::IntOctagon& p_oct, int p_layer);
+
+    /**
      * Returns the clearance compensation value of p_clearance_class_no to the
      * clearance compensation class of this search tree on layer p_layer.
      * Returns 0, if no clearance compensation is used for this tree.

@@ -23,6 +23,7 @@
 #include "rules/ClearanceMatrix.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cmath>
 
 namespace freerouting::board {
@@ -125,6 +126,57 @@ ShapeSearchTree::LeafList ShapeSearchTree::overlaps(const fp::IntOctagon& p_oct)
     return ::freerouting::datastructures::MinAreaTree::overlaps(p_oct);
 }
 
+namespace {
+
+[[noreturn]] void layer_mask_failure(const char* p_where)
+{
+    logger::FRLogger::instance().error(std::string("FREEROUTING_VERIFY_CACHES: layer mask check failed in ") + p_where);
+    std::abort();
+}
+
+// FREEROUTING_VERIFY_CACHES: p_leaf is on p_layer, so no mask on its path may miss the layer.
+void verify_layer_mask(const datastructures::ShapeTree::Leaf& p_leaf, int p_layer, const char* p_where)
+{
+    if (!datastructures::ShapeTree::layer_mask_covers(p_leaf, datastructures::ShapeTree::layer_bit(p_layer)))
+    {
+        layer_mask_failure(p_where);
+    }
+}
+
+} // namespace
+
+ShapeSearchTree::LeafList ShapeSearchTree::overlaps_on_layer(const fp::IntOctagon& p_oct, int p_layer)
+{
+    if (p_layer < 0)
+    {
+        return overlaps(p_oct);
+    }
+    const std::uint64_t layer_mask = layer_bit(p_layer);
+    LeafList result = ::freerouting::datastructures::MinAreaTree::overlaps(p_oct, layer_mask);
+    if (datastructures::verify_caches_enabled())
+    {
+        const LeafList all = ::freerouting::datastructures::MinAreaTree::overlaps(p_oct);
+        LeafList expected;
+        for (Leaf* leaf : all)
+        {
+            if (leaf->object != nullptr
+                && static_cast<SearchTreeObject*>(leaf->object)->shape_layer(leaf->shape_index_in_object) == p_layer)
+            {
+                verify_layer_mask(*leaf, p_layer, "overlaps_on_layer");
+            }
+            if ((leaf->layer_mask & layer_mask) != 0)
+            {
+                expected.push_back(leaf);
+            }
+        }
+        if (expected != result)
+        {
+            layer_mask_failure("overlaps_on_layer (masked result)");
+        }
+    }
+    return result;
+}
+
 void ShapeSearchTree::overlapping_tree_entries(const fp::TileShape& p_shape, int p_layer,
     std::vector<TreeEntry>& p_tree_entries)
 {
@@ -146,7 +198,7 @@ void ShapeSearchTree::overlapping_tree_entries(const fp::TileShape& p_shape, int
         logger::FRLogger::instance().warn("ShapeSearchTree.overlapping_tree_entries: p_shape not bounded");
         return;
     }
-    LeafList tmp_list = overlaps(bounds);
+    LeafList tmp_list = overlaps_on_layer(bounds, p_layer);
     bool is_45_degree = fp::tile_cast<fp::IntOctagon>(&p_shape) != nullptr;
 
     for (Leaf* curr_leaf : tmp_list)
@@ -248,7 +300,7 @@ void ShapeSearchTree::overlapping_tree_entries_with_clearance_exact(const fp::Ti
     // search with the bounds enlarged by the maximum clearance to get all
     // candidates for overlap
     fp::IntOctagon offset_bounds = bounds.offset(max_clearance);
-    LeafList tmp_list = overlaps(offset_bounds);
+    LeafList tmp_list = overlaps_on_layer(offset_bounds, p_layer);
     // sort the found items by their clearance to p_cl_type on layer p_layer
     std::set<EntrySortedByClearance, EntrySortedByClearanceLess> sorted_items;
     // Java numbers the entries of each call from 0 (local nextEntryId). A process-wide counter
@@ -588,6 +640,10 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree::complete_shape
     // on an empty tree. This matches the expected drill behaviour for boards
     // without obstacles.
     std::vector<Leaf*> overlapping_leaves;
+    // C++ only: leaves off the room layer are skipped below, so the layer masks prune them (all
+    // leaves with FREEROUTING_VERIFY_CACHES=1, which checks the masks of the used leaves instead).
+    const bool verify_masks = datastructures::verify_caches_enabled();
+    const std::uint64_t room_mask = verify_masks ? ALL_LAYERS : layer_bit(p_input.layer);
     if (root != nullptr)
     {
         std::vector<TreeNode*> stack;
@@ -597,7 +653,7 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree::complete_shape
         {
             TreeNode* current_node = stack.back();
             stack.pop_back();
-            if (current_node->bounding_shape != nullptr
+            if (current_node->bounding_shape != nullptr && (current_node->layer_mask & room_mask) != 0
                 && fp::tile_intersects(*current_node->bounding_shape, bounding_shape))
             {
                 if (auto* leaf = current_node->as_leaf())
@@ -632,6 +688,10 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree::complete_shape
             && current_object->shape_layer(shape_index) == p_input.layer
             && current_object != p_input.ignore_object)
         {
+            if (verify_masks)
+            {
+                verify_layer_mask(*current_leaf, p_input.layer, "complete_shape");
+            }
             const fp::TileShape* current_object_shape =
                 current_object->get_tree_shape(*this, shape_index);
             if (current_object_shape == nullptr)
@@ -1412,6 +1472,10 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree45Degree::comple
     }
     fp::IntOctagon bounding_shape = start_shape;
     const int room_layer = p_input.layer;
+    // C++ only: leaves off the room layer are skipped below, so the layer masks prune them (all
+    // leaves with FREEROUTING_VERIFY_CACHES=1, which checks the masks of the used leaves instead).
+    const bool verify_masks = datastructures::verify_caches_enabled();
+    const std::uint64_t room_mask = verify_masks ? ALL_LAYERS : layer_bit(room_layer);
     {
         CompleteShapePiece start_room;
         start_room.shape = std::make_unique<fp::IntOctagon>(start_shape);
@@ -1428,6 +1492,7 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree45Degree::comple
         TreeNode* curr_node = stack.back();
         stack.pop_back();
         if (curr_node == nullptr || curr_node->bounding_shape == nullptr
+            || (curr_node->layer_mask & room_mask) == 0
             || !fp::tile_intersects(*curr_node->bounding_shape, bounding_shape))
         {
             continue;
@@ -1450,6 +1515,10 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree45Degree::comple
             || curr_object == p_input.ignore_object)
         {
             continue;
+        }
+        if (verify_masks)
+        {
+            verify_layer_mask(*curr_leaf, room_layer, "complete_shape");
         }
         const fp::TileShape* curr_tree_shape = curr_object->get_tree_shape(*this, shape_index);
         if (curr_tree_shape == nullptr)
@@ -2004,6 +2073,10 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree90Degree::comple
     }
     fp::IntBox bounding_shape = start_shape;
     const int room_layer = p_input.layer;
+    // C++ only: leaves off the room layer are skipped below, so the layer masks prune them (all
+    // leaves with FREEROUTING_VERIFY_CACHES=1, which checks the masks of the used leaves instead).
+    const bool verify_masks = datastructures::verify_caches_enabled();
+    const std::uint64_t room_mask = verify_masks ? ALL_LAYERS : layer_bit(room_layer);
     {
         CompleteShapePiece start_room;
         start_room.shape = std::make_unique<fp::IntBox>(start_shape);
@@ -2018,6 +2091,7 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree90Degree::comple
         TreeNode* curr_node = stack.back();
         stack.pop_back();
         if (curr_node == nullptr || curr_node->bounding_shape == nullptr
+            || (curr_node->layer_mask & room_mask) == 0
             || !curr_node->bounding_shape->intersects(bounding_shape))
         {
             continue;
@@ -2040,6 +2114,10 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree90Degree::comple
             || curr_object == p_input.ignore_object)
         {
             continue;
+        }
+        if (verify_masks)
+        {
+            verify_layer_mask(*curr_leaf, room_layer, "complete_shape");
         }
         const fp::TileShape* curr_tree_shape = curr_object->get_tree_shape(*this, shape_index);
         if (curr_tree_shape == nullptr)

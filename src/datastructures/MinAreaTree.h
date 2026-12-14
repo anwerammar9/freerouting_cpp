@@ -56,6 +56,13 @@ public:
      */
     LeafList overlaps(const geometry::planar::RegularTileShape& p_shape);
 
+    /**
+     * overlaps(p_shape) without the leaves (and subtrees) whose layer mask has no bit in common
+     * with p_layer_mask (C++ only). For callers that drop every such leaf anyway: the other leaves
+     * are the same and in the same order.
+     */
+    LeafList overlaps(const geometry::planar::RegularTileShape& p_shape, std::uint64_t p_layer_mask);
+
     void insert(Leaf& p_leaf) override;
 
     void remove_leaf(Leaf* p_leaf) override;

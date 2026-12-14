@@ -1,6 +1,8 @@
 #include "datastructures/ContentEpoch.h"
 
 #include <atomic>
+#include <cstdlib>
+#include <string_view>
 
 namespace freerouting::datastructures {
 
@@ -24,6 +26,15 @@ std::uint64_t next_content_epoch() noexcept
         end = base + kBlockSize;
     }
     return next++;
+}
+
+bool verify_caches_enabled()
+{
+    static const bool value = [] {
+        const char* env = std::getenv("FREEROUTING_VERIFY_CACHES");
+        return env != nullptr && *env != '\0' && std::string_view(env) != "0";
+    }();
+    return value;
 }
 
 } // namespace freerouting::datastructures

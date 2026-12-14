@@ -28,6 +28,15 @@ namespace datastructures {
 class ShapeTree
 {
 public:
+    /** Layer mask with every bit set (see TreeNode::layer_mask). */
+    static constexpr std::uint64_t ALL_LAYERS = ~std::uint64_t{0};
+
+    /** The mask bit of p_layer; all bits for layers outside 0..63 (never pruned). */
+    static constexpr std::uint64_t layer_bit(int p_layer)
+    {
+        return p_layer >= 0 && p_layer < 64 ? std::uint64_t{1} << p_layer : ALL_LAYERS;
+    }
+
     class Leaf;
     class TreeNode;
     class InnerNode;
@@ -69,6 +78,17 @@ public:
          * every leaf comparison of the search trees - needs no dynamic_cast. C++ only.
          */
         virtual bool is_board_item() const { return false; }
+
+        /**
+         * Layer mask stored with the leaf of shape p_index (see TreeNode::layer_mask): must contain
+         * the bit of every layer the shape can have while the leaf is in the tree. Default: all
+         * layers, never pruned. C++ only.
+         */
+        virtual std::uint64_t leaf_layer_mask(int p_index) const
+        {
+            (void)p_index;
+            return ALL_LAYERS;
+        }
     };
 
     /**
@@ -98,6 +118,13 @@ public:
 
         std::unique_ptr<geometry::planar::RegularTileShape> bounding_shape;
         InnerNode* parent = nullptr;
+
+        /**
+         * C++ only (from fastroute, min_area_tree.rs): leaf - Storable::leaf_layer_mask of its
+         * shape; inner node - the union of the masks of its children. A query that drops every
+         * leaf not on layer L skips the subtrees whose mask misses layer_bit(L).
+         */
+        std::uint64_t layer_mask = ALL_LAYERS;
 
         /** C++ only: the node class, so the tree walks need no dynamic_cast (see TileKind). */
         enum class Kind : unsigned char { BASE, INNER, LEAF };
@@ -209,6 +236,12 @@ public:
      * C++ only; keys the normal contacts cache (board/NormalContactsCache.h).
      */
     std::uint64_t get_item_epoch() const { return item_epoch_; }
+
+    /**
+     * True if p_leaf and all its ancestors have p_bit in their layer mask, so no query with that
+     * bit prunes it (FREEROUTING_VERIFY_CACHES checks).
+     */
+    static bool layer_mask_covers(const Leaf& p_leaf, std::uint64_t p_bit);
 
     /**
      * Outputs some statistic information about the tree.

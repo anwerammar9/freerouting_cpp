@@ -16,4 +16,10 @@ namespace freerouting::datastructures {
  */
 std::uint64_t next_content_epoch() noexcept;
 
+/**
+ * True if FREEROUTING_VERIFY_CACHES is set to anything but 0 (read once): the C++-only caches and
+ * pruned searches recompute or check their results and abort on a difference.
+ */
+bool verify_caches_enabled();
+
 } // namespace freerouting::datastructures

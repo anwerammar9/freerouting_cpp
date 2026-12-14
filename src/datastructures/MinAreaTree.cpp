@@ -22,6 +22,11 @@ MinAreaTree::MinAreaTree(const geometry::planar::ShapeBoundingDirections& p_dire
 
 MinAreaTree::LeafList MinAreaTree::overlaps(const RegularTileShape& p_shape)
 {
+    return overlaps(p_shape, ALL_LAYERS);
+}
+
+MinAreaTree::LeafList MinAreaTree::overlaps(const RegularTileShape& p_shape, std::uint64_t p_layer_mask)
+{
     LeafList found_overlaps;
     if (this->root == nullptr)
     {
@@ -42,7 +47,7 @@ MinAreaTree::LeafList MinAreaTree::overlaps(const RegularTileShape& p_shape)
         }
         curr_node = this->node_stack.back();
         this->node_stack.pop_back();
-        if (curr_node == nullptr)
+        if (curr_node == nullptr || (curr_node->layer_mask & p_layer_mask) == 0)
         {
             continue;
         }
@@ -92,6 +97,7 @@ void MinAreaTree::insert(Leaf& p_leaf)
     std::unique_ptr<RegularTileShape> new_bounds = p_leaf.bounding_shape->union_with(*leaf_to_replace->bounding_shape);
     InnerNode* curr_parent = leaf_to_replace->parent;
     InnerNode* new_node = this->create_inner_node(std::move(new_bounds), curr_parent);
+    new_node->layer_mask = p_leaf.layer_mask | leaf_to_replace->layer_mask;
 
     if (leaf_to_replace->parent != nullptr)
     {
@@ -143,6 +149,7 @@ MinAreaTree::Leaf* MinAreaTree::position_locate(TreeNode* p_curr_node, const Lea
     while (curr_node->as_leaf() == nullptr)
     {
         InnerNode* curr_inner_node = static_cast<InnerNode*>(curr_node);
+        curr_inner_node->layer_mask |= p_leaf_to_insert.layer_mask;
         const RegularTileShape& leaf_shape = *p_leaf_to_insert.bounding_shape;
         auto* inner_octagon = geometry::planar::tile_cast<IntOctagon>(curr_inner_node->bounding_shape.get());
         const auto* leaf_octagon = geometry::planar::tile_cast<IntOctagon>(&leaf_shape);
@@ -243,6 +250,17 @@ void MinAreaTree::remove_leaf(Leaf* p_leaf)
     parent->second_child = nullptr;
     parent->bounding_shape.reset();
     this->destroy_inner_node(parent);
+
+    // C++ only: recalculate the layer masks of the ancestors as long as they change.
+    for (InnerNode* node = grand_parent; node != nullptr; node = node->parent)
+    {
+        const std::uint64_t new_mask = node->first_child->layer_mask | node->second_child->layer_mask;
+        if (new_mask == node->layer_mask)
+        {
+            break;
+        }
+        node->layer_mask = new_mask;
+    }
 
     // recalculate the bounding shapes of the ancestors
     // as long as it gets smaller after removing p_leaf

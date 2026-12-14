@@ -31,6 +31,13 @@ public:
 
     int tile_shape_count() const override;
     int shape_layer(int p_index) const override;
+
+    /** All layers: the shape layer depends on the shape count, which changes with the outline. */
+    std::uint64_t leaf_layer_mask(int p_index) const override
+    {
+        (void)p_index;
+        return datastructures::ShapeTree::ALL_LAYERS;
+    }
     bool is_obstacle(const Item* p_other) const override;
     int first_layer() const override { return 0; }
     int last_layer() const override;

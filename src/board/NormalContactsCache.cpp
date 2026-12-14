@@ -1,6 +1,7 @@
 #include "board/NormalContactsCache.h"
 
 #include "board/Item.h"
+#include "datastructures/ContentEpoch.h"
 #include "logger/FRLogger.h"
 
 #include <cstdlib>
@@ -113,8 +114,7 @@ bool NormalContactsCache::enabled()
 
 bool NormalContactsCache::verify_enabled()
 {
-    static const bool value = env_flag("FREEROUTING_VERIFY_CACHES", false);
-    return value;
+    return datastructures::verify_caches_enabled();
 }
 
 void NormalContactsCache::verify(const Item& p_item, const std::vector<Item*>& p_cached,

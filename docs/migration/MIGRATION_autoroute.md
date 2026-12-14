@@ -1374,3 +1374,28 @@ Measured (`-mt 1`, noisy WSL machine): Issue558 4.3 -> 3.2 s wall (CPU 21 -> 15 
 contacts a lot), Issue034 ~16.3 -> ~15.7 s, BBD_Mars-64 191.9 -> 187.1 s. Hit rate on Issue034: 74 %. fastroute got
 CM5 22.7 -> 13.7 s from the same change, almost all of it in fanout; the C++ parity boards spend little time there.
 Parity 5/5 byte-identical (also with verify on), ctest 1421/1421.
+
+## T809 round 7: layer masks in the search trees (2026-12-14)
+
+From fastroute (`datastructures/min_area_tree.rs` masks, `board/complete_shape.rs`). C++ only, result-neutral.
+
+- `ShapeTree::TreeNode::layer_mask` (default `ALL_LAYERS`): a leaf gets `Storable::leaf_layer_mask(index)` in
+  `ShapeTree::insert(Storable&, index)` - `SearchTreeObject` returns `layer_bit(shape_layer(index))`, `BoardOutline`
+  all bits (its shape layer depends on the shape count); an inner node holds the union of its children:
+  `MinAreaTree::insert` sets it on the new node, `position_locate` ORs the leaf into every node on the path,
+  `remove_leaf` recomputes the ancestors while the mask changes (a separate loop: the bounding-shape loop stops early).
+  `layer_bit` gives all bits outside 0..63, so such layers are never pruned.
+- `MinAreaTree::overlaps(shape, mask)` skips subtrees without a common bit. `ShapeSearchTree::overlaps_on_layer`
+  uses it for `overlapping_tree_entries` and `overlapping_tree_entries_with_clearance_exact` (both drop every leaf
+  whose shape layer is not `p_layer`, so the remaining leaves and their order are unchanged).
+- The three `complete_shape` walks (generic, 45 degree, 90 degree) skip nodes without the room layer's bit; they
+  ignore those leaves anyway, and pruning does not change the DFS order of the others.
+- `FREEROUTING_VERIFY_CACHES=1`: the walks run unpruned and check `layer_mask_covers` (leaf and all ancestors) for
+  every leaf they use; `overlaps_on_layer` also compares the masked result with the filtered full search. The
+  switch now lives in `datastructures/ContentEpoch.h` (`verify_caches_enabled`).
+
+Measured with a temporary node-visit counter (`complete_shape` walks) and an env switch forcing all-bits masks:
+Issue558 15.7 -> 14.9 M, Issue034 66.3 -> 62.5 M (-6 %; every parity board has 2 layers, wall time unchanged within
+noise); DAC2020_bm11 (4 layers) 93.7 -> 74.0 M (-21 %), 74.3 -> 62.7 s; DAC2020_bm04 (16 layers) 1485 -> 1013 M
+(-32 %), 385 -> 352 s, SES identical. fastroute saw CM5 13.4 -> 10.5 s. Parity 5/5 (also with verify on), bm11 with
+verify on, ctest 1423/1423.
