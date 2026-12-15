@@ -16,11 +16,9 @@
 namespace freerouting::autoroute {
 namespace {
 
+/** A stoppable the test stops by hand (the base class's behavior). */
 class ManualStoppable : public datastructures::Stoppable
 {
-public:
-    void request_stop() override { stopped_ = true; }
-    bool is_stop_requested() const override { return stopped_; }
 };
 
 static std::shared_ptr<board::RoutingBoard> make_test_board(int layer_count = 2)

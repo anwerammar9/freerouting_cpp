@@ -1,5 +1,5 @@
 # Java source for `RoutingJobSchedulerActionThread.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/management/RoutingJobSchedulerActionThread.h`, `src/management/RoutingJobSchedulerActionThread.cpp` (partial: the job timeout monitor):
 
 ## `java/app/freerouting/management/jobs/RoutingJobSchedulerActionThread.java`
 

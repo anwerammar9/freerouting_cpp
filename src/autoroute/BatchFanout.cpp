@@ -605,7 +605,7 @@ int BatchFanout::fanout_pass(int p_pass_no, const FanoutProgressListener& p_prog
                 log.info("Fanout stage timed out.");
                 is_timed_out_ = true;
             }
-            if (timed_out || (thread_ != nullptr && thread_->is_stop_requested()))
+            if (timed_out || (thread_ != nullptr && thread_->is_stop_auto_router_requested())) // Java 442
             {
                 core::scoring::BoardStatistics pass_stats(routing_board_);
                 publish_progress(p_progress_listener, p_pass_no, ripup_costs, pins_to_go, routed_count,

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -25,6 +26,7 @@ enum class RoutingJobState
     PAUSED,
     COMPLETED,
     TIMED_OUT,
+    STOPPING,
     CANCELLED,
     TERMINATED
 };
@@ -72,6 +74,7 @@ public:
     const std::string& get_output_file() const { return output_file_; }
     void set_output_file(const std::string& p_file) { output_file_ = p_file; }
 
+    /** Atomic: the job timeout monitor (RoutingJobSchedulerActionThread) sets TIMED_OUT from its own thread. */
     RoutingJobState get_state() const { return state_; }
     void set_state(RoutingJobState p_state) { state_ = p_state; }
 
@@ -93,12 +96,16 @@ public:
     std::string drc_report_file;
     /** The board of this job (Java RoutingJob.board); shared with the HeadlessBoardManager. */
     std::shared_ptr<board::RoutingBoard> board;
+    /** Java startedAt / finishedAt / timeoutAt (RoutingJobSchedulerActionThread sets them). */
+    std::optional<std::chrono::system_clock::time_point> started_at;
+    std::optional<std::chrono::system_clock::time_point> finished_at;
+    std::optional<std::chrono::system_clock::time_point> timeout_at;
 
 private:
     std::string name_;
     std::string input_file_;
     std::string output_file_;
-    RoutingJobState state_ = RoutingJobState::INVALID;
+    std::atomic<RoutingJobState> state_{RoutingJobState::INVALID};
     RoutingJobPriority priority_ = RoutingJobPriority::NORMAL;
     std::chrono::time_point<std::chrono::system_clock> created_at_;
 };

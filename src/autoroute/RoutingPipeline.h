@@ -44,6 +44,7 @@ private:
     void run_routing_stage();
     void run_optimization_stage();
     bool is_stop_requested() const;
+    bool is_stop_auto_router_requested() const;
 
     core::RoutingJob& job_;
     datastructures::Stoppable* thread_;

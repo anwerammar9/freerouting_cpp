@@ -1113,6 +1113,26 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     all Java-parity fixes); the parity work belongs to T608 (note added there). TRACE logging on this board needs
     > 7 GB RAM (both traced runs were OOM-killed after 2.5 / 5 GB of log): trace one pass at a time.
 
+- [x] T623 | deps: - | Job timeout: port the RoutingJobSchedulerActionThread monitor and the StoppableThread stop levels
+  - java: management/jobs/RoutingJobSchedulerActionThread.java (threadAction: timeout monitor, end states),
+    core/StoppableThread.java (StopRequestState NONE / AUTO_ROUTER_ONLY / ALL), core/RoutingJobState.java (STOPPING)
+  - cpp: src/datastructures/Stoppable.{h,cpp,_test.cpp}, src/management/RoutingJobSchedulerActionThread.{h,cpp,_test.cpp},
+    src/Freerouting.cpp, src/core/RoutingJob.{h,cpp}, autoroute RoutingPipeline/AutorouteBatchLoop/AutoroutePassRunner/
+    BatchFanout/BatchOptimizer
+  - what: found in T610 (2026-12-15): the C++ parsed `--router.job_timeout` and never enforced it; the CLI ran the
+    pipeline without a job thread (nullptr Stoppable), so a long board was killed from outside with no SES.
+  - result: `Stoppable` has Java's two stop levels (atomic; `request_stop_auto_router` / `is_stop_auto_router_requested`);
+    the routing stage uses the auto-router level where Java does (batch loop limits and stagnation, pass runner, fanout,
+    RoutingPipeline routing stage, the optimizer's per-item passes), so a router stop still lets the optimizer run.
+    `management::RoutingJobSchedulerActionThread` (start/finish around the CLI's pipeline run): started/timeout/finished
+    times, a 1 s monitor that calls request_stop() at timeoutAt (24 h cap), waits up to 30 s while RUNNING, then
+    TIMED_OUT; "Job '...' started/finished with state" logs in Java's order (a timed-out job logs COMPLETED, ends
+    TIMED_OUT); CLI exit 0 for COMPLETED or TIMED_OUT with output. The CLI now passes the job thread to the pipeline
+    and the optimizer gets it too (Java super(job.thread, ...)). RoutingJobState gained Java's STOPPING; RoutingJob
+    state is atomic. BBD_Mars-64 with `--router.job_timeout=00:00:20` stops at 20.2 s, writes the SES, exit 0.
+    11 new gtests (4 Stoppable, 7 monitor). Release ctest 1428/1428, parity SES unchanged. Not run yet: build-asan /
+    build-tsan on the monitor thread (the T610 sweep was running; do it with the next sanitizer run).
+
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 
 **THIS IS THE HEADLESS BLOCKER (found 2026-10-08, see T417):** the current loader

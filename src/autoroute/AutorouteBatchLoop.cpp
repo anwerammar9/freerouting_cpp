@@ -25,17 +25,21 @@ AutorouteBatchLoop::AutorouteBatchLoop(BatchAutorouter* router)
 {
 }
 
+// Java checks and requests the auto-router stop level here (isStopAutoRouterRequested / requestStopAutoRouter):
+// a pass limit or stagnation stops the routing stage only, the optimization stage still runs. Java's
+// `job.state == TIMED_OUT -> requestStopAutoRouter()` at the top of the pass loop is covered by the job timeout
+// monitor, which requests a full stop (RoutingJobSchedulerActionThread).
 bool AutorouteBatchLoop::is_stop_requested() const
 {
     auto* thread = router_->get_thread();
-    return thread != nullptr && thread->is_stop_requested();
+    return thread != nullptr && thread->is_stop_auto_router_requested();
 }
 
 void AutorouteBatchLoop::request_stop()
 {
     auto* thread = router_->get_thread();
     if (thread != nullptr)
-        thread->request_stop();
+        thread->request_stop_auto_router();
 }
 
 int AutorouteBatchLoop::calculate_incomplete_count() const

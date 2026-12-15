@@ -49,6 +49,9 @@ public:
     /** Returns true if the optimizer has timed out. Java isTimedOut(). */
     bool is_timed_out() const { return is_timed_out_; }
 
+    /** The job thread (Java BatchOptimizer(job): super(job.thread, ...)); nullptr: never stopped. */
+    void set_thread(datastructures::Stoppable* p_thread) { thread_ = p_thread; }
+
     /** Sets the deadline (epoch ms). Zero/negative means no deadline. */
     void set_deadline_ms(int64_t p_deadline_ms) { deadline_ms_ = p_deadline_ms; }
 

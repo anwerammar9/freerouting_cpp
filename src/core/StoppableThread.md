@@ -1,5 +1,5 @@
 # Java source for `StoppableThread.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/datastructures/Stoppable.h` (the stop levels; the C++ has no thread class):
 
 ## `java/app/freerouting/core/StoppableThread.java`
 

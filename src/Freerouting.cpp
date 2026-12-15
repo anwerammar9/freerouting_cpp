@@ -1,6 +1,8 @@
 #include "Freerouting.h"
 #include "management/SessionManager.h"
 #include "management/HeadlessBoardManager.h"
+#include "management/RoutingJobSchedulerActionThread.h"
+#include "datastructures/Stoppable.h"
 #include "board/RoutingBoard.h"
 #include "autoroute/BatchAutorouter.h"
 #include "autoroute/AutorouteBatchLoop.h"
@@ -375,10 +377,18 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
 
     routingJob.set_state(core::RoutingJobState::RUNNING);
 
+    // Java runs the job on a RoutingJobSchedulerActionThread (job.thread): its monitor stops the job at
+    // --router.job_timeout. Here the pipeline runs on this thread between start() and finish().
+    datastructures::Stoppable job_thread;
+    management::RoutingJobSchedulerActionThread job_action(routingJob, job_thread);
+    job_action.start();
+
     // Java RoutingPipeline.createForHeadless(job).run(): the routing stage (batch loop with the
     // fanout pre-pass) and the optimization stage; both publish their final board into job.board.
-    std::unique_ptr<autoroute::RoutingPipeline> pipeline = autoroute::RoutingPipeline::create_for_headless(routingJob);
+    std::unique_ptr<autoroute::RoutingPipeline> pipeline =
+        autoroute::RoutingPipeline::create_for_headless(routingJob, &job_thread);
     pipeline->run();
+    job_action.finish();
     // The session is written from the job's final board (Java SesWriter on job.board).
     board_manager.replace_routing_board(routingJob.board);
 
@@ -402,8 +412,6 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
         return false;
     }
 
-    routingJob.set_state(core::RoutingJobState::COMPLETED);
-
     logger::FRLogger::instance().info("Output file: " + globalSettings.initial_output_file);
 
     // Java writeCliOutputIfAvailable also regenerates every "-do" file beyond the first through
@@ -416,8 +424,10 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
     }
 
     // Java computeCliExitCode: COMPLETED/TIMED_OUT with an output file written is a success.
-    globalSettings.cli_exit_code =
-        (routingJob.get_state() == core::RoutingJobState::COMPLETED) ? 0 : 1;
+    globalSettings.cli_exit_code = (routingJob.get_state() == core::RoutingJobState::COMPLETED
+                                       || routingJob.get_state() == core::RoutingJobState::TIMED_OUT)
+        ? 0
+        : 1;
 
     return true;
 }

@@ -2,6 +2,7 @@
 
 add_library(freerouting_management STATIC
     HeadlessBoardManager.cpp
+    RoutingJobSchedulerActionThread.cpp
     SessionManager.cpp
     TextManager.cpp
 )

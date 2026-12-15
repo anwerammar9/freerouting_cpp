@@ -76,3 +76,19 @@
 
 ## T601 (E2E empty_board)
 - empty_board.dsn headless run matches Java: SES byte-identical, load counts equal, exit 0, e2e_compare row ok (0 wires / 0 vias). No code change was needed.
+
+## T623: job timeout (2026-12-15)
+- `management::RoutingJobSchedulerActionThread` ports the timeout part of Java's `threadAction`. Java runs the whole
+  job on that thread; the C++ CLI calls `start()` before and `finish()` after `RoutingPipeline::run()` on its own
+  thread. The monitor ticks once a second, requests a full stop at `timeoutAt` (`--router.job_timeout`, default
+  12:00:00, capped at 24 h), waits while the job is still RUNNING for up to 30 s past `timeoutAt`, then sets TIMED_OUT.
+- Java logs "Job '...' finished with state: COMPLETED" for a timed-out job: its daemon monitor turns the state into
+  TIMED_OUT only on its next tick. `finish()` keeps that order (log, then stop the monitor, which sets TIMED_OUT).
+  The CLI exit code is 0 for COMPLETED and TIMED_OUT when the SES was written (Java computeCliExitCode).
+- Two stop levels (Java `StoppableThread.StopRequestState`) live in `datastructures::Stoppable`: the routing stage stops
+  and checks with the auto-router level, the maze search, pull-tight and optimizer only with the full level. With the
+  single level the C++ had, a job thread would have skipped the optimizer after every pass-limit or stagnation stop.
+  Java quirk kept: an auto-router stop stays set, so the optimizer's per-item reroutes
+  (`autoroutePassesForOptimizingItem`) run no pass after a batch loop that ended by a stop request.
+- Not ported: the ThreadMXBean CPU/memory monitor, analytics, the stage listener's "Auto-routing stage ..." line, job
+  output into the job object. The job name replaces Java's UUID-based shortName.

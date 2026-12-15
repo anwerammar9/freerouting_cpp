@@ -143,7 +143,7 @@ core,RoutingJobState,java/app/freerouting/core/RoutingJobState.java,RoutingJobSt
 core,RoutingStage,java/app/freerouting/core/RoutingStage.java,RoutingStage,src/core/RoutingStage.h,ported,
 core,Session,java/app/freerouting/core/Session.java,Session,src/core/Session.h,ported,
 core,StopRequestState,java/app/freerouting/core/StopRequestState.java,StopRequestState,src/core/StopRequestState.h,ported,
-core,StoppableThread,java/app/freerouting/core/StoppableThread.java,,,pending,
+core,StoppableThread,java/app/freerouting/core/StoppableThread.java,Stoppable,src/datastructures/Stoppable.h,ported,stop levels (StopRequestState) merged into datastructures::Stoppable; no thread class (T623)
 core.events,BoardFileDetailsUpdatedEvent,java/app/freerouting/core/events/BoardFileDetailsUpdatedEvent.java,BoardFileDetailsUpdatedEvent,src/core/events/BoardFileDetailsUpdatedEvent.h,header_only,
 core.events,BoardFileDetailsUpdatedEventListener,java/app/freerouting/core/events/BoardFileDetailsUpdatedEventListener.java,BoardFileDetailsUpdatedEventListener,src/core/events/BoardFileDetailsUpdatedEventListener.h,header_only,
 core.events,RoutingJobLogEntryAddedEvent,java/app/freerouting/core/events/RoutingJobLogEntryAddedEvent.java,RoutingJobLogEntryAddedEvent,src/core/events/RoutingJobLogEntryAddedEvent.h,header_only,
@@ -310,7 +310,7 @@ logger,TraceEventListener,java/app/freerouting/logger/TraceEventListener.java,,,
 management,CompositeBoardInput,java/app/freerouting/management/CompositeBoardInput.java,,,pending,
 management,HeadlessBoardManager,java/app/freerouting/management/HeadlessBoardManager.java,HeadlessBoardManager,src/management/HeadlessBoardManager.h,ported,
 management.jobs,RoutingJobScheduler,java/app/freerouting/management/jobs/RoutingJobScheduler.java,,,pending,
-management.jobs,RoutingJobSchedulerActionThread,java/app/freerouting/management/jobs/RoutingJobSchedulerActionThread.java,,,pending,
+management.jobs,RoutingJobSchedulerActionThread,java/app/freerouting/management/jobs/RoutingJobSchedulerActionThread.java,RoutingJobSchedulerActionThread,src/management/RoutingJobSchedulerActionThread.h,partial,job timeout monitor and end states only; no CPU/memory monitor; analytics or job output (T623)
 management.jobs,ThreadActionListener,java/app/freerouting/management/jobs/ThreadActionListener.java,,,pending,
 management.sessions,SessionManager,java/app/freerouting/management/sessions/SessionManager.java,SessionManager,src/management/SessionManager.h,ported,
 rules,BoardRules,java/app/freerouting/rules/BoardRules.java,BoardRules,src/rules/BoardRules.h,ported,

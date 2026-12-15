@@ -709,8 +709,9 @@ ItemRouteResult BatchOptimizer::opt_route_item_on_board(
 
     bool still_unrouted = true;
     int current_pass = 1;
+    // Java BatchAutorouter.autoroutePassesForOptimizingItem checks job.thread.isStopAutoRouterRequested().
     while (still_unrouted
-           && (thread == nullptr || !thread->is_stop_requested())
+           && (thread == nullptr || !thread->is_stop_auto_router_requested())
            && current_pass <= max_autoroute_passes)
     {
         still_unrouted = pass_runner.run_single_thread(current_pass);

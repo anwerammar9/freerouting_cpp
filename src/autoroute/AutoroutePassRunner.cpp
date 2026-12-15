@@ -198,11 +198,12 @@ bool AutoroutePassRunner::run_single_thread(int pass_no)
         for (board::Item* current_item : autoroute_item_list)
         {
             datastructures::Stoppable* thread = router_->get_thread();
-            if (thread != nullptr && thread->is_stop_requested()) break;
+            // Java isStopAutoRouterRequested (AutoroutePassRunner 218/223).
+            if (thread != nullptr && thread->is_stop_auto_router_requested()) break;
 
             for (int i = 0; i < current_item->net_count(); ++i)
             {
-                if (thread != nullptr && thread->is_stop_requested()) break;
+                if (thread != nullptr && thread->is_stop_auto_router_requested()) break;
 
                 // Java: maxItems limit check
                 settings::RouterSettings* settings = router_->get_settings();

@@ -53,6 +53,11 @@ bool RoutingPipeline::is_stop_requested() const
     return thread_ != nullptr && thread_->is_stop_requested();
 }
 
+bool RoutingPipeline::is_stop_auto_router_requested() const
+{
+    return thread_ != nullptr && thread_->is_stop_auto_router_requested();
+}
+
 void RoutingPipeline::run()
 {
     run_routing_stage();
@@ -73,13 +78,15 @@ void RoutingPipeline::run_routing_stage()
     }
 
     std::unique_ptr<board::RoutingBoard> restored_board;
-    if (router_enabled && !is_stop_requested())
+    // Java isStopAutoRouterRequested for the routing stage (RoutingPipeline 108/111), isStopRequested for the
+    // optimization stage (128).
+    if (router_enabled && !is_stop_auto_router_requested())
     {
         AutorouteBatchLoop batch_loop(autorouter_.get());
         batch_loop.run();
         restored_board = batch_loop.release_restored_board();
     }
-    else if (router_settings.is_fanout_enabled() && !is_stop_requested())
+    else if (router_settings.is_fanout_enabled() && !is_stop_auto_router_requested())
     {
         // Fanout only: the batch loop with max_passes temporarily 0 (Java 108-115).
         const std::optional<int> original_max_passes = router_settings.autorouter.max_passes;
@@ -110,6 +117,8 @@ void RoutingPipeline::run_optimization_stage()
     }
     job_.stage = core::RoutingStage::OPTIMIZATION;
     optimizer_ = BatchOptimizer::create_for_headless(job_.board.get(), job_.router_settings);
+    // Java BatchOptimizer(job): super(job.thread, ...).
+    optimizer_->set_thread(thread_);
     optimizer_->run_batch_loop();
     // Java BatchOptimizer: this.job.board = this.board.
     if (std::unique_ptr<board::RoutingBoard> optimized_board = optimizer_->release_owned_board())

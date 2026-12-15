@@ -27,7 +27,7 @@ void TimeLimit::multiply(double p_factor)
 
 bool TimeLimit::is_stop_requested() const
 {
-    if (stopped_)
+    if (stop_request_state_ == StopRequestState::ALL)
     {
         return true;
     }

@@ -195,6 +195,8 @@ std::string to_string(RoutingJobState p_state)
             return "COMPLETED";
         case RoutingJobState::TIMED_OUT:
             return "TIMED_OUT";
+        case RoutingJobState::STOPPING:
+            return "STOPPING";
         case RoutingJobState::CANCELLED:
             return "CANCELLED";
         case RoutingJobState::TERMINATED:
