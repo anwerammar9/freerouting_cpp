@@ -1083,8 +1083,8 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     (parity included); build-asan ctest -LE parity 1412/1412 (detect_leaks=0); ASan routes report nothing.
   - environment (2026-12-15): the build now uses clang 22 (Conan profile; g++ is not on PATH). Two `namespace
     detail = freerouting::drc::detail;` self-aliases that clang rejects were removed (DrcReport.cpp,
-    DrcSummaryResponse.cpp). Configure with `-G Ninja` (no `make` installed). Under clang BBD_Mars-64 ends with 7
-    unrouted connections (371 wires / 149 vias, no optimizer) before and after T618b: filed as T622.
+    DrcSummaryResponse.cpp). Configure with `-G Ninja` (no `make` installed). BBD_Mars-64 ends with 7 unrouted
+    connections (371 wires / 149 vias, no optimizer) before and after T618b; T622 showed this is not the compiler.
 - [ ] T610 | deps: T619 | E2E sweep over all 117 `tests/data/**/*.dsn`
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T610) and SOURCE_OF_TRUTH/plans/M10_production.md (section T610)
   - what: load parity (T118 results) for every DSN; route every board Java finishes within 60 s and record
@@ -1101,19 +1101,17 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     Library::to_convex_pad_shape (polygon pads at DSN load) and PolygonShape::bounding_tile.
   - done when: faithful port with gtests against Java results on concave, collinear and self-touching corner lists;
     DsnReaderJavaOracle 117/117 and the parity tests green.
-- [ ] T622 | deps: - | BBD_Mars-64 routes differently under clang 22 than under GCC (7 unrouted)
-  - cpp: unknown; start from the first pass whose log line differs between a GCC and a clang build
-  - what: found in T618b (2026-12-15). With GCC the C++ routed BBD_Mars-64 completely (394 wires / 158 vias,
-    E2E_STATUS; Java 393 / 154). With clang 22 (the current toolchain) the same source (36d712f and T618b alike, SES
-    byte-identical between them) ends after 28 passes with 7 unrouted connections, 371 wires / 149 vias, and skips
-    the optimizer. The fanout passes and batch passes 1-8 agree between the two clang binaries; compare against a GCC
-    build (g++-15 is in ~/.local/bin, the Conan packages are clang/libstdc++) to find the first differing pass. Likely
-    causes: floating-point evaluation (x87/FMA contraction, `-ffp-contract`, libm), unspecified evaluation order of
-    function arguments (GCC right-to-left, clang left-to-right) on a call with side effects such as
-    `generate_item_id()`, or address-ordered containers (`std::map<Item*, int>` ripup costs). The five parity boards
-    are byte-identical under both compilers.
-  - done when: the cause is found and fixed in the C++ (or pinned to a compiler flag with a reason); BBD_Mars-64
-    under clang routes like the GCC build; parity tests green under both compilers.
+- [x] T622 | deps: - | BBD_Mars-64: compiler-dependent route? (no: it has never routed completely)
+  - what: T618b saw BBD_Mars-64 end with 7 unrouted connections under clang 22 and assumed GCC routed it completely
+    (E2E_STATUS 2026-11-02: "ok, 394 wires / 158 vias").
+  - result: not a compiler difference. HEAD built with GCC 15.2 (Conan toolchain copy with gcc-15/g++-15, no
+    `-stdlib`) gives an SES byte-identical to clang 22 (371 wires / 149 vias, 7 unrouted, optimizer skipped), also
+    without `-mt 1` (the E2E invocation) and despite different run times (417 s vs 291 s): the route is deterministic.
+    The Nov-02 commit 3895f1f built with clang routes 390 / 155 with 5 unrouted (`-mt 1`). E2E_STATUS has no
+    unrouted column: its "ok" is exit code 0, so the C++ never routed this board completely on record (Java 2.1:
+    393 / 154, complete). Unrouted went 5 -> 7 between 3895f1f and 36d712f (10 commits touching src/, T611i-T618a,
+    all Java-parity fixes); the parity work belongs to T608 (note added there). TRACE logging on this board needs
+    > 7 GB RAM (both traced runs were OOM-killed after 2.5 / 5 GB of log): trace one pass at a time.
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 
@@ -1512,6 +1510,10 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T607)
 - [ ] T608 | deps: T601 | E2E: BBD_Mars-64.dsn
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T608)
+  - note (T622, 2026-12-15): at 436b05d the C++ leaves 7 connections unrouted (371 wires / 149 vias, optimizer
+    skipped; same with GCC and clang, with and without `-mt 1`); Java 2.1 routes it completely (393 / 154). Not
+    "+1 wire / +4 vias": E2E_STATUS counts wires only. Find the first pass whose `Pass #N done` line or
+    compare_trace records differ from Java's; TRACE for the whole route does not fit in 7.8 GB RAM.
 - [ ] T609 | deps: T608 | E2E: Issue029-hw48na.dsn (the original "19% headless" benchmark)
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T609)
 
