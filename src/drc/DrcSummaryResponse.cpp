@@ -5,7 +5,6 @@
 namespace freerouting {
 namespace drc {
 
-namespace detail = freerouting::drc::detail;
 
 void DiagnosticViolation::to_json_string(std::string& o_json) const
 {

@@ -1051,7 +1051,7 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     warns when LSan truncated a report. 4 new gtests; NetIncompletes/RatsNest tests link freerouting_settings (the
     autoroute lib needs it once AutorouteEngine.o is pulled in). Release ctest 1410/1410 (parity included), build-asan
     ctest -LE parity 1405/1405 (detect_leaks=0).
-- [ ] T618b | deps: T618a | Leaks: board items created and dropped without delete
+- [x] T618b | deps: T618a | Leaks: board items created and dropped without delete
   - cpp: src/board/BasicBoard.cpp (insert_trace_without_cleaning), ShapeTraceEntries.cpp
     (next_substitute_trace_piece, fast_cutout_trace), ComponentOutline.cpp, PolylineTrace.cpp, Via.cpp,
     autoroute/ItemAutorouteInfo.cpp
@@ -1067,6 +1067,24 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
   - done when: no leak from src/board in the three ASan routes; ctest (Release and build-asan) green; parity green;
     the 41 autoroute test executables (src/autoroute/*_test.cpp) pass under build-asan with detect_leaks=1 (moved
     here from T618a).
+  - result: the RoutingBoard owns its items (`items_` is `std::vector<std::unique_ptr<Item>>`; `insert_item` /
+    `add_item` take a `unique_ptr` and return the raw pointer); `remove_item` moves the item into `removed_items_`, which
+    `release_removed_items()` frees after the fanout stage and after each batch pass (no AutorouteEngine alive, no
+    ripped list kept; clears a removed shove-failing obstacle) and `~RoutingBoard` frees with the items. Substitute
+    pieces from `ShapeTraceEntries::next_substitute_trace_piece` are `unique_ptr` (inspected pieces die locally);
+    `Padstack::add_shape` owns its shape. Rules and reasons in MIGRATION_board.md (T618b). Test helpers: padstacks
+    get a program-lifetime owner (pins/vias do not own them), one uninserted test pin a local owner (7 autoroute
+    tests). UBSan with clang found `BatchOptimizer::run_batch_loop` casting the weighted trace length (1.4e10 on
+    Issue143) to int in a debug log: now Java's `Math.round(board.cumulativeTraceLength())` as a long.
+    LSan (build-asan, `-mt 1`, malloc_context_size=12): Issue143 2.2 MB direct -> 0, Issue026 0.9 -> 0, Issue558 15.0
+    -> 0 (no leak at all); their SES under ASan are byte-identical to Java. The 41 autoroute test executables pass
+    with detect_leaks=1. BBD_Mars-64 Release max RSS 958 MB -> 58 MB, SES byte-identical to the pre-T618b binary
+    (36d712f) built with the same compiler. 6 new gtests (RoutingBoardOwnershipTest). Release ctest 1417/1417
+    (parity included); build-asan ctest -LE parity 1412/1412 (detect_leaks=0); ASan routes report nothing.
+  - environment (2026-12-15): the build now uses clang 22 (Conan profile; g++ is not on PATH). Two `namespace
+    detail = freerouting::drc::detail;` self-aliases that clang rejects were removed (DrcReport.cpp,
+    DrcSummaryResponse.cpp). Configure with `-G Ninja` (no `make` installed). Under clang BBD_Mars-64 ends with 7
+    unrouted connections (371 wires / 149 vias, no optimizer) before and after T618b: filed as T622.
 - [ ] T610 | deps: T619 | E2E sweep over all 117 `tests/data/**/*.dsn`
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T610) and SOURCE_OF_TRUTH/plans/M10_production.md (section T610)
   - what: load parity (T118 results) for every DSN; route every board Java finishes within 60 s and record
@@ -1083,6 +1101,19 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     Library::to_convex_pad_shape (polygon pads at DSN load) and PolygonShape::bounding_tile.
   - done when: faithful port with gtests against Java results on concave, collinear and self-touching corner lists;
     DsnReaderJavaOracle 117/117 and the parity tests green.
+- [ ] T622 | deps: - | BBD_Mars-64 routes differently under clang 22 than under GCC (7 unrouted)
+  - cpp: unknown; start from the first pass whose log line differs between a GCC and a clang build
+  - what: found in T618b (2026-12-15). With GCC the C++ routed BBD_Mars-64 completely (394 wires / 158 vias,
+    E2E_STATUS; Java 393 / 154). With clang 22 (the current toolchain) the same source (36d712f and T618b alike, SES
+    byte-identical between them) ends after 28 passes with 7 unrouted connections, 371 wires / 149 vias, and skips
+    the optimizer. The fanout passes and batch passes 1-8 agree between the two clang binaries; compare against a GCC
+    build (g++-15 is in ~/.local/bin, the Conan packages are clang/libstdc++) to find the first differing pass. Likely
+    causes: floating-point evaluation (x87/FMA contraction, `-ffp-contract`, libm), unspecified evaluation order of
+    function arguments (GCC right-to-left, clang left-to-right) on a call with side effects such as
+    `generate_item_id()`, or address-ordered containers (`std::map<Item*, int>` ripup costs). The five parity boards
+    are byte-identical under both compilers.
+  - done when: the cause is found and fixed in the C++ (or pinned to a compiler flag with a reason); BBD_Mars-64
+    under clang routes like the GCC build; parity tests green under both compilers.
 
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 

@@ -473,3 +473,23 @@ ComponentOutline and BoardOutline were removed (Java has none). Test: `ItemTest.
   `ShapeSearchTree::shape_contains` (Java `ignoreShape.contains(intersection)`, statically that overload), which
   returned false for every Simplex. Test: `TileShapeContainsTest.ContainsATileShapeByItsExactCorners`.
 - `intersect_tiles` (RoutingBoard.cpp): the unreachable bounding-box fallback is a Simplex intersection.
+
+## T618b: the RoutingBoard owns its items (2026-12-15)
+Java leaves board items to the garbage collector; `BasicBoard.removeItem` only unlinks them (and keeps them on the
+undo stack). The C++ owner rule, by site:
+- **Items on a board:** `RoutingBoard::items_` is `std::vector<std::unique_ptr<Item>>` (sorted by id, as before).
+  `insert_item` / `add_item` take a `unique_ptr` and return the raw pointer; every other structure (search trees,
+  ItemSets, ripup cost maps, rooms) keeps raw pointers. `~RoutingBoard` frees the items before the base class tears
+  down the search trees; `deep_copy` boards own their copies the same way.
+- **Removed items:** `remove_item` moves the owner into `removed_items_`, so the pointer stays valid for the caller.
+  Callers keep using removed items (ripped item lists, `remove_if_cycle`, the optimizer's ripped item), and the
+  obstacle rooms of a live `AutorouteEngine` point at them (gotcha 50). `release_removed_items()` frees them only where
+  nothing can reach them: after the fanout stage and after each batch pass (`AutorouteBatchLoop::run`); it clears a
+  removed shove-failing obstacle first. Elsewhere (optimizer boards) removed items live until the board dies.
+- **Substitute trace pieces:** `ShapeTraceEntries::next_substitute_trace_piece` returns a `unique_ptr`; a piece that
+  `ShoveTraceAlgo::check` / `ForcedPadAlgo::check_forced_pad` only inspects dies at the end of the loop iteration;
+  `insert` hands it to the board. Item ids are drawn exactly as before (T611f/T616).
+- **Padstack shapes:** `Padstack::add_shape` takes a `unique_ptr`; `shapes_` are views of `owned_shapes_`. Pins and
+  vias do not own their padstack (the board library does); tests that build padstacks by hand need their own owner.
+- Tests: `RoutingBoardOwnershipTest.*` (a counting trace subclass). LSan on Issue143/026/558: no leak left.
+  BBD_Mars-64 max RSS 958 MB -> 58 MB, SES unchanged.

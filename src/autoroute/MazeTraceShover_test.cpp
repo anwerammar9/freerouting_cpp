@@ -1,3 +1,4 @@
+#include <string>
 #include "autoroute/MazeTraceShover.h"
 
 #include "autoroute/AutorouteControl.h"
@@ -32,6 +33,16 @@ namespace freerouting {
 namespace autoroute {
 
 namespace {
+
+/**
+ * A padstack that lives as long as the test program (T618b): pins and vias do not own their padstack, the board
+ * library does (Java and the DSN path).
+ */
+freerouting::board::Padstack* new_test_padstack(const std::string& p_name)
+{
+    static std::vector<std::unique_ptr<freerouting::board::Padstack>> padstacks;
+    return padstacks.emplace_back(std::make_unique<freerouting::board::Padstack>(p_name)).get();
+}
 
 std::shared_ptr<board::RoutingBoard> make_routing_board()
 {
@@ -75,7 +86,7 @@ board::Pin* insert_smd_pin(board::RoutingBoard* p_board, const geometry::planar:
 {
     auto* pin = new board::Pin(7, 1, p_nets, 1, p_board->generate_item_id(), board::FixedState::NOT_FIXED, p_board);
     pin->set_center(p_center);
-    auto* padstack = new board::Padstack("p1");
+    auto* padstack = new_test_padstack("p1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
     padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(

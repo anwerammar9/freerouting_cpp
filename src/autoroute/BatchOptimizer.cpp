@@ -1,4 +1,6 @@
 #include "autoroute/BatchOptimizer.h"
+
+#include <cmath>
 #include "datastructures/Timespan.h"
 
 #include "autoroute/AutoroutePassRunner.h"
@@ -797,7 +799,9 @@ void BatchOptimizer::run_batch_loop()
         "Before optimization: Via count: " +
         std::to_string(initial_stats.via_total_count()) +
         ", trace length: " +
-        std::to_string(static_cast<int>(initial_stats.total_weighted_trace_length())));
+        // Java Math.round(board.cumulativeTraceLength()), a long: the int cast of the weighted length overflowed
+        // (UBSan float-cast-overflow on Issue143, T618b). Lengths are finite and non-negative here.
+        std::to_string(static_cast<long long>(std::floor(board_->cumulative_trace_length() + 0.5))));
 
     // Preflight guards
     std::string bypass_reason = evaluate_pre_flight_guards(initial_stats);

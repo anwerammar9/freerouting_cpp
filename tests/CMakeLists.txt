@@ -223,6 +223,7 @@ if(BUILD_TESTS)
         ${CMAKE_SOURCE_DIR}/src/board/ShoveTraceAlgo_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/RoutingBoardForcedTrace_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/RoutingBoardFacade_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/board/RoutingBoard_ownership_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/Item_order_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ItemIsRoutable_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/Padstack_test.cpp

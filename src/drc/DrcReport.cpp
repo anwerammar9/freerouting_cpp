@@ -10,7 +10,6 @@
 namespace freerouting {
 namespace drc {
 
-namespace detail = freerouting::drc::detail;
 
 std::string DrcReport::get_current_datetime()
 {

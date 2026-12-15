@@ -167,6 +167,10 @@ ctest --test-dir build --output-on-failure
     Owner of the autoroute room graph (T618a): the `AutorouteEngine`; rooms and doors die with it, never in
     `remove_all_doors()`/`clear()` (maze list, backtrack pointers and cached drills still point at them). LSan keeps only
     5000 leak groups and then drops the rest, SUMMARY included: on long routes add `malloc_context_size=12`.
+    Owner of board items (T618b): the `RoutingBoard` (`insert_item`/`add_item` take a `unique_ptr`); `remove_item` keeps
+    the item alive in `removed_items_` until `release_removed_items()` (only between batch passes, no engine alive).
+    Never `delete` an item that was on a board. Clang's UBSan also checks float -> int casts (GCC's does not): use
+    `java_double_to_int` (Point.h) wherever Java casts a double to int.
 
 ## Dependency Graph (What to Migrate Next)
 

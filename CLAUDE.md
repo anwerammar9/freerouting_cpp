@@ -23,7 +23,7 @@ SOURCE_OF_TRUTH/CONVENTIONS.md     — C++20 patterns, naming, testing
 ```bash
 # Configure (one-time)
 conan install . --build=missing -of build
-cmake -B build -S . \
+cmake -G Ninja -B build -S . \
   -DCMAKE_TOOLCHAIN_FILE=build/build/Release/generators/conan_toolchain.cmake \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_POLICY_DEFAULT_CMP0091=NEW \
@@ -42,7 +42,7 @@ Own build dirs, RelWithDebInfo (mapped to Conan's Release packages). ASan object
 and `build-asan` takes ~20 GB on disk (every test executable is ~110 MB).
 
 ```bash
-cmake -B build-asan -S . \
+cmake -G Ninja -B build-asan -S . \
   -DCMAKE_TOOLCHAIN_FILE=build/build/Release/generators/conan_toolchain.cmake \
   -DCMAKE_BUILD_TYPE=RelWithDebInfo \
   -DCMAKE_POLICY_DEFAULT_CMP0091=NEW \

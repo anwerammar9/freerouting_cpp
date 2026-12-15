@@ -1,3 +1,4 @@
+#include <string>
 #include "autoroute/AutorouteAirlineCalculator.h"
 
 #include "board/BoardLibrary.h"
@@ -21,6 +22,16 @@
 namespace freerouting::autoroute {
 namespace {
 
+/**
+ * A padstack that lives as long as the test program (T618b): pins and vias do not own their padstack, the board
+ * library does (Java and the DSN path).
+ */
+freerouting::board::Padstack* new_test_padstack(const std::string& p_name)
+{
+    static std::vector<std::unique_ptr<freerouting::board::Padstack>> padstacks;
+    return padstacks.emplace_back(std::make_unique<freerouting::board::Padstack>(p_name)).get();
+}
+
 std::shared_ptr<board::RoutingBoard> make_test_board()
 {
     std::vector<std::shared_ptr<board::Layer>> layers;
@@ -43,7 +54,7 @@ board::Pin* insert_pin(board::RoutingBoard* p_board,
     auto* pin = new board::Pin(0, 0, p_nets, 1, p_board->generate_item_id(),
                                board::FixedState::NOT_FIXED, p_board);
     pin->set_center(p_center);
-    auto* padstack = new board::Padstack("test_pad");
+    auto* padstack = new_test_padstack("test_pad");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
     const int64_t half = p_pad_half_width;

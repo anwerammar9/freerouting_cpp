@@ -1,3 +1,4 @@
+#include <string>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -21,6 +22,16 @@
 
 namespace freerouting::autoroute {
 namespace {
+
+/**
+ * A padstack that lives as long as the test program (T618b): pins and vias do not own their padstack, the board
+ * library does (Java and the DSN path).
+ */
+freerouting::board::Padstack* new_test_padstack(const std::string& p_name)
+{
+    static std::vector<std::unique_ptr<freerouting::board::Padstack>> padstacks;
+    return padstacks.emplace_back(std::make_unique<freerouting::board::Padstack>(p_name)).get();
+}
 
 using board::FixedState;
 using board::PolylineTrace;
@@ -49,7 +60,7 @@ board::Pin* insert_smd_pin(RoutingBoard* p_board, const IntPoint& p_center,
     auto* pin = new board::Pin(7, 1, p_nets, 1, p_board->generate_item_id(), FixedState::NOT_FIXED,
                                p_board);
     pin->set_center(p_center);
-    auto* padstack = new board::Padstack("pin_padstack");
+    auto* padstack = new_test_padstack("pin_padstack");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
     padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(
