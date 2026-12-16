@@ -14,6 +14,10 @@
 #include "designforms/specctra/BoardCountsDump.h"
 #include "designforms/specctra/DsnReader.h"
 #include "designforms/specctra/RulesReader.h"
+#include "designforms/specctra/SesReader.h"
+#include "core/scoring/BoardStatistics.h"
+#include "drc/DrcReport.h"
+#include "drc/DesignRulesChecker.h"
 #include "designforms/specctra/SessionWriter.h"
 #include "settings/AppPaths.h"
 #include "settings/sources/DefaultSettings.h"
@@ -546,32 +550,101 @@ bool Freerouting::InitializeDRC(settings::GlobalSettings& globalSettings)
     drcJob.drc_report_file = globalSettings.drc_report_file;
 
     try {
+        logger::FRLogger::instance().info("Loading DSN file for DRC: " + globalSettings.initial_input_file);
         drcJob.set_input(globalSettings.initial_input_file);
     } catch (const std::exception& e) {
         logger::FRLogger::instance().error("Couldn't load the input file '" + globalSettings.initial_input_file + "': " + e.what());
-        return false;
+        std::exit(1);
     }
 
-    // Load the board without routing
+    // Load the board without routing (Java BoardLoader.loadBoardIfNeeded).
     management::HeadlessBoardManager board_manager(&drcJob);
     if (!load_board(board_manager, drcJob, globalSettings.initial_input_file)) {
         logger::FRLogger::instance().error("Failed to load board for DRC check");
-        return false;
+        std::exit(1);
+    }
+    auto& log = logger::FRLogger::instance();
+
+    // Load the rules file if specified for DRC.
+    if (!globalSettings.initial_rules_file.empty()) {
+        std::optional<std::string> rules_data = read_file_if_exists(globalSettings.initial_rules_file);
+        if (rules_data.has_value()) {
+            log.info("Loading RULES file for DRC: " + globalSettings.initial_rules_file);
+            std::istringstream rules_stream(*rules_data);
+            // Java uses drcJob.name, the input file name without its extension.
+            designforms::specctra::RulesReader::read(rules_stream,
+                fs::path(globalSettings.initial_input_file).stem().string(), *drcJob.board, &drcJob.router_settings);
+            log.info("RULES file loaded for DRC successfully");
+        } else {
+            log.warn("RULES file for DRC not found: " + globalSettings.initial_rules_file);
+        }
     }
 
-    // TODO: Run DRC check
-    // DesignRulesChecker drcChecker(drcJob.board, globalSettings.get_drc_settings());
-    // std::string drcReportJson = drcChecker.generateReportJson(sourceFileName, coordinateUnit);
+    // Load the session file if specified for DRC (-de a.dsn b.ses).
+    if (!globalSettings.design_session_filename.empty()) {
+        std::error_code ec;
+        const std::string& session_file = globalSettings.design_session_filename;
+        if (fs::exists(session_file, ec)) {
+            std::string lower = session_file;
+            std::transform(lower.begin(), lower.end(), lower.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (lower.size() >= 5 && lower.compare(lower.size() - 5, 5, ".json") == 0) {
+                // KiCad JSON sessions (KiCadJsonReader.importSession) are out of scope.
+                log.error("Failed to load session file for DRC: KiCad JSON sessions are not supported");
+            } else {
+                log.info("Loading SES file for DRC: " + session_file);
+                try {
+                    std::ifstream ses_stream(session_file, std::ios::binary);
+                    const designforms::specctra::SesImportSummary summary =
+                        designforms::specctra::SesReader::read(ses_stream, *drcJob.board);
+                    log.info("SES file loaded for DRC: " + std::to_string(summary.wires_imported) + " wires, "
+                        + std::to_string(summary.vias_imported) + " vias imported"
+                        + (summary.errors_encountered > 0
+                                  ? " (" + std::to_string(summary.errors_encountered) + " errors)"
+                                  : std::string()));
+                } catch (const std::exception& e) {
+                    log.error(std::string("Failed to load session file for DRC: ") + e.what());
+                }
+            }
+        } else {
+            log.warn("Session file for DRC not found: " + session_file);
+        }
+    }
 
-    logger::FRLogger::instance().info("DRC check completed (stub - not yet fully implemented)");
+    // Run the DRC check; the coordinate unit defaults to mm.
+    drc::DesignRulesChecker drc_checker(drcJob.board.get(), globalSettings.get_drc_settings());
+    const std::string source_file_name = fs::path(globalSettings.initial_input_file).filename().string();
+    std::unique_ptr<drc::DrcReport> report = drc_checker.generate_report(source_file_name, "mm");
 
-    // Output the DRC report
+    // Final quality scores of the report, with the DSN settings merged over the prototype.
+    try {
+        settings::SettingsMerger settings_merger = globalSettings.settings_merger_prototype != nullptr
+            ? globalSettings.settings_merger_prototype->clone()
+            : settings::SettingsMerger(std::vector<std::shared_ptr<settings::SettingsSource>>{
+                  std::make_shared<settings::sources::DefaultSettings>()});
+        settings_merger.add_or_replace_source(dsn_file_settings(globalSettings.initial_input_file));
+        const settings::RouterSettings router_settings = settings_merger.merge();
+        core::scoring::BoardStatistics final_stats(drcJob.board.get());
+        report->quality_score = static_cast<double>(final_stats.get_router_score(router_settings));
+        report->optimizer_score = static_cast<double>(final_stats.get_optimizer_score(router_settings));
+    } catch (const std::exception& e) {
+        log.warn(std::string("Failed to calculate quality score for DRC report: ") + e.what());
+    }
+
+    const std::string drc_report_json = report->to_json();
+
+    // Output the DRC report.
     if (!drcJob.drc_report_file.empty()) {
-        // TODO: Write DRC report to file
-        logger::FRLogger::instance().info("DRC report would be written to: " + drcJob.drc_report_file);
+        std::error_code absolute_ec;
+        const std::string output_file_name = fs::absolute(drcJob.drc_report_file, absolute_ec).string();
+        std::ofstream out(output_file_name, std::ios::binary);
+        if (!(out << drc_report_json)) {
+            log.error("Couldn't save the DRC report to '" + output_file_name + "'");
+            std::exit(1);
+        }
+        log.info("DRC report written to: " + output_file_name);
     } else {
-        // Print to console
-        std::cout << "{}" << std::endl; // Empty JSON stub
+        std::cout << drc_report_json << std::endl;
     }
 
     return true;

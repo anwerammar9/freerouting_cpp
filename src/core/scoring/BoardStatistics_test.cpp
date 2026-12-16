@@ -31,6 +31,13 @@ using namespace freerouting::geometry::planar;
 
 namespace {
 
+/** A padstack owned by the test program: the board library of these tests does not own it. */
+freerouting::board::Padstack* new_test_padstack(const std::string& p_name)
+{
+    static std::vector<std::unique_ptr<freerouting::board::Padstack>> padstacks;
+    return padstacks.emplace_back(std::make_unique<freerouting::board::Padstack>(p_name)).get();
+}
+
 std::shared_ptr<RoutingBoard> make_test_board()
 {
     std::vector<std::shared_ptr<Layer>> layers;
@@ -61,7 +68,7 @@ Pin* insert_smd_pin(RoutingBoard* p_board, const IntPoint& p_center, const std::
     auto* pin = new Pin(7, 1, p_nets, 1, p_board->generate_item_id(), FixedState::NOT_FIXED,
                         p_board);
     pin->set_center(p_center);
-    auto* padstack = new Padstack("p1");
+    auto* padstack = new_test_padstack("p1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
     padstack->add_shape(0, std::make_unique<PolygonShape>(std::vector<IntPoint>{
@@ -235,9 +242,7 @@ TEST(BoardStatisticsTest, NormalizedScoreUsesMmLength) {
     layers.push_back(std::make_shared<Layer>("Bottom", true));
     LayerStructure layer_structure(layers);
     auto rules = std::make_unique<BoardRules>(layer_structure, 1);
-    // Only net1 is registered so that max_connections (total items - net
-    // count) reflects the single 2-pin net instead of being diluted by empty
-    // nets (mirrors the Java RatsNest constructor).
+    // Only net1 is registered (one 2-pin net).
     rules->get_nets().add("net1", 1, false);
     auto board = std::make_shared<RoutingBoard>(IntBox(0, 0, 10000, 10000),
                                                 layer_structure, std::move(rules), nullptr);
@@ -249,8 +254,9 @@ TEST(BoardStatisticsTest, NormalizedScoreUsesMmLength) {
     BoardStatistics stats(board.get());
     RoutingCostSettings settings = sources::DefaultSettings::create_settings().scoring;
 
-    // 3 items (2 pins + 1 trace) on 1 net -> max_connections = 2.
-    EXPECT_FLOAT_EQ(stats.getMaximumScore(settings), 2.0f * *settings.unrouted_net_penalty);
+    // Java DesignRulesChecker.calculateAllIncompletes: per net (pins + conduction areas) - 1, so the
+    // 2 pins of net1 need 1 connection (the trace does not count).
+    EXPECT_FLOAT_EQ(stats.getMaximumScore(settings), 1.0f * *settings.unrouted_net_penalty);
     float score = stats.calculateScore(settings);
     EXPECT_GT(score, 0.0f);
     float normalized = stats.getNormalizedScore(settings);

@@ -14,6 +14,7 @@
 #include "board/Via.h"
 #include "drc/DesignRulesChecker.h"
 #include "drc/DrcReport.h"
+#include "drc/drc_json_internal.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Point.h"
 #include "geometry/planar/PolygonShape.h"
@@ -25,6 +26,13 @@
 
 namespace freerouting::drc {
 namespace {
+
+/** A padstack owned by the test program: the board library of these tests does not own it. */
+freerouting::board::Padstack* new_test_padstack(const std::string& p_name)
+{
+    static std::vector<std::unique_ptr<freerouting::board::Padstack>> padstacks;
+    return padstacks.emplace_back(std::make_unique<freerouting::board::Padstack>(p_name)).get();
+}
 
 std::shared_ptr<board::RoutingBoard> make_routing_board(int p_default_clearance)
 {
@@ -54,7 +62,7 @@ board::Via* insert_via(board::RoutingBoard* p_board,
                        const geometry::planar::IntPoint& p_center,
                        const std::vector<int>& p_nets, int p_pad_half_width)
 {
-    auto* padstack = new board::Padstack("v1");
+    auto* padstack = new_test_padstack("v1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(1);
     padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(
@@ -81,7 +89,7 @@ board::Pin* insert_smd_pin(board::RoutingBoard* p_board,
     auto* pin = new board::Pin(7, 1, p_nets, 1, p_board->generate_item_id(),
                                board::FixedState::NOT_FIXED, p_board);
     pin->set_center(p_center);
-    auto* padstack = new board::Padstack("p1");
+    auto* padstack = new_test_padstack("p1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
     padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(
@@ -138,9 +146,9 @@ TEST(DesignRulesCheckerTest, ViaNearForeignTraceIsClassifiedAsHoleClearance)
 
     DesignRulesChecker checker(board.get(), settings::DesignRulesCheckerSettings());
     std::string json = checker.generate_report_json("test.dsn", "mm");
-    EXPECT_NE(json.find("\"type\":\"holeClearance\""), std::string::npos);
+    EXPECT_NE(json.find("\"type\": \"holeClearance\""), std::string::npos);
     EXPECT_NE(json.find("Hole clearance violation between"), std::string::npos);
-    EXPECT_EQ(json.find("\"type\":\"clearance\""), std::string::npos);
+    EXPECT_EQ(json.find("\"type\": \"clearance\""), std::string::npos);
 }
 
 TEST(DesignRulesCheckerTest, NoClearanceViolationForFarApartTraces)
@@ -168,12 +176,12 @@ TEST(DesignRulesCheckerTest, ReportJsonMatchesKiCadSchemaShape)
     std::string json = checker.generate_report_json("test.dsn", "mm");
 
     EXPECT_NE(json.find("\"$schema\""), std::string::npos);
-    EXPECT_NE(json.find("\"coordinateUnits\":\"mm\""), std::string::npos);
-    EXPECT_NE(json.find("\"kicadVersion\":\"N/A\""), std::string::npos);
-    EXPECT_NE(json.find("\"source\":\"test.dsn\""), std::string::npos);
-    EXPECT_NE(json.find("\"unconnectedItems\":["), std::string::npos);
-    EXPECT_NE(json.find("\"type\":\"clearance\""), std::string::npos);
-    EXPECT_NE(json.find("\"severity\":\"error\""), std::string::npos);
+    EXPECT_NE(json.find("\"coordinateUnits\": \"mm\""), std::string::npos);
+    EXPECT_NE(json.find("\"kicadVersion\": \"N/A\""), std::string::npos);
+    EXPECT_NE(json.find("\"source\": \"test.dsn\""), std::string::npos);
+    EXPECT_NE(json.find("\"unconnectedItems\": ["), std::string::npos);
+    EXPECT_NE(json.find("\"type\": \"clearance\""), std::string::npos);
+    EXPECT_NE(json.find("\"severity\": \"error\""), std::string::npos);
     // Newest item first (Java item-list order), see DetectsClearanceViolationBetweenDifferentNets.
     EXPECT_NE(json.find("Clearance violation between Trace [net2] and Trace [net1]"),
               std::string::npos);
@@ -276,6 +284,51 @@ TEST(DesignRulesCheckerTest, GeneratesSummary)
 
     std::string json = summary.to_json();
     EXPECT_NE(json.find("\"clearance_violations_count\":1"), std::string::npos);
+}
+
+// T701: Java writes the report with GsonProvider.GSON (pretty printing, doubles as "%.2f" BigDecimals).
+TEST(DrcReportJsonTest, IsWrittenLikeGson)
+{
+    DrcReport report("mm", "board.dsn", "Freerouting 2.1.0");
+    report.date = "2026-12-15T00:00:00Z";
+    report.quality_score = 1000.0;
+    report.optimizer_score = 606.606384277;
+    EXPECT_EQ(report.to_json(),
+              "{\n"
+              "  \"$schema\": \"https://schemas.kicad.org/drc.v1.json\",\n"
+              "  \"coordinateUnits\": \"mm\",\n"
+              "  \"date\": \"2026-12-15T00:00:00Z\",\n"
+              "  \"kicadVersion\": \"N/A\",\n"
+              "  \"freeroutingVersion\": \"Freerouting 2.1.0\",\n"
+              "  \"source\": \"board.dsn\",\n"
+              "  \"unconnectedItems\": [],\n"
+              "  \"violations\": [],\n"
+              "  \"schematicParity\": [],\n"
+              "  \"qualityScore\": 1000.00,\n"
+              "  \"optimizerScore\": 606.61\n"
+              "}");
+}
+
+TEST(DrcReportJsonTest, GsonDoublesAndNesting)
+{
+    std::string value;
+    detail::json_append_gson_double(value, -0.001);
+    EXPECT_EQ(value, "0.00");
+    value.clear();
+    detail::json_append_gson_double(value, 2.345);
+    EXPECT_EQ(value, "2.35");
+    // Java rounds the shortest decimal form HALF_UP; printf("%.2f") gives 103.50 and -119.60 here.
+    EXPECT_EQ(detail::java_format_2f(103.505), "103.51");
+    EXPECT_EQ(detail::java_format_2f(-119.605), "-119.61");
+    EXPECT_EQ(detail::java_format_2f(9.995), "10.00");
+    EXPECT_EQ(detail::java_format_2f(-0.004), "-0.00");
+    EXPECT_EQ(detail::java_format_2f(1000.0), "1000.00");
+    EXPECT_EQ(detail::java_format_2f(1e20), "100000000000000000000.00");
+    value.clear();
+    detail::json_append_gson_double(value, std::nan(""));
+    EXPECT_EQ(value, "null");
+    EXPECT_EQ(detail::gson_pretty(R"({"a":[{"b":"x,{y}:"},{}],"c":{"d":1}})"),
+              "{\n  \"a\": [\n    {\n      \"b\": \"x,{y}:\"\n    },\n    {}\n  ],\n  \"c\": {\n    \"d\": 1\n  }\n}");
 }
 
 } // namespace

@@ -31,7 +31,6 @@
 #include "rules/BoardRules.h"
 #include "rules/Net.h"
 #include "rules/NetClass.h"
-#include "interactive/RatsNest.h"
 #include "logger/FRLogger.h"
 #include "settings/sources/DefaultSettings.h"
 
@@ -362,11 +361,14 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
         }
     }
 
-    // Connections (RatsNest)
+    // Connections. Java: new DesignRulesChecker(board, null).calculateAllIncompletes(); maxConnections is
+    // the sum over the nets of (pins + conduction areas - 1). RatsNest.max_connections is the older
+    // "items - nets" count (564 vs Java's 147 on Issue034), which shifted every normalized router score.
     {
-        interactive::RatsNest ratsnest(board);
-        connections_.maximumCount = ratsnest.max_connections;
-        connections_.incompleteCount = ratsnest.incomplete_count();
+        drc::DesignRulesChecker connection_drc(board, settings::DesignRulesCheckerSettings{});
+        connection_drc.calculate_all_incompletes();
+        connections_.maximumCount = connection_drc.max_connections;
+        connections_.incompleteCount = connection_drc.get_incomplete_count();
     }
 
     // Bends

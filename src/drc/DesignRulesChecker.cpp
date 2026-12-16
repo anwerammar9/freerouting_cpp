@@ -806,13 +806,12 @@ double DesignRulesChecker::convert_coordinate(double p_board_coordinate,
 {
     board::Communication* comm = (routing_board_ != nullptr) ? routing_board_->communication() : nullptr;
     board::Unit board_unit = (comm != nullptr) ? comm->get_unit() : board::Unit::MIL;
-    int resolution = (comm != nullptr) ? comm->get_resolution() : 1;
 
-    // Board coordinates are stored in the resolved native DSN units; multiply
-    // with the same factor used by BoardStatistics to obtain mm.
-    double mm_per_board_unit =
-        board::UnitHelper::scale(1.0, board_unit, board::Unit::MM) / (resolution > 0 ? resolution : 1);
-    double mm = p_board_coordinate * mm_per_board_unit;
+    // Java: coordinateTransform.boardToDsn(boardCoordinate) = value / scaleFactor (the DSN value in
+    // the board's unit), then Unit.scale to the target unit. The order of the operations decides the
+    // last bit, which shows in the report's two-decimal positions.
+    const double scale_factor = (comm != nullptr) ? comm->get_transform_scale_factor() : 1.0;
+    const double dsn_coordinate = p_board_coordinate / scale_factor;
 
     board::Unit target_unit;
     if (p_coordinate_unit == "mm")
@@ -835,7 +834,11 @@ double DesignRulesChecker::convert_coordinate(double p_board_coordinate,
     {
         target_unit = board_unit;
     }
-    return board::UnitHelper::scale(mm, board::Unit::MM, target_unit);
+    if (target_unit != board_unit)
+    {
+        return board::UnitHelper::scale(dsn_coordinate, board_unit, target_unit);
+    }
+    return dsn_coordinate;
 }
 
 double DesignRulesChecker::get_resolution_mm() const

@@ -707,6 +707,25 @@ if(BUILD_TESTS)
             TIMEOUT ${p_timeout})
     endfunction()
 
+    # ---- DRC mode report vs the Java 2.1 report (T701): tests/data/expected/drc/<board>.java21.drc.json ----
+    function(add_drc_report_test p_board)
+        set(session_arg)
+        if(ARGN)
+            set(session_arg -DSES=${ARGN})
+        endif()
+        add_test(NAME DrcReport.${p_board}
+            COMMAND ${CMAKE_COMMAND}
+                    -DFREEROUTING=$<TARGET_FILE:freerouting>
+                    -DDSN=${CMAKE_SOURCE_DIR}/tests/data/${p_board}.dsn
+                    ${session_arg}
+                    -DEXPECTED=${CMAKE_SOURCE_DIR}/tests/data/expected/drc/${p_board}.java21.drc.json
+                    -DWORK_DIR=${CMAKE_BINARY_DIR}/drc_report/${p_board}
+                    -P ${CMAKE_SOURCE_DIR}/tests/parity/compare_drc.cmake)
+        set_tests_properties(DrcReport.${p_board} PROPERTIES TIMEOUT 120)
+    endfunction()
+    add_drc_report_test(Issue026-J2_reference ${CMAKE_SOURCE_DIR}/tests/data/expected/parity/Issue026-J2_reference.java21.ses)
+    add_drc_report_test(Issue103-Board-Routed)
+
     add_parity_test(Issue143-rpi_splitter 120)
     add_parity_test(Issue558-dev-board 120)
     add_parity_test(Issue026-J2_reference 120)

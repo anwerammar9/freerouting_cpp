@@ -39,11 +39,11 @@ std::string DrcViolationItem::to_json() const
     json.push_back('{');
     detail::json_append_string(json, "x");
     json += ":";
-    detail::json_append_double(json, pos.x);
+    detail::json_append_gson_double(json, pos.x);
     json += ",";
     detail::json_append_string(json, "y");
     json += ":";
-    detail::json_append_double(json, pos.y);
+    detail::json_append_gson_double(json, pos.y);
     json += "},";
     detail::json_append_string(json, "uuid");
     json += ":";
@@ -139,17 +139,18 @@ std::string DrcReport::to_json() const
         json += ",";
         detail::json_append_string(json, "qualityScore");
         json += ":";
-        detail::json_append_double(json, *quality_score);
+        detail::json_append_gson_double(json, *quality_score);
     }
     if (optimizer_score.has_value())
     {
         json += ",";
         detail::json_append_string(json, "optimizerScore");
         json += ":";
-        detail::json_append_double(json, *optimizer_score);
+        detail::json_append_gson_double(json, *optimizer_score);
     }
     json += "}";
-    return json;
+    // Java GsonProvider.GSON pretty-prints.
+    return detail::gson_pretty(json);
 }
 
 DrcReport::DrcReport(const std::string& p_coordinate_units,

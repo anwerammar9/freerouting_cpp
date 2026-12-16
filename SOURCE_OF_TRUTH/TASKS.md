@@ -1565,6 +1565,8 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     skipped; same with GCC and clang, with and without `-mt 1`); Java 2.1 routes it completely (393 / 154). Not
     "+1 wire / +4 vias": E2E_STATUS counts wires only. Find the first pass whose `Pass #N done` line or
     compare_trace records differ from Java's; TRACE for the whole route does not fit in 7.8 GB RAM.
+  - note (T701 score fix, 2026-12-15): with Java's `maximumCount` in BoardStatistics the C++ leaves 3 unrouted (399 wires
+    / 169 vias, 43 passes, 694 s with other jobs running) instead of 7 (371 / 149, 292 s). Better, not parity.
 - [ ] T609 | deps: T608 | E2E: Issue029-hw48na.dsn (the original "19% headless" benchmark)
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T609)
 
@@ -1575,8 +1577,35 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
   - java: board/state/BoardComparator.java (758, first half)
 - [ ] T406 | deps: T405 | BoardComparator part 2
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T406)
-- [ ] T701 | deps: T117 | CLI DRC mode calls DesignRulesChecker; DrcReport JSON field names match Java
+- [x] T701 | deps: T117 | CLI DRC mode calls DesignRulesChecker; DrcReport JSON field names match Java
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T701)
+  - result (2026-12-15): `Freerouting::InitializeDRC` ports Java `initializeDrc`: load, `-dr` rules (RulesReader),
+    the `-de x.dsn x.ses` session (SesReader; KiCad JSON sessions are logged as unsupported), `generate_report`,
+    `qualityScore`/`optimizerScore` from BoardStatistics with prototype + DSN settings, report to `-drc` file or
+    stdout, `exit(1)` where Java exits. `DrcReport::to_json` now writes like `GsonProvider.GSON`: pretty printing
+    (`detail::gson_pretty`) and doubles as `new BigDecimal(String.format("%.2f"))` (`detail::java_format_2f`:
+    Java's Formatter rounds the SHORTEST decimal form HALF_UP, 103.505 -> 103.51, printf gives 103.50).
+    `DesignRulesChecker::convert_coordinate` now uses Java's `boardToDsn` (value / scale factor) + `Unit.scale`.
+    Tests: `DrcReport.Issue026-J2_reference` (DSN + Java parity SES) and `DrcReport.Issue103-Board-Routed` run
+    `tests/parity/compare_drc.cmake` against `tests/data/expected/drc/*.java21.drc.json` (equal except the date
+    line; Java writes a local ISO offset date with nanoseconds, C++ UTC seconds), `DrcReportJsonTest.*`.
+    Sweep check (C++ DRC on each Java SES of the T610 run): identical reports for Issue026, Issue103-Board-Routed
+    (887 violations), Issue110-testProject*, Issue143*, Issue155; the rest -> T701a.
+- [ ] T701a | deps: T701 | DRC report parity: zone islands, unconnected items, quality score
+  - found by T701 (C++ `-drc` on the Java SES of the T610 sweep vs the Java report of the same SES):
+    1. `isolated_island_dead_copper` violations are missing (Issue093: Java 782 = 436 holeClearance + 346 islands,
+       C++ 436, the 436 identical). `DesignRulesChecker::get_zone_island_violations` returns at most one island per
+       area (header note); Java decomposes the ConductionArea fill.
+    2. Unconnected items differ (Issue093 54 vs 19, Issue153 16 vs 5, Issue163 47 vs 9): Java's per-net item lists
+       include more items ("241 total items in net" vs 78 for GND on Issue093); Java groups by HashMap/HashSet.
+    3. FIXED with T701 (2026-12-15): `qualityScore` differed where violations and unconnected items were equal
+       (Issue034 981.86 vs 995.27, TestSensel 131.09 vs 729.13, Issue159 710.14 vs 863.95, ...). Cause:
+       `BoardStatistics` took `connections.maximumCount` from `interactive::RatsNest` ("items - nets", 564 on
+       Issue034) where Java 2.1 uses `new DesignRulesChecker(board, null).calculateAllIncompletes()` (per net
+       pins + conduction areas - 1, 147). The C++ now does the same; the scores of Issue034, TestSensel and Issue159
+       equal Java's (probe vs `StatsOracle` on the Java SES). This is also the ROUTING score: AutorouteBatchLoop's
+       stagnation and restore decisions compare it against absolute thresholds, so routes can change (re-check the
+       parity tests, T608 BBD_Mars-64 and the T610 sweep with `e2e_sweep.py rerun-cpp`).
 - [ ] T702 | deps: T303b | RoutingJobScheduler + RoutingJobSchedulerActionThread (headless, synchronous)
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T702)
   - java: management/jobs/*.java (986)
