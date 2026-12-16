@@ -544,62 +544,44 @@ bool PolygonShape::is_convex() const
 
 PolygonShape PolygonShape::convex_hull() const
 {
-    // Java's implementation only removes strict right-turn vertices, so
-    // corners lying on a hull edge are kept (e.g. after removing the notch of
-    // an L-shape the polygon "corner" on the hull boundary survives, making the
-    // hull non-minimal and its area wrong). We compute the true convex hull
-    // with Andrew's monotone chain instead.
-    size_t n = corners.size();
-    if (n <= 2)
+    // Java PolygonShape.convexHull (T621): remove the first corner that is not a strict left turn (collinear corners
+    // go too) and repeat on the PolygonShape built from the remaining corners, whose constructor normalizes them
+    // again (orientation, duplicate and collinear corners, start corner). Java recurses; this loop is the same.
+    PolygonShape current = *this;
+    while (current.corners.size() > 2)
     {
-        return *this;
-    }
-
-    std::vector<IntPoint> sorted = corners;
-    std::sort(sorted.begin(), sorted.end(),
-              [](const IntPoint& a, const IntPoint& b)
-              {
-                  return a.x < b.x || (a.x == b.x && a.y < b.y);
-              });
-    sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
-    if (sorted.size() < 3)
-    {
-        return *this;
-    }
-
-    auto cross = [](const IntPoint& o, const IntPoint& a, const IntPoint& b) -> int64_t
-    {
-        IntVector va(a.x - o.x, a.y - o.y);
-        IntVector vb(b.x - o.x, b.y - o.y);
-        return va.determinant(vb);
-    };
-
-    std::vector<IntPoint> lower;
-    for (const IntPoint& p : sorted)
-    {
-        while (lower.size() >= 2 && cross(lower[lower.size() - 2], lower.back(), p) <= 0)
+        const std::vector<IntPoint>& curr_corners = current.corners;
+        const size_t corner_count = curr_corners.size();
+        IntPoint prev_point = curr_corners[corner_count - 1];
+        IntPoint current_point = curr_corners[0];
+        size_t skip_index = corner_count;
+        for (size_t ind = 0; ind < corner_count; ++ind)
         {
-            lower.pop_back();
+            const IntPoint& next_point = ind == corner_count - 1 ? curr_corners[0] : curr_corners[ind + 1];
+            if (next_point.side_of(prev_point, current_point) != Side::ON_THE_LEFT)
+            {
+                skip_index = ind;
+                break;
+            }
+            prev_point = current_point;
+            current_point = next_point;
         }
-        lower.push_back(p);
-    }
-    std::vector<IntPoint> upper;
-    for (auto it = sorted.rbegin(); it != sorted.rend(); ++it)
-    {
-        while (upper.size() >= 2 && cross(upper[upper.size() - 2], upper.back(), *it) <= 0)
+        if (skip_index == corner_count)
         {
-            upper.pop_back();
+            break; // every corner is a left turn: convex
         }
-        upper.push_back(*it);
+        std::vector<IntPoint> new_corners;
+        new_corners.reserve(corner_count - 1);
+        for (size_t i = 0; i < corner_count; ++i)
+        {
+            if (i != skip_index)
+            {
+                new_corners.push_back(curr_corners[i]);
+            }
+        }
+        current = PolygonShape(new_corners);
     }
-    lower.pop_back();
-    upper.pop_back();
-    lower.insert(lower.end(), upper.begin(), upper.end());
-    if (lower.size() < 3)
-    {
-        return *this;
-    }
-    return PolygonShape(lower);
+    return current;
 }
 
 std::unique_ptr<TileShape> PolygonShape::bounding_tile() const

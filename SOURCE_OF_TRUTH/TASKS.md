@@ -1092,7 +1092,7 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
   - note (2026-11-09): moved here from Phase 6, deps changed from T609 to T619 (M10): the sweep runs first as a
     measurement (crash, hang, gate Q per board, Java DRC on the C++ SES) and files one task per failure class
     (T610a, …); the per-board tasks T603–T609 follow it.
-- [ ] T621 | deps: - | PolygonShape::convex_hull: port Java's algorithm (C++ uses Andrew's monotone chain)
+- [x] T621 | deps: - | PolygonShape::convex_hull: port Java's algorithm (C++ uses Andrew's monotone chain)
   - java: java/app/freerouting/geometry/planar/PolygonShape.java (convexHull, lines 367-395)
   - cpp: src/geometry/planar/PolygonShape.{cpp,_test.cpp}
   - what: a C++-only substitute (gotcha 49) found in T618: Java removes the first corner that is not a left turn
@@ -1101,6 +1101,13 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     Library::to_convex_pad_shape (polygon pads at DSN load) and PolygonShape::bounding_tile.
   - done when: faithful port with gtests against Java results on concave, collinear and self-touching corner lists;
     DsnReaderJavaOracle 117/117 and the parity tests green.
+  - progress (2026-12-15): `PolygonShape::convex_hull` is Java's loop (drop the first corner that is not a strict left
+    turn, rebuild through the normalizing constructor, repeat). 4 gtests with corners from the Java 2.1 jar (an oracle
+    class compiled against it: concave, collinear, clockwise, duplicate, several reflex corners, self-touching,
+    self-intersecting); Java differs from a true hull on self-intersecting lists (bow-tie -> triangle, a crossing
+    6-corner list stays unchanged). PolygonShape_test green. Left: the full build, ctest with DsnReaderJavaOracle and
+    parity (deferred while the T610 sweep used build/freerouting).
+  - result (2026-12-16): ported; full ctest 1445/1445 (DsnReaderJavaOracle and the 5 parity boards included), run_tests pass.
 - [x] T622 | deps: - | BBD_Mars-64: compiler-dependent route? (no: it has never routed completely)
   - what: T618b saw BBD_Mars-64 end with 7 unrouted connections under clang 22 and assumed GCC routed it completely
     (E2E_STATUS 2026-11-02: "ok, 394 wires / 158 vias").
