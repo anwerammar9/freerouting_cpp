@@ -1097,13 +1097,24 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     detail = freerouting::drc::detail;` self-aliases that clang rejects were removed (DrcReport.cpp,
     DrcSummaryResponse.cpp). Configure with `-G Ninja` (no `make` installed). BBD_Mars-64 ends with 7 unrouted
     connections (371 wires / 149 vias, no optimizer) before and after T618b; T622 showed this is not the compiler.
-- [ ] T610 | deps: T619 | E2E sweep over all 117 `tests/data/**/*.dsn`
+- [x] T610 | deps: T619 | E2E sweep over all 117 `tests/data/**/*.dsn`
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T610) and SOURCE_OF_TRUTH/plans/M10_production.md (section T610)
   - what: load parity (T118 results) for every DSN; route every board Java finishes within 60 s and record
     pass/fail + unrouted counts in E2E_STATUS.md. The DAC2020 `bm01-bm11` set (5-80 KB) is the best bit-exact corpus.
   - note (2026-11-09): moved here from Phase 6, deps changed from T609 to T619 (M10): the sweep runs first as a
     measurement (crash, hang, gate Q per board, Java DRC on the C++ SES) and files one task per failure class
     (T610a, …); the per-board tasks T603–T609 follow it.
+  - result (2026-12-16): `tools/e2e_sweep.py` (run / rerun-cpp / render), table in docs/migration/E2E_STATUS.md. 117 boards,
+    60 s Java limit: 27 pass, 24 fail, 3 cpp-timeout, 2 java-error (Issue006 is not a DSN; Issue208: Java killed after
+    120 s), 61 not compared (Java reached the limit). No C++ crash or hang. 42 of the 51 compared boards have a SES
+    byte-identical to Java; 17 of the 24 fails are among them (gate Q wants 0 violations, Java has the same ones).
+- [ ] T610a | deps: T610 | Boards whose SES differs from Java within the 60 s sweep
+  - worst first: Issue209-split10 (unconnected 7 vs 1, vias 31 vs 39), Issue153-wavefolder (19 vs 16, violations 130 vs
+    118), Issue110-RelayModule (0 vs 1, vias 34 vs 41), Issue093-interf_u (55 vs 54), Issue163-pic_programmer,
+    Issue229-display-8-digit-hc595, Issue367-Charger (near-equal counts), NormalPuzzle and Issue433-my-board (gate pass).
+- [ ] T610b | deps: T610 | C++ slower than Java: reaches 60 s where Java finishes
+  - Issue575-drc_dev-board_4_hole_clearance_violations (Java 26 s), DAC2020_bm11 in two copies (Java 52-54 s, borderline).
+- [ ] T610c | deps: T610 | Compare the 61 boards Java does not finish in 60 s (longer limit, or a fixed pass count)
 - [x] T621 | deps: - | PolygonShape::convex_hull: port Java's algorithm (C++ uses Andrew's monotone chain)
   - java: java/app/freerouting/geometry/planar/PolygonShape.java (convexHull, lines 367-395)
   - cpp: src/geometry/planar/PolygonShape.{cpp,_test.cpp}
@@ -1160,6 +1171,9 @@ of a component end up on the component origin as 100x100 placeholder boxes in ra
 resolution scaling, image pin offsets not applied), so pins of different nets overlap, every
 maze start room is empty and **every board routes 0 connections**. T110-T115 must replace it with
 real padstack shapes, image pin offsets and the Java CoordinateTransform (bounds offset 1000).
+  - sanitizers (2026-12-16): Stoppable_test and RoutingJobSchedulerActionThread_test clean under ASan/UBSan with leaks on and
+    under TSan; a TSan route of BBD_Mars-64 with a 20 s job timeout stops at 20.7 s, writes the SES, 0 reports.
+
 
 Theme: every `tests/data/*.dsn` loads; board counts (layers, nets, components, pins, padstacks,
 net classes, keepouts) equal Java's. T110 adds the count dump used as acceptance later.
