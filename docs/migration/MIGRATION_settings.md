@@ -261,3 +261,19 @@ the `--debug.*` details. ctest 1217/1217; run_tests PASSED.
 - **Not ported**: `RulesFileSettings` (priority 40) — needs the RULES-file reader (T204a) and is tracked as
   T306a. `ApiSettings`/`GuiSettings` are GUI/API-only and stay unmodelled in the headless subset.
 
+
+## T306a — RulesFileSettings, ApiSettings, RULES files in the CLI (2026-12-15)
+
+- `RulesFileSettings` (40) and `ApiSettings` (70) in `SettingsSources.h`. RulesFileSettings takes the settings
+  `RulesReader::read_router_settings` extracted, like DsnFileSettings, so `freerouting_settings` stays below
+  `freerouting_designforms`.
+- CLI: Java has two merges.
+  - `initializeCli` merges prototype + DSN (+ RULES for `-dr`) before the load.
+  - `RoutingJobScheduler` merges again after the load: prototype + DSN + RULES + `ApiSettings(job.routerSettings)`.
+    Because the job's settings are complete, the API source wins every field.
+  - It then calls `RulesReader.read(rules, job.name, board, job.routerSettings)`. Its `applyNewValuesFrom` is the
+    step through which the file's `autoroute_settings` really reach the job, even over CLI flags.
+  - Finally it reapplies `applyBoardSpecificOptimizations`.
+  - The RULES file is the `-dr` file, else `<dsn dir>/<dsn stem>.rules`, if it exists.
+- `Freerouting::InitializeCLI` does the same; this block belongs to the scheduler (T702). Verified byte-identical to
+  Java on Issue593-BBD_Mars-64 (adjacent `.rules` and `-dr`, `-mt 1 -mp 1`).

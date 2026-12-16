@@ -106,4 +106,51 @@ private:
     std::string file_name_;
 };
 
+/**
+ * Java RulesFileSettings (priority 40): the (autoroute_settings ...) of a RULES file. The settings
+ * library cannot depend on the RULES reader, so the caller passes what
+ * designforms::specctra::RulesReader::read_router_settings returned (nullptr: Java's empty
+ * RouterSettings for a file without the scope or that cannot be read).
+ */
+class RulesFileSettings : public SettingsSource
+{
+public:
+    RulesFileSettings(std::shared_ptr<RouterSettings> p_extracted_settings, const std::string& p_file_name)
+        : settings_(p_extracted_settings != nullptr ? std::move(p_extracted_settings)
+                                                    : std::make_shared<RouterSettings>())
+        , file_name_(p_file_name)
+    {
+    }
+
+    std::shared_ptr<RouterSettings> get_settings() override { return settings_; }
+    std::string get_source_name() const override { return "RULES file: " + file_name_; }
+    int get_priority() const override { return 40; }
+
+private:
+    std::shared_ptr<RouterSettings> settings_;
+    std::string file_name_;
+};
+
+/**
+ * Java ApiSettings (priority 70, the highest): settings given through the API. RoutingJobScheduler
+ * also wraps the job's current settings in it so they win over the DSN and RULES sources when it
+ * merges again after the board load. (settings/sources/ApiSettings.java: the API module is not in
+ * the .md tree; the class is 30 lines.)
+ */
+class ApiSettings : public SettingsSource
+{
+public:
+    explicit ApiSettings(std::shared_ptr<RouterSettings> p_settings)
+        : settings_(p_settings != nullptr ? std::move(p_settings) : std::make_shared<RouterSettings>())
+    {
+    }
+
+    std::shared_ptr<RouterSettings> get_settings() override { return settings_; }
+    std::string get_source_name() const override { return "API Settings"; }
+    int get_priority() const override { return 70; }
+
+private:
+    std::shared_ptr<RouterSettings> settings_;
+};
+
 } // namespace freerouting::settings::sources

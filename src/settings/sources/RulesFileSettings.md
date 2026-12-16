@@ -1,5 +1,5 @@
-# Java source for `RulesFileSettings.java`
-Reference Java file, not ported yet (no C++ counterpart):
+# Java source for `RulesFileSettings`
+Reference Java file for `src/settings/sources/SettingsSources.h`:
 
 ## `java/app/freerouting/settings/sources/RulesFileSettings.java`
 

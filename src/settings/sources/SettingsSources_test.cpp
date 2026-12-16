@@ -132,5 +132,40 @@ TEST(SettingsSourcesMergeTest, FullLadderWithSesPlaceholder)
     std::filesystem::remove(std::filesystem::temp_directory_path() / "freerouting_sources_ladder.json");
 }
 
+// T306a: RulesFileSettings (40) sits between SES (30) and the environment (55); ApiSettings (70) wins.
+TEST(RulesFileSettingsTest, RulesOverDsnAndApiOverEverything)
+{
+    auto dsn_settings = std::make_shared<RouterSettings>();
+    dsn_settings->scoring.via_costs = 33;
+    dsn_settings->scoring.plane_via_costs = 3;
+    dsn_settings->autorouter.max_passes = 7;
+    auto rules_settings = std::make_shared<RouterSettings>();
+    rules_settings->scoring.via_costs = 50;
+    rules_settings->scoring.plane_via_costs = 5;
+    auto api_settings = std::make_shared<RouterSettings>();
+    api_settings->scoring.via_costs = 90;
+    RulesFileSettings rules(rules_settings, "board.rules");
+    EXPECT_EQ(rules.get_priority(), 40);
+    EXPECT_EQ(rules.get_source_name(), "RULES file: board.rules");
+    SettingsMerger merger(std::vector<std::shared_ptr<SettingsSource>>{
+        std::make_shared<ApiSettings>(api_settings),
+        std::make_shared<RulesFileSettings>(rules_settings, "board.rules"),
+        std::make_shared<DsnFileSettings>(dsn_settings, 2, "board.dsn"),
+        std::make_shared<DefaultSettings>()});
+    const RouterSettings merged = merger.merge();
+    EXPECT_EQ(merged.scoring.via_costs.value_or(-1), 90);      // API over RULES
+    EXPECT_EQ(merged.scoring.plane_via_costs.value_or(-1), 5); // RULES over DSN
+    EXPECT_EQ(merged.autorouter.max_passes.value_or(-1), 7);   // DSN (RULES does not set it)
+}
+
+TEST(RulesFileSettingsTest, NullSettingsContributeNothing)
+{
+    RulesFileSettings rules(nullptr, "missing.rules");
+    EXPECT_FALSE(rules.get_settings()->scoring.via_costs.has_value());
+    ApiSettings api(nullptr);
+    EXPECT_EQ(api.get_priority(), 70);
+    EXPECT_FALSE(api.get_settings()->autorouter.max_passes.has_value());
+}
+
 } // namespace
 } // namespace freerouting::settings::sources

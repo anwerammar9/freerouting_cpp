@@ -360,7 +360,7 @@ settings.sources,DsnFileSettings,java/app/freerouting/settings/sources/DsnFileSe
 settings.sources,EnvironmentVariablesSource,java/app/freerouting/settings/sources/EnvironmentVariablesSource.java,,,pending,
 settings.sources,GuiSettingsSource,java/app/freerouting/settings/sources/GuiSettingsSource.java,,,out_of_scope,ui-settings
 settings.sources,JsonFileSettings,java/app/freerouting/settings/sources/JsonFileSettings.java,,,pending,
-settings.sources,RulesFileSettings,java/app/freerouting/settings/sources/RulesFileSettings.java,,,pending,
+settings.sources,RulesFileSettings,java/app/freerouting/settings/sources/RulesFileSettings.java,RulesFileSettings,src/settings/sources/SettingsSources.h,ported,takes the settings RulesReader::read_router_settings extracted (settings cannot depend on designforms) (T306a)
 settings.sources,SesFileSettings,java/app/freerouting/settings/sources/SesFileSettings.java,,,pending,
 util,ReflectionUtil,java/app/freerouting/util/ReflectionUtil.java,,,pending,
 util,SafeObjectInputStream,java/app/freerouting/util/SafeObjectInputStream.java,,,out_of_scope,serialization

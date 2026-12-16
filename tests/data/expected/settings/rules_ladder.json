@@ -1,0 +1,25 @@
+{
+  "autorouter": {
+    "enabled": true,
+    "max_passes": 103,
+    "max_threads": 5
+  },
+  "optimizer": {
+    "enabled": true,
+    "max_passes": 303,
+    "max_threads": 3
+  },
+  "fanout": {
+    "enabled": false,
+    "max_passes": 202
+  },
+  "scoring": {
+    "via_costs": 50,
+    "plane_via_costs": 9,
+    "start_ripup_costs": 100
+  },
+  "max_threads": 4,
+  "strict_drc": true,
+  "allowed_via_types": true,
+  "job_timeout": "12:00:00"
+}

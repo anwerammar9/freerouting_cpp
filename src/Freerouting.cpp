@@ -13,6 +13,7 @@
 #include "settings/sources/SettingsSources.h"
 #include "designforms/specctra/BoardCountsDump.h"
 #include "designforms/specctra/DsnReader.h"
+#include "designforms/specctra/RulesReader.h"
 #include "designforms/specctra/SessionWriter.h"
 #include "settings/AppPaths.h"
 #include "settings/sources/DefaultSettings.h"
@@ -35,6 +36,52 @@ namespace fs = std::filesystem;
 namespace freerouting {
 
 namespace {
+
+/** The bytes of p_path, or nullopt if it does not exist (Java File.exists + Files.readAllBytes). */
+std::optional<std::string> read_file_if_exists(const std::string& p_path)
+{
+    std::error_code ec;
+    if (!fs::exists(p_path, ec)) {
+        return std::nullopt;
+    }
+    std::ifstream in(p_path, std::ios::binary);
+    if (!in) {
+        logger::FRLogger::instance().warn("Failed to read rules file: " + p_path);
+        return std::nullopt;
+    }
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+/** Java new DsnFileSettings(input data, input file name): the DSN metadata's router settings. */
+std::shared_ptr<settings::sources::DsnFileSettings> dsn_file_settings(const std::string& p_input_file)
+{
+    std::ifstream metadata_stream(p_input_file, std::ios::binary);
+    const designforms::specctra::BoardReadResult metadata_result =
+        designforms::specctra::DsnReader::read_metadata(metadata_stream);
+    std::shared_ptr<settings::RouterSettings> extracted;
+    int layer_count = 0;
+    if (const auto* success = std::get_if<designforms::specctra::board_read_result::Success>(&metadata_result);
+        success != nullptr && success->metadata.has_value())
+    {
+        extracted = success->metadata->router_settings;
+        layer_count = success->metadata->layer_count;
+    }
+    return std::make_shared<settings::sources::DsnFileSettings>(
+        extracted, layer_count, fs::path(p_input_file).filename().string());
+}
+
+/** Java new RulesFileSettings(new ByteArrayInputStream(p_data), p_filename). */
+std::shared_ptr<settings::sources::RulesFileSettings> rules_file_settings(
+    const std::string& p_data, const std::string& p_filename)
+{
+    std::istringstream in(p_data);
+    std::shared_ptr<settings::RouterSettings> extracted =
+        designforms::specctra::RulesReader::read_router_settings(in);
+    if (extracted != nullptr) {
+        logger::FRLogger::instance().debug("Loaded router settings from RULES file: " + p_filename);
+    }
+    return std::make_shared<settings::sources::RulesFileSettings>(extracted, p_filename);
+}
 
 /** Java UUID.randomUUID().toString() (version 4). */
 std::string generate_uuid()
@@ -337,29 +384,22 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
 
     // Java initializeCli: clone the merger prototype, add the DSN source of the input file (and the
     // RULES source, T204a), and merge into the job's router settings.
+    std::shared_ptr<settings::sources::DsnFileSettings> dsn_settings_source;
     settings::SettingsMerger settings_merger = globalSettings.settings_merger_prototype != nullptr
         ? globalSettings.settings_merger_prototype->clone()
         : settings::SettingsMerger(std::vector<std::shared_ptr<settings::SettingsSource>>{
               std::make_shared<settings::sources::DefaultSettings>()});
-    {
-        std::ifstream metadata_stream(globalSettings.initial_input_file, std::ios::binary);
-        const designforms::specctra::BoardReadResult metadata_result =
-            designforms::specctra::DsnReader::read_metadata(metadata_stream);
-        std::shared_ptr<settings::RouterSettings> extracted;
-        int layer_count = 0;
-        if (const auto* success = std::get_if<designforms::specctra::board_read_result::Success>(&metadata_result);
-            success != nullptr && success->metadata.has_value())
-        {
-            extracted = success->metadata->router_settings;
-            layer_count = success->metadata->layer_count;
-        }
-        settings_merger.add_or_replace_source(std::make_shared<settings::sources::DsnFileSettings>(
-            extracted, layer_count, fs::path(globalSettings.initial_input_file).filename().string()));
-    }
+    dsn_settings_source = dsn_file_settings(globalSettings.initial_input_file);
+    settings_merger.add_or_replace_source(dsn_settings_source);
+    // Java routingJob.setRules(initialRulesFile): the file content, if the file exists.
+    std::optional<std::string> job_rules_data;
+    std::string job_rules_filename;
     if (!globalSettings.initial_rules_file.empty()) {
-        // Java adds RulesFileSettings here; the RULES reader is not ported yet (T204a).
-        logger::FRLogger::instance().warn("Rules file '" + globalSettings.initial_rules_file
-            + "' is not applied: the RULES reader is not ported yet (T204a).");
+        job_rules_data = read_file_if_exists(globalSettings.initial_rules_file);
+        if (job_rules_data.has_value()) {
+            job_rules_filename = fs::path(globalSettings.initial_rules_file).filename().string();
+            settings_merger.add_or_replace_source(rules_file_settings(*job_rules_data, job_rules_filename));
+        }
     }
     routingJob.router_settings = settings_merger.merge();
     routingJob.drc_settings = globalSettings.get_drc_settings();
@@ -374,6 +414,50 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
 
     // The layer count, the board-specific optimizations and the clearance/plane overrides were
     // applied by HeadlessBoardManager::apply_router_settings_for_loaded_board during the load.
+
+    // Java RoutingJobScheduler after the load: merge again (the prototype, the DSN source, the RULES
+    // file and the job's settings as ApiSettings on top), apply the RULES file to the board and the
+    // settings, then the board-specific optimizations. The RULES file is the job's (-dr), else the
+    // CLI file if it exists by now, else <input dir>/<input name>.rules.
+    {
+        std::optional<std::string> rules_data;
+        std::string rules_filename;
+        if (job_rules_data.has_value()) {
+            rules_data = job_rules_data;
+            rules_filename = job_rules_filename;
+        } else if (!globalSettings.initial_rules_file.empty()) {
+            rules_data = read_file_if_exists(globalSettings.initial_rules_file);
+            rules_filename = fs::path(globalSettings.initial_rules_file).filename().string();
+        } else {
+            const fs::path input_path(globalSettings.initial_input_file);
+            const fs::path adjacent = input_path.parent_path() / (input_path.stem().string() + ".rules");
+            rules_data = read_file_if_exists(adjacent.string());
+            rules_filename = adjacent.filename().string();
+        }
+
+        settings::SettingsMerger scheduler_merger = globalSettings.settings_merger_prototype != nullptr
+            ? globalSettings.settings_merger_prototype->clone()
+            : settings::SettingsMerger(std::vector<std::shared_ptr<settings::SettingsSource>>{
+                  std::make_shared<settings::sources::DefaultSettings>()});
+        if (dsn_settings_source != nullptr) {
+            scheduler_merger.add_or_replace_source(dsn_settings_source);
+        }
+        if (rules_data.has_value()) {
+            scheduler_merger.add_or_replace_source(rules_file_settings(*rules_data, rules_filename));
+        }
+        scheduler_merger.add_or_replace_source(std::make_shared<settings::sources::ApiSettings>(
+            std::make_shared<settings::RouterSettings>(routingJob.router_settings)));
+        routingJob.router_settings = scheduler_merger.merge();
+
+        if (rules_data.has_value() && routingJob.board != nullptr) {
+            // Java uses job.name, the input file name without its extension.
+            std::istringstream rules_stream(*rules_data);
+            designforms::specctra::RulesReader::read(rules_stream,
+                fs::path(globalSettings.initial_input_file).stem().string(), *routingJob.board,
+                &routingJob.router_settings);
+        }
+        routingJob.router_settings.apply_board_specific_optimizations(*routingJob.board);
+    }
 
     routingJob.set_state(core::RoutingJobState::RUNNING);
 

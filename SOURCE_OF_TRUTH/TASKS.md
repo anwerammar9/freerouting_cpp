@@ -478,13 +478,25 @@ real boards like Java as soon as possible.
     strict_drc/fanout, defaults-only job_timeout). Plus `SettingsSourcesMergeTest.FullLadderWithSesPlaceholder` covering the
     SES slot. Note: full `settings_to_json` text comparison is impossible — Gson's TwoDecimalFloatAdapter rounds floats to
     2 decimals, so the oracle emits values, not text. ctest 1267/1267; run_tests PASSED.
-- [ ] T306a | deps: T204a | RulesFileSettings (the RULES run-time file source, priority 40)
+- [x] T306a | deps: T204a | RulesFileSettings (the RULES run-time file source, priority 40)
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T306); java: settings/sources/RulesFileSettings.java
   - what: port the `(rules_file ...)` / RULES-file settings source that sits between SES (30) and env (55) in the ladder.
     Blocked on T204a (RulesReader): the source needs the DSN rules-file reader to parse the file it points at.
     `Freerouting.cpp` already adds the slot and logs "RULES reader is not ported yet (T204a)".
   - done when: a gtest merges default < json < dsn < ses < rules < env < cli with a real RULES file and matches the
     Java effective settings (extend `SettingsMergeOracle` + `SettingsMergeOracle_test`).
+  - result (2026-12-15): `RulesFileSettings` (40) and `ApiSettings` (70; Java settings/sources/ApiSettings.java, not
+    in the .md tree) in `src/settings/sources/SettingsSources.h`; like DsnFileSettings they take the settings the
+    caller extracted (`RulesReader::read_router_settings`), since settings cannot depend on designforms.
+    `SettingsMergeOracle.java --rules` + `SettingsMergeOracleTest.RulesFileLadderMatchesJavaOracle`
+    (`expected/settings/rules_ladder.json`, Issue107 rules over json/DSN, env over rules) pass.
+    CLI (`src/Freerouting.cpp`): `-dr` adds the RULES source to the first merge (Java initializeCli/setRules), and
+    after the load the RoutingJobScheduler block runs (second merge prototype + DSN + RULES + ApiSettings(job
+    settings), `RulesReader::read` with the job name = input stem, then `apply_board_specific_optimizations`); the
+    RULES file is the `-dr` one, else `<input dir>/<input stem>.rules` when it exists (Java auto-load). E2E
+    (`-mt 1 -mp 1`): Issue593-BBD_Mars-64 with its adjacent `.rules`, and with `-dr r/other.rules`, gives an SES
+    byte-identical to Java 2.1 (without the rules the C++ SES differs: 47 vs 45 incomplete). Issue107 also uses
+    its `.rules` now (241 vs Java 242 wires) but does not have parity without rules either (7 vs 8 unrouted).
 - [x] T307 | deps: T302 | RouterSettings.applyBoardSpecificOptimizations + scoring versions
   - spec: SOURCE_OF_TRUTH/plans/TrackB_settings_cli.md (section T307)
   - java: settings/RouterSettings.java (lines ~300-430), RouterScoringVersion.java, OptimizerScoringVersion.java
@@ -1568,6 +1580,8 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
 - [ ] T702 | deps: T303b | RoutingJobScheduler + RoutingJobSchedulerActionThread (headless, synchronous)
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T702)
   - java: management/jobs/*.java (986)
+  - note (T306a): the scheduler's post-load block (second settings merge, RULES file/auto-load, RulesReader,
+    applyBoardSpecificOptimizations) is inlined in `Freerouting::InitializeCLI`; move it when the scheduler exists.
 - [ ] T703 | deps: T002,T421 | Scoring stragglers: BenchmarkScoreCalculator (`--calculate-benchmark-scores`), BoardScoreBreakdown, ScoringWeightComparison
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T703)
 - [ ] T704 | deps: T415,T421,T303b | core/results RoutingResultManifest (`--router.result_json`; the benchmark's per-phase metrics channel on BOTH sides, T801 depends on it)

@@ -6,6 +6,7 @@ import app.freerouting.settings.sources.DefaultSettings;
 import app.freerouting.settings.sources.DsnFileSettings;
 import app.freerouting.settings.sources.EnvironmentVariablesSource;
 import app.freerouting.settings.sources.JsonFileSettings;
+import app.freerouting.settings.sources.RulesFileSettings;
 import app.freerouting.util.gson.GsonProvider;
 import com.google.gson.JsonObject;
 import java.io.FileInputStream;
@@ -30,7 +31,7 @@ import java.util.Map;
  * compares these exact fields.
  *
  * <p>Usage: {@code java SettingsMergeOracle <out.json> <dsn> <freerouting.json> [--env KEY=VALUE]
- * ... [--arg ARG] ...}. All inputs are positional so the C++ test can replay them byte for byte.
+ * ... [--arg ARG] ... [--rules RULES]}. All inputs are positional so the C++ test can replay them byte for byte.
  */
 public class SettingsMergeOracle {
 
@@ -46,6 +47,7 @@ public class SettingsMergeOracle {
 
     Map<String, String> env = new LinkedHashMap<>();
     List<String> cliArgs = new ArrayList<>();
+    String rulesFile = null;
     for (int i = 3; i < args.length; i++) {
       if (args[i].equals("--env")) {
         String kv = args[++i];
@@ -56,6 +58,8 @@ public class SettingsMergeOracle {
         env.put(kv.substring(0, eq), kv.substring(eq + 1));
       } else if (args[i].equals("--arg")) {
         cliArgs.add(args[++i]);
+      } else if (args[i].equals("--rules")) {
+        rulesFile = args[++i];
       } else {
         throw new IllegalArgumentException(args[i]);
       }
@@ -66,6 +70,12 @@ public class SettingsMergeOracle {
     sources.add(new JsonFileSettings(Path.of(json)));
     try (FileInputStream in = new FileInputStream(dsn)) {
       sources.add(new DsnFileSettings(in, Path.of(dsn).getFileName().toString()));
+    }
+    if (rulesFile != null) {
+      // T306a: the RULES file source (priority 40) between the DSN and the environment.
+      try (FileInputStream in = new FileInputStream(rulesFile)) {
+        sources.add(new RulesFileSettings(in, Path.of(rulesFile).getFileName().toString()));
+      }
     }
     SettingsMerger merger = new SettingsMerger(sources);
     merger.addOrReplaceSources(new EnvironmentVariablesSource(env));
