@@ -400,3 +400,20 @@ E2E boards (T601–T609) — C++ reader vs Java oracle:
   trace/via counts after `insertTrace` normalization, corner and half-width sums and a via-position checksum are
   identical. `SesReaderTest.RoundTripThroughTheSessionWriter` closes the loop with the T202 writer.
 - Not yet called from the CLI: DRC mode (T701), RoutingJobScheduler (T702), CompositeBoardInput (T710).
+
+## RulesReader (T204a — 2026-12-15)
+
+- `src/designforms/specctra/RulesReader.{h,cpp}`: `read(stream, design_name, board, RouterSettings*)` applies a
+  `(rules PCB ...)` file to a loaded board; `read_router_settings(stream)` returns only its `autoroute_settings`
+  (layers from the file's `layer`/`layer_rule` names, F.Cu/B.Cu if none) for `RulesFileSettings`.
+- It reuses the DSN parser pieces: `Rule::read_scope`, `Library::read_padstack_scope`,
+  `Network::read_via_info/read_via_rule/add_via_rule/insert_net_class`, `NetClass::read_scope`,
+  `Structure::read_snap_angle/set_clearance_rule`, `AutorouteSettings::read_scope`. The parser layer structure comes
+  from `SesReader::layer_structure_of(board)` (Java `new LayerStructure(board.layerStructure)`).
+- Java quirks kept on purpose, all visible in the oracle goldens:
+  - a layer scope naming an unknown layer applies its width to every layer (`getNo` returns -1);
+  - `addViaRule` appends a second rule with an existing name instead of replacing it;
+  - a via info replaced by name moves to the end of the list.
+- A design-name mismatch only warns (the CLI passes the input stem, which rarely matches the name in the file).
+- Oracle: `tools/java_ref/RulesReaderOracle.java` + `rules_reader_oracle.sh` → `tests/data/expected/rules_reader/*.txt`,
+  compared line by line by `RulesReader_test`.

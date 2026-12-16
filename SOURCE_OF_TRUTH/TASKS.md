@@ -1446,9 +1446,21 @@ net classes, keepouts) equal Java's. T110 adds the count dump used as acceptance
   - spec: SOURCE_OF_TRUTH/plans/M2_ses_io.md (section T203)
   - java: io/specctra/SesReader.java (413), SesImportSummary.java (15). Skip `saveSpecctraSessionSesAsFusionScriptScr`
     (parser/SessionToFusion, Fusion export is out of scope).
-- [ ] T204a | deps: T202,T114b | RulesReader (+ readRouterSettings for RulesFileSettings)
+- [x] T204a | deps: T202,T114b | RulesReader (+ readRouterSettings for RulesFileSettings)
   - spec: SOURCE_OF_TRUTH/plans/M2_ses_io.md (section T204a)
   - java: io/specctra/RulesReader.java (376)
+  - result (2026-12-15): `src/designforms/specctra/RulesReader.{h,cpp,_test.cpp}`: `read(stream, design, board,
+    target_settings*)` and `read_router_settings(stream)` (+ `discoverLayerStructure`), built on the existing parser
+    pieces (Rule, Library::read_padstack_scope, Network via info/via rule/net class, Structure snap angle and
+    clearance rule, AutorouteSettings). Oracle `tools/java_ref/RulesReaderOracle.java` (`rules_reader_oracle.sh`)
+    dumps the board rules (angle, default widths, clearance matrix, padstacks, via infos, via rules, net classes,
+    net-to-class) and the merged settings after the Java read; goldens in `tests/data/expected/rules_reader/`
+    match line for line for Issue107, Issue029 and `tests/data/rules_reader/Issue107-changed.rules` (renamed
+    design, per-layer rules, unknown layer, replaced via, new class, skipped scopes). Java quirks kept: a
+    `(layer <unknown> (rule (width w)))` sets the width on ALL layers (getNo -1), `addViaRule` appends a second
+    rule with an existing name, a via info replaced by name moves to the end. Cosmetic difference: the
+    "designName not matching at '<scope>'" warning shows '' where Java shows a scope identifier left over from the
+    DSN scanner. CLI wiring and E2E: see T306a.
 - [!] T204b | deps: T204a | RulesWriter + the write halves it needs (Rule, Library.writePadstackScope, Network via/net-class writes, snap angle)
   - spec: SOURCE_OF_TRUTH/plans/M2_ses_io.md (section T204b)
   - blocked (2026-11-09): waits for decision D3 (plans/M10_production.md §3); the router only needs to read

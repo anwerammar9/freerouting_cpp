@@ -1,5 +1,5 @@
-# Java source for `RulesReader.java`
-Reference Java file, not ported yet (no C++ counterpart):
+# Java source for `RulesReader`
+Reference Java file for `src/designforms/specctra/RulesReader.h`, `src/designforms/specctra/RulesReader.cpp`:
 
 ## `java/app/freerouting/io/specctra/RulesReader.java`
 

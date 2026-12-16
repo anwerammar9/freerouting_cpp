@@ -1,0 +1,67 @@
+(rules PCB renamed_design
+  (snap_angle
+    ninety_degree
+  )
+  (unknown_scope (nested 1 2) foo)
+  (autoroute_settings
+    (vias off)
+    (via_costs 70)
+    (start_ripup_costs 300)
+    (layer_rule B.Cu
+      (active off)
+      (preferred_direction horizontal)
+      (preferred_direction_trace_costs 2.5)
+      (against_preferred_direction_trace_costs 3.5)
+    )
+  )
+  (rule
+    (width 300.0)
+    (clear 220.0)
+    (clear 80.0 (type smd_smd))
+  )
+  (layer B.Cu
+    (rule
+      (width 500.0)
+      (clear 260.0)
+    )
+    (ignored (x 1))
+  )
+  (layer NoSuchLayer
+    (rule
+      (width 700.0)
+    )
+  )
+  (padstack "Via[0-1]_1000:500_um"
+    (shape
+      (circle F.Cu 1000.0 0.0 0.0)
+    )
+    (shape
+      (circle B.Cu 1000.0 0.0 0.0)
+    )
+    (attach off)
+  )
+  (via
+    "Via[0-1]_800:400_um" "Via[0-1]_1000:500_um" default
+  )
+  (via
+    "Via[0-1]_1000:500_um-Wide" "Via[0-1]_1000:500_um" Wide
+  )
+  (via_rule
+    Wide "Via[0-1]_1000:500_um-Wide"
+  )
+  (via_rule
+    default "Via[0-1]_800:400_um"
+  )
+  (class Wide
+    VCC GND
+    (clearance_class Wide)
+    (via_rule Wide)
+    (rule
+      (width 600.0)
+      (clear 300.0)
+    )
+    (circuit
+      (use_layer B.Cu)
+    )
+  )
+)
