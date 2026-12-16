@@ -5,13 +5,14 @@
 #
 # Usage: tools/java_ref/maze_trace.sh <board.dsn> <out_dir> [extra CLI args, e.g. -mp 1]
 # Writes <out_dir>/java.log and <out_dir>/cpp.log (TRACE level, detailed logging on, -mt 1).
-# Env: FREEROUTING_JAR, JAVA25_HOME (defaults as in build.sh), FREEROUTING (C++ binary).
+# Env: JAVA_SRC_TAR (backup of the Java source), FREEROUTING_JAR, JAVA25_HOME (defaults as in build.sh), FREEROUTING (C++ binary).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 JAR="${FREEROUTING_JAR:-/home/anwer/.cache/freerouting-gradle-build/libs/freerouting-2.1.0-executable.jar}"
 JDK="${JAVA25_HOME:-/home/anwer/.local/jdk-25.0.4.1+1}"
+JAVA_SRC="${JAVA_SRC_TAR:-/home/anwer/.local/share/freerouting/java-2.1.0-src.tar.gz}"
 BIN="${FREEROUTING:-$ROOT/build/freerouting}"
 
 if [[ $# -lt 2 ]]; then
@@ -23,9 +24,9 @@ OUT="$(realpath -m "$2")"
 shift 2
 mkdir -p "$OUT/patch/src" "$OUT/patch/classes" "$OUT/user_data"
 
-# The patched class: java/ is the 2.1.0 source the jar was built from, so it compiles against it.
+# The patched class comes from the backup of the 2.1.0 source the jar was built from.
 SRC="$OUT/patch/src/MazeSearchEngine.java"
-cp "$ROOT/java/app/freerouting/autoroute/maze/MazeSearchEngine.java" "$SRC"
+tar xzOf "$JAVA_SRC" java/app/freerouting/autoroute/maze/MazeSearchEngine.java >"$SRC"
 python3 - "$SRC" <<'EOF'
 import sys
 path = sys.argv[1]

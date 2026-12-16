@@ -292,6 +292,51 @@ TEST_F(PolylineTest, ShortenEndsWithAStubOfTheNormalizedDirectionLikeJava)
     EXPECT_EQ(IntPoint(101, 50), shortened.arr.back().b);
 }
 
+
+// T610a, Issue209-split10: the end of a trace at a pin rotated by -5 degrees. The last segment is 0.24 units long and
+// its end corner (-77624.2375, 62194) is a Java RationalPoint, which rounds to the previous corner.
+namespace {
+
+Polyline rational_stub_polyline()
+{
+    return Polyline(std::vector<Line>{
+        Line(IntPoint(-54526, 80107), IntPoint(-59507, 80543)), Line(IntPoint(-65636, 73231), IntPoint(-65636, 73230)),
+        Line(IntPoint(-77609, 62209), IntPoint(-77610, 62208)), Line(IntPoint(0, 62194), IntPoint(-1, 62194)),
+        Line(IntPoint(-78731, 49550), IntPoint(-79167, 44569))});
+}
+
+} // namespace
+
+TEST_F(PolylineTest, CornerEqualsIsExactForRationalCorners)
+{
+    const Polyline polyline = rational_stub_polyline();
+    ASSERT_EQ(polyline.corner_count(), 4);
+    EXPECT_EQ(polyline.corner(2), polyline.corner(3)); // rounded
+    EXPECT_FALSE(polyline.corner_equals(2, polyline, 3));
+    EXPECT_TRUE(polyline.corner_equals(3, polyline, 3));
+
+    // The same corner from other lines: the exit line of the pin, through the pin center (-79167, 44569).
+    const Polyline exit_line(std::vector<Line>{Line(IntPoint(-79167, 44569), IntPoint(-74186, 44133)),
+                                               Line(IntPoint(-79167, 44569), IntPoint(-78731, 49550)),
+                                               Line(IntPoint(5000, 62194), IntPoint(4999, 62194))});
+    EXPECT_TRUE(polyline.corner_equals(3, exit_line, 1));
+    EXPECT_FALSE(polyline.corner_equals(2, exit_line, 1));
+}
+
+TEST_F(PolylineTest, CombineJoinsAtTheExactCornerOfARationalStub)
+{
+    // border polyline: pin exit ray, border line, trace line; cut polyline: border line, trace line, rest of the trace.
+    const std::vector<Line> lines = rational_stub_polyline().arr;
+    const Polyline border(std::vector<Line>{lines[4], lines[3], lines[2]});
+    const Polyline cut(std::vector<Line>{lines[3], lines[2], lines[1], lines[0]});
+    ASSERT_EQ(border.corner(0), border.corner(1)); // rounded: both ends of the border polyline look the same
+    EXPECT_FALSE(border.is_point());
+    const std::unique_ptr<Polyline> combined = border.combine(cut);
+    ASSERT_EQ(combined->arr.size(), 5u);
+    EXPECT_TRUE(combined->corner_equals(0, border, 0));
+    EXPECT_TRUE(combined->corner_equals(3, cut, 2));
+}
+
 } // namespace
 } // namespace planar
 } // namespace geometry

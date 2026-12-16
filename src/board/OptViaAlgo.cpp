@@ -14,6 +14,7 @@
 #include "geometry/planar/FloatLine.h"
 #include "geometry/planar/Point.h"
 #include "geometry/planar/Polyline.h"
+#include "geometry/planar/Rational.h"
 #include "geometry/planar/Vector.h"
 #include "logger/FRLogger.h"
 #include "rules/BoardRules.h"
@@ -29,6 +30,10 @@ bool is_orthogonal_vec(const geometry::planar::Vector& p_vector)
     if (const auto* int_vec = dynamic_cast<const geometry::planar::IntVector*>(&p_vector))
     {
         return int_vec->is_orthogonal();
+    }
+    if (const auto* rat_vec = dynamic_cast<const geometry::planar::RationalVector*>(&p_vector))
+    {
+        return rat_vec->is_orthogonal();
     }
     const geometry::planar::FloatPoint f = p_vector.to_float();
     return f.x == 0.0 || f.y == 0.0;
@@ -127,17 +132,17 @@ bool OptViaAlgo::opt_via_location(RoutingBoard* p_board,
     // Use tolerance-based comparison to match connectivity detection logic
     const int tolerance = static_cast<int>(p_via->min_width() / 2) + 1;
 
-    geometry::planar::IntPoint first_trace_from_corner;
+    std::unique_ptr<geometry::planar::Point> first_trace_from_corner;
     bool first_found = false;
     if (is_within_tolerance(first_trace->first_corner(), via_center, tolerance))
     {
-        first_trace_from_corner = first_trace->polyline().corner(1);
+        first_trace_from_corner = first_trace->polyline().corner_exact(1);
         first_found = true;
     }
     else if (is_within_tolerance(first_trace->last_corner(), via_center, tolerance))
     {
         first_trace_from_corner =
-            first_trace->polyline().corner(first_trace->polyline().corner_count() - 2);
+            first_trace->polyline().corner_exact(first_trace->polyline().corner_count() - 2);
         first_found = true;
     }
     if (!first_found)
@@ -146,17 +151,17 @@ bool OptViaAlgo::opt_via_location(RoutingBoard* p_board,
         return false;
     }
 
-    geometry::planar::IntPoint second_trace_from_corner;
+    std::unique_ptr<geometry::planar::Point> second_trace_from_corner;
     bool second_found = false;
     if (is_within_tolerance(second_trace->first_corner(), via_center, tolerance))
     {
-        second_trace_from_corner = second_trace->polyline().corner(1);
+        second_trace_from_corner = second_trace->polyline().corner_exact(1);
         second_found = true;
     }
     else if (is_within_tolerance(second_trace->last_corner(), via_center, tolerance))
     {
         second_trace_from_corner =
-            second_trace->polyline().corner(second_trace->polyline().corner_count() - 2);
+            second_trace->polyline().corner_exact(second_trace->polyline().corner_count() - 2);
         second_found = true;
     }
     if (!second_found)
@@ -190,10 +195,10 @@ bool OptViaAlgo::opt_via_location(RoutingBoard* p_board,
     std::optional<geometry::planar::IntPoint> new_location =
         reposition_via(p_board, p_via, first_trace->get_half_width(),
                        first_trace->get_clearance_class(), first_trace->get_layer(),
-                       first_layer_trace_costs, first_trace_from_corner,
+                       first_layer_trace_costs, *first_trace_from_corner,
                        second_trace->get_half_width(), second_trace->get_clearance_class(),
                        second_trace->get_layer(), second_layer_trace_costs,
-                       second_trace_from_corner);
+                       *second_trace_from_corner);
     if (!new_location.has_value() || *new_location == via_center)
     {
         return false;
@@ -301,36 +306,36 @@ bool OptViaAlgo::opt_plane_or_fanout_via(RoutingBoard* p_board,
         return false;
     }
     const geometry::planar::Polyline& trace_polyline = contact_trace->polyline();
-    geometry::planar::IntPoint check_corner;
+    std::unique_ptr<geometry::planar::Point> check_corner;
     if (at_first_corner)
     {
-        check_corner = trace_polyline.corner(1);
+        check_corner = trace_polyline.corner_exact(1);
     }
     else
     {
-        check_corner = trace_polyline.corner(trace_polyline.corner_count() - 2);
+        check_corner = trace_polyline.corner_exact(trace_polyline.corner_count() - 2);
     }
     const int trace_half_width = contact_trace->get_half_width();
     const int trace_layer = contact_trace->get_layer();
     const int trace_cl_class_no = contact_trace->get_clearance_class();
     std::optional<geometry::planar::IntPoint> new_via_location =
-        reposition_via(p_board, p_via, check_corner, trace_half_width, trace_layer,
-                       trace_cl_class_no);
+        reposition_via(p_board, p_via, check_corner->to_float().round(), trace_half_width,
+                       trace_layer, trace_cl_class_no);
     if (!new_via_location.has_value() && trace_polyline.corner_count() >= 3)
     {
         // try to project the via to the previous line
-        geometry::planar::IntPoint prev_corner;
+        std::unique_ptr<geometry::planar::Point> prev_corner;
         if (at_first_corner)
         {
-            prev_corner = trace_polyline.corner(2);
+            prev_corner = trace_polyline.corner_exact(2);
         }
         else
         {
-            prev_corner = trace_polyline.corner(trace_polyline.corner_count() - 3);
+            prev_corner = trace_polyline.corner_exact(trace_polyline.corner_count() - 3);
         }
-        const geometry::planar::FloatPoint float_check_corner = check_corner.to_float();
+        const geometry::planar::FloatPoint float_check_corner = check_corner->to_float();
         const geometry::planar::FloatPoint float_via_center = via_center.to_float();
-        const geometry::planar::FloatPoint float_prev_corner = prev_corner.to_float();
+        const geometry::planar::FloatPoint float_prev_corner = prev_corner->to_float();
         if (float_check_corner.scalar_product(float_via_center, float_prev_corner) != 0.0)
         {
             geometry::planar::FloatLine curr_line(float_check_corner, float_prev_corner);
@@ -405,7 +410,7 @@ bool OptViaAlgo::opt_plane_or_fanout_via(RoutingBoard* p_board,
             trace->pull_tight(true, p_trace_pull_tight_accuracy, nullptr);
         }
     }
-    if (*new_via_location == check_corner)
+    if (static_cast<const geometry::planar::Point&>(*new_via_location).equals(check_corner.get()))
     {
         opt_plane_or_fanout_via(p_board, p_via, p_trace_pull_tight_accuracy,
                                 p_max_recursion_depth - 1);
@@ -523,12 +528,12 @@ std::optional<geometry::planar::IntPoint> OptViaAlgo::reposition_via(
     int p_first_trace_cl_class,
     int p_first_trace_layer,
     const autoroute::ExpansionCostFactor& p_first_trace_costs,
-    const geometry::planar::IntPoint& p_first_trace_from_corner,
+    const geometry::planar::Point& p_first_trace_from_corner,
     int p_second_trace_half_width,
     int p_second_trace_cl_class,
     int p_second_trace_layer,
     const autoroute::ExpansionCostFactor& p_second_trace_costs,
-    const geometry::planar::IntPoint& p_second_trace_from_corner)
+    const geometry::planar::Point& p_second_trace_from_corner)
 {
     const geometry::planar::IntPoint via_location = p_via->get_center();
 
@@ -548,18 +553,24 @@ std::optional<geometry::planar::IntPoint> OptViaAlgo::reposition_via(
     const double second_trace_from_corner_distance =
         float_via_location.distance(float_second_trace_from_corner);
 
+    const geometry::planar::IntPoint rounded_first_trace_from_corner =
+        float_first_trace_from_corner.round();
+    const geometry::planar::IntPoint rounded_second_trace_from_corner =
+        float_second_trace_from_corner.round();
+
     // handle case of overlapping lines first
-    if (via_location.side_of(p_first_trace_from_corner, p_second_trace_from_corner)
+    if (via_location.difference_by(p_first_trace_from_corner)
+                ->side_of(*p_second_trace_from_corner.difference_by(p_first_trace_from_corner))
             == geometry::planar::Side::COLLINEAR
         && scalar_product > 0.0)
     {
         if (second_trace_from_corner_distance < first_trace_from_corner_distance)
         {
-            return reposition_via(p_board, p_via, p_second_trace_from_corner,
+            return reposition_via(p_board, p_via, rounded_second_trace_from_corner,
                                   p_first_trace_half_width, p_first_trace_layer,
                                   p_first_trace_cl_class);
         }
-        return reposition_via(p_board, p_via, p_first_trace_from_corner,
+        return reposition_via(p_board, p_via, rounded_first_trace_from_corner,
                               p_second_trace_half_width, p_second_trace_layer,
                               p_second_trace_cl_class);
     }
@@ -574,8 +585,8 @@ std::optional<geometry::planar::IntPoint> OptViaAlgo::reposition_via(
 
     if (curr_weighted_distance_1 > curr_weighted_distance_2)
     {
-        // try to move the via in direction of p_first_trace_from_corner
-        result = reposition_via(p_board, p_via, p_first_trace_from_corner,
+        // try to move the via in direction of rounded_first_trace_from_corner
+        result = reposition_via(p_board, p_via, rounded_first_trace_from_corner,
                                 p_second_trace_half_width, p_second_trace_layer,
                                 p_second_trace_cl_class);
         if (result.has_value())
@@ -593,8 +604,8 @@ std::optional<geometry::planar::IntPoint> OptViaAlgo::reposition_via(
 
     if (curr_weighted_distance_1 > curr_weighted_distance_2)
     {
-        // try to move the via in direction of p_second_trace_from_corner
-        result = reposition_via(p_board, p_via, p_second_trace_from_corner,
+        // try to move the via in direction of rounded_second_trace_from_corner
+        result = reposition_via(p_board, p_via, rounded_second_trace_from_corner,
                                 p_first_trace_half_width, p_first_trace_layer,
                                 p_first_trace_cl_class);
         if (result.has_value())
@@ -613,7 +624,7 @@ std::optional<geometry::planar::IntPoint> OptViaAlgo::reposition_via(
         geometry::planar::FloatPoint float_to_point_2;
         if (first_trace_from_corner_distance < second_trace_from_corner_distance)
         {
-            to_point_1 = p_first_trace_from_corner;
+            to_point_1 = rounded_first_trace_from_corner;
             float_to_point_1 = float_first_trace_from_corner;
             float_to_point_2 = float_via_location.change_length(float_second_trace_from_corner,
                                                                 first_trace_from_corner_distance);
@@ -624,7 +635,7 @@ std::optional<geometry::planar::IntPoint> OptViaAlgo::reposition_via(
             float_to_point_1 = float_via_location.change_length(float_first_trace_from_corner,
                                                                 second_trace_from_corner_distance);
             to_point_1 = float_to_point_1.round();
-            to_point_2 = p_second_trace_from_corner;
+            to_point_2 = rounded_second_trace_from_corner;
             float_to_point_2 = float_second_trace_from_corner;
         }
         curr_weighted_distance_1 = float_to_point_1.weighted_distance(
@@ -681,7 +692,7 @@ std::optional<geometry::planar::IntPoint> OptViaAlgo::reposition_via(
             geometry::planar::IntPoint check_location = float_check_location.round();
             if (reposition_via(p_board, p_via, check_location, p_second_trace_half_width,
                                p_second_trace_layer, p_second_trace_cl_class,
-                               p_first_trace_from_corner, p_first_trace_half_width,
+                               rounded_first_trace_from_corner, p_first_trace_half_width,
                                p_first_trace_layer, p_first_trace_cl_class))
             {
                 return check_location;
@@ -703,7 +714,7 @@ std::optional<geometry::planar::IntPoint> OptViaAlgo::reposition_via(
             geometry::planar::IntPoint check_location = float_check_location.round();
             if (reposition_via(p_board, p_via, check_location, p_second_trace_half_width,
                                p_second_trace_layer, p_second_trace_cl_class,
-                               p_first_trace_from_corner, p_first_trace_half_width,
+                               rounded_first_trace_from_corner, p_first_trace_half_width,
                                p_first_trace_layer, p_first_trace_cl_class))
             {
                 return check_location;
@@ -731,7 +742,7 @@ std::optional<geometry::planar::IntPoint> OptViaAlgo::reposition_via(
             geometry::planar::IntPoint check_location = float_check_location.round();
             if (reposition_via(p_board, p_via, check_location, p_first_trace_half_width,
                                p_first_trace_layer, p_first_trace_cl_class,
-                               p_second_trace_from_corner, p_second_trace_half_width,
+                               rounded_second_trace_from_corner, p_second_trace_half_width,
                                p_second_trace_layer, p_second_trace_cl_class))
             {
                 return check_location;
@@ -753,7 +764,7 @@ std::optional<geometry::planar::IntPoint> OptViaAlgo::reposition_via(
             geometry::planar::IntPoint check_location = float_check_location.round();
             if (reposition_via(p_board, p_via, check_location, p_first_trace_half_width,
                                p_first_trace_layer, p_first_trace_cl_class,
-                               p_second_trace_from_corner, p_second_trace_half_width,
+                               rounded_second_trace_from_corner, p_second_trace_half_width,
                                p_second_trace_layer, p_second_trace_cl_class))
             {
                 return check_location;

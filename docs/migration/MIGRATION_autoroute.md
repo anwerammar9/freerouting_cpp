@@ -1284,3 +1284,8 @@ room and door created for an `AutorouteEngine` is freed with that engine, never 
   call `calculate_neighbours` directly pass a board-less `AutorouteEngine door_owner(nullptr, 0, false)`.
 - Result: no LSan site in src/autoroute on Issue143/026/558 (`-mt 1`, build-asan); BBD_Mars-64 Release max RSS
   1507 MB -> 962 MB with a byte-identical SES, no run-time change. The leaks left are board items (T618b).
+
+## T610a: items queued per pass (2026-12-16)
+- `BatchAutorouter::get_autoroute_items_for_pass` skips only routable items, so user-fixed traces and vias are queued as
+  in Java (`!isRoutable()`), and items with ignored nets are left out (`Item.hasIgnoredNets`).
+- Known difference, log text only: `AutorouteUnroutedReport` words its report differently from Java.

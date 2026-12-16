@@ -7,6 +7,7 @@
 #include "board/Pin.h"
 #include "board/PolylineTrace.h"
 #include "board/ShapeSearchTree.h"
+#include "geometry/planar/Rational.h"
 #include "geometry/planar/IntOctagon.h"
 #include "board/ViaObstacleArea.h"
 #include "logger/FRLogger.h"
@@ -34,11 +35,8 @@ bool area_contains_point(const geometry::planar::Area& p_area,
     {
         return p_area.contains(*int_point);
     }
-    if (const auto* float_point = dynamic_cast<const geometry::planar::FloatPoint*>(&p_point))
-    {
-        return p_area.contains(*float_point);
-    }
-    return false;
+    // Divergence: Java tests a RationalPoint exactly, Area only has the float test.
+    return p_area.contains(p_point.to_float());
 }
 
 } // namespace
@@ -345,6 +343,10 @@ std::shared_ptr<geometry::planar::Point> Trace::create_point_copy(const geometry
     if (const auto* int_point = dynamic_cast<const geometry::planar::IntPoint*>(&p_point))
     {
         return std::make_shared<geometry::planar::IntPoint>(*int_point);
+    }
+    if (const auto* rational_point = dynamic_cast<const geometry::planar::RationalPoint*>(&p_point))
+    {
+        return std::make_shared<geometry::planar::RationalPoint>(*rational_point);
     }
     return std::make_shared<geometry::planar::FloatPoint>(p_point.to_float());
 }

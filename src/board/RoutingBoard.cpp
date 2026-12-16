@@ -629,16 +629,7 @@ Trace* RoutingBoard::get_trace_tail(const geometry::planar::Point& p_point, int 
     // Mirrors Java BasicBoard.getTraceTail: looks if at p_point ends a trace
     // with the input net numbers which has no normal contact at that position.
     using namespace geometry::planar;
-    IntPoint location;
-    if (const auto* int_point = dynamic_cast<const IntPoint*>(&p_point))
-    {
-        location = *int_point;
-    }
-    else
-    {
-        location = p_point.to_float().round();
-    }
-    IntBox point_shape = geometry::planar::TileShape::get_instance(location);
+    const IntBox point_shape = p_point.surrounding_box();
     std::set<SearchTreeObject*, TreeStorableLess> found_items =
         overlapping_objects(point_shape, p_layer);
     for (SearchTreeObject* curr_object : found_items)
@@ -1409,9 +1400,16 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
     clear_shove_failing_obstacle();
     const geometry::planar::IntPoint from_corner = p_polyline.first_corner();
     const geometry::planar::IntPoint to_corner = p_polyline.last_corner();
-    if (from_corner == to_corner)
+    if (p_polyline.corner_equals(0, p_polyline, p_polyline.corner_count() - 1))
     {
         return to_corner;
+    }
+    if (!p_polyline.corner_is_int_point(0)
+        || !p_polyline.corner_is_int_point(p_polyline.corner_count() - 1))
+    {
+        logger::FRLogger::instance().warn(
+            "RoutingBoard.insert_forced_trace_segment: only implemented for IntPoints");
+        return from_corner;
     }
     start_marking_changed_area();
 
@@ -1577,6 +1575,12 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
                 static_cast<int>(new_polyline.arr.size())
                     - (static_cast<int>(trace_shapes.size()) - last_shape_no - 1),
                 static_cast<double>(sample_width));
+            if (!new_polyline.corner_is_int_point(new_polyline.corner_count() - 1))
+            {
+                logger::FRLogger::instance().trace(
+                    "RoutingBoard.insert_forced_trace_polyline: IntPoint expected");
+                return from_corner;
+            }
             new_corner = new_polyline.last_corner();
             if (picked_trace == nullptr)
             {

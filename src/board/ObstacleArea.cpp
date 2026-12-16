@@ -1,4 +1,6 @@
 #include "board/ObstacleArea.h"
+#include "board/BasicBoard.h"
+#include "board/SearchTreeManager.h"
 #include "board/ShapeSearchTree.h"
 
 #include "board/ItemSelectionFilter.h"
@@ -162,6 +164,13 @@ const std::vector<std::unique_ptr<geometry::planar::TileShape>>& ObstacleArea::g
 
 int ObstacleArea::tile_shape_count() const
 {
+    // Java: on a board the shapes of the default search tree, which divides large areas into sections;
+    // get_tile_shape() returns these shapes too.
+    if (board_ != nullptr && board_->get_search_tree_manager() != nullptr
+        && board_->get_search_tree_manager()->get_default_tree() != nullptr)
+    {
+        return tree_shape_count(*board_->get_search_tree_manager()->get_default_tree());
+    }
     return static_cast<int>(get_split_to_convex().size());
 }
 

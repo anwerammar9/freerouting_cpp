@@ -177,7 +177,7 @@ private:
 
     datastructures::Stoppable* stoppable_thread_ = nullptr;
     std::unique_ptr<datastructures::TimeLimit> time_limit_;
-    std::optional<geometry::planar::FloatPoint> keep_point_;
+    std::unique_ptr<geometry::planar::Point> keep_point_; // an exact copy; nullptr, if there is none
     int keep_point_layer_ = -1;
 };
 

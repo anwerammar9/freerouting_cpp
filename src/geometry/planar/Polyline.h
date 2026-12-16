@@ -61,6 +61,12 @@ public:
     /** True, if Java Polyline.corner(p_no) is an IntPoint (the lines meet at an integer point). */
     bool corner_is_int_point(int p_no) const;
 
+    /**
+     * Java corner(p_no).equals(p_other.corner(p_other_no)): exact also where a corner is a Java RationalPoint.
+     * corner() rounds, so comparing its results makes different corners of short segments equal.
+     */
+    bool corner_equals(int p_no, const Polyline& p_other, int p_other_no) const;
+
     Polyline reverse() const;
     
     double length_approx(int p_from_corner, int p_to_corner) const;

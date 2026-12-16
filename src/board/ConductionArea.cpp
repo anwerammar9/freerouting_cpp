@@ -29,7 +29,7 @@ bool shape_contains_point(const geometry::planar::TileShape& p_shape, const geom
     {
         return p_shape.contains(*float_point);
     }
-    return false;
+    return !p_shape.is_outside(p_point);
 }
 
 } // namespace

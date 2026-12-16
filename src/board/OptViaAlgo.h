@@ -84,12 +84,12 @@ private:
         int p_first_trace_cl_class,
         int p_first_trace_layer,
         const autoroute::ExpansionCostFactor& p_first_trace_costs,
-        const geometry::planar::IntPoint& p_first_trace_from_corner,
+        const geometry::planar::Point& p_first_trace_from_corner,
         int p_second_trace_half_width,
         int p_second_trace_cl_class,
         int p_second_trace_layer,
         const autoroute::ExpansionCostFactor& p_second_trace_costs,
-        const geometry::planar::IntPoint& p_second_trace_from_corner);
+        const geometry::planar::Point& p_second_trace_from_corner);
 
     /**
      * Checks if two points are within the specified tolerance distance.

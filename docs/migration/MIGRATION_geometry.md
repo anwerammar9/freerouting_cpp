@@ -175,3 +175,11 @@ Effect: every `offset_shapes` / `lines are parallel` warning gone on Issue026; I
   (`IntPoint::perpendicular_projection`, `RationalPoint`, `RationalVector`, `BigIntDirection`) already use BigInt.
 - Parity SES unchanged (no overflow on those boards).
 - Open (T621): `PolygonShape::convex_hull` uses Andrew's monotone chain instead of Java's vertex removal.
+
+## T610a: exact corners (2026-12-16)
+- `Line::intersection` returns a `RationalPoint` for non-integral intersections, like Java. `Polyline::corner(i)` still
+  rounds: use `corner_exact(i)`, `corner_equals` and `corner_is_int_point` wherever Java compares corners, tests a side
+  or has an `instanceof IntPoint` branch. `TileShape::is_outside` / `contains_inside` take exact points.
+- `PolygonShape::split_to_convex` keeps degenerate pieces instead of failing the whole split; `bounding_octagon` is
+  exact. `Simplex::get_instance` sorts its lines with a stable sort, like Java.
+- New `TileShape::contains_approx`.

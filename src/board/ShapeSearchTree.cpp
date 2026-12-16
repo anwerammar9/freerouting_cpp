@@ -1705,7 +1705,7 @@ void ShapeSearchTree::merge_entries_in_front(PolylineTrace& p_from_trace, Polyli
                                              int p_to_entry_no)
 {
     // Port of Java ShapeSearchTree.mergeEntriesInFront.
-    const bool change_order = p_from_trace.polyline().first_corner() == p_to_trace.polyline().first_corner();
+    const bool change_order = p_from_trace.polyline().corner_equals(0, p_to_trace.polyline(), 0);
     const std::vector<std::shared_ptr<fp::TileShape>> from_tree_shapes = tree_shapes_of(p_from_trace, *this);
     const std::vector<std::shared_ptr<fp::TileShape>> to_tree_shapes = tree_shapes_of(p_to_trace, *this);
     std::vector<std::unique_ptr<Leaf>> from_trace_entries = take_entries(p_from_trace, *this, from_tree_shapes.size());
@@ -1759,7 +1759,8 @@ void ShapeSearchTree::merge_entries_at_end(PolylineTrace& p_from_trace, Polyline
                                            int p_to_entry_no)
 {
     // Port of Java ShapeSearchTree.mergeEntriesAtEnd.
-    const bool change_order = p_from_trace.polyline().last_corner() == p_to_trace.polyline().last_corner();
+    const bool change_order = p_from_trace.polyline().corner_equals(
+        p_from_trace.polyline().corner_count() - 1, p_to_trace.polyline(), p_to_trace.polyline().corner_count() - 1);
     const std::vector<std::shared_ptr<fp::TileShape>> from_tree_shapes = tree_shapes_of(p_from_trace, *this);
     const std::vector<std::shared_ptr<fp::TileShape>> to_tree_shapes = tree_shapes_of(p_to_trace, *this);
     std::vector<std::unique_ptr<Leaf>> from_trace_entries = take_entries(p_from_trace, *this, from_tree_shapes.size());

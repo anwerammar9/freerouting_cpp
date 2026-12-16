@@ -18,19 +18,6 @@
 
 namespace freerouting::board {
 
-namespace {
-
-geometry::planar::IntPoint to_int_point(const geometry::planar::Point& p_point)
-{
-    if (const auto* int_point = dynamic_cast<const geometry::planar::IntPoint*>(&p_point))
-    {
-        return *int_point;
-    }
-    return p_point.to_float().round();
-}
-
-} // namespace
-
 BasicBoard::BasicBoard(const LayerStructure& p_layer_structure,
                        std::unique_ptr<rules::BoardRules> p_rules)
     : layer_structure_(p_layer_structure)
@@ -72,17 +59,8 @@ ItemSet BasicBoard::pick_items(const geometry::planar::Point& p_location, int p_
                                        const ItemSelectionFilter* p_filter) const
 {
     using namespace geometry::planar;
-    IntPoint location;
-    if (const auto* int_location = dynamic_cast<const IntPoint*>(&p_location))
-    {
-        location = *int_location;
-    }
-    else
-    {
-        location = p_location.to_float().round();
-    }
-    geometry::planar::IntBox point_shape =
-        geometry::planar::TileShape::get_instance(location);
+    // Java: TileShape.getInstance(location), the surrounding box also for rational points.
+    const IntBox point_shape = p_location.surrounding_box();
     std::set<SearchTreeObject*, TreeStorableLess> overlaps = overlapping_objects(point_shape, p_layer);
     ItemSet result;
     for (SearchTreeObject* curr : overlaps)
@@ -154,8 +132,37 @@ bool BasicBoard::check_trace_shape(const geometry::planar::TileShape& p_shape,
                 break;
             }
         }
-        // TODO: tie-pin exception for foreign-net traces fully inside a
-        // multi-net contact pin shape (needs Pin tile shapes on layer).
+        if (is_obstacle && p_contact_pins != nullptr && dynamic_cast<PolylineTrace*>(curr_item) != nullptr)
+        {
+            // check for traces of foreign nets at tie pins, which will be ignored inside
+            // the pin shape
+            std::unique_ptr<geometry::planar::TileShape> intersection;
+            for (Pin* curr_contact_pin : *p_contact_pins)
+            {
+                if (curr_contact_pin->net_count() <= 1 || !curr_contact_pin->shares_net(curr_item))
+                {
+                    continue;
+                }
+                if (intersection == nullptr)
+                {
+                    const geometry::planar::TileShape* obstacle_trace_shape =
+                        curr_item->get_tile_shape(curr_entry.shape_index_in_object);
+                    if (obstacle_trace_shape == nullptr)
+                    {
+                        break;
+                    }
+                    intersection =
+                        geometry::planar::TileShape::intersection_by_type(p_shape, *obstacle_trace_shape);
+                }
+                const geometry::planar::TileShape* pin_shape =
+                    curr_contact_pin->get_tile_shape(p_layer - curr_contact_pin->first_layer());
+                if (pin_shape != nullptr && pin_shape->contains_approx(*intersection))
+                {
+                    is_obstacle = false;
+                    break;
+                }
+            }
+        }
         if (is_obstacle)
         {
             return false;
@@ -179,7 +186,7 @@ PolylineTrace* BasicBoard::insert_trace_without_cleaning(
     auto new_trace_owner = std::make_unique<PolylineTrace>(p_polyline, p_layer, p_half_width, p_net_no_arr,
                                                            p_clearance_class, generate_item_id(), 0, p_fixed_state);
     PolylineTrace* new_trace = new_trace_owner.get();
-    if (new_trace->first_corner().to_float() == new_trace->last_corner().to_float()
+    if (new_trace->first_corner().equals(&new_trace->last_corner())
         && static_cast<int>(p_fixed_state) < static_cast<int>(FixedState::USER_FIXED))
     {
         return nullptr;
@@ -267,9 +274,7 @@ bool BasicBoard::split_traces(const geometry::planar::Point& p_location, int p_l
 {
     ItemSelectionFilter filter(ItemSelectionFilter::SelectableChoices::TRACES);
     ItemSet picked_items = pick_items(p_location, p_layer, &filter);
-    geometry::planar::IntBox location_box =
-        geometry::planar::TileShape::get_instance(to_int_point(p_location));
-    geometry::planar::IntOctagon location_shape = location_box.bounding_octagon();
+    geometry::planar::IntOctagon location_shape = p_location.surrounding_box().bounding_octagon();
     bool trace_split = false;
     for (Item* curr_item : picked_items)
     {

@@ -1108,12 +1108,22 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     60 s Java limit: 27 pass, 24 fail, 3 cpp-timeout, 2 java-error (Issue006 is not a DSN; Issue208: Java killed after
     120 s), 61 not compared (Java reached the limit). No C++ crash or hang. 42 of the 51 compared boards have a SES
     byte-identical to Java; 17 of the 24 fails are among them (gate Q wants 0 violations, Java has the same ones).
-- [ ] T610a | deps: T610 | Boards whose SES differs from Java within the 60 s sweep
+- [x] T610a | deps: T610 | Boards whose SES differs from Java within the 60 s sweep
   - worst first: Issue209-split10 (unconnected 7 vs 1, vias 31 vs 39), Issue153-wavefolder (19 vs 16, violations 130 vs
     118), Issue110-RelayModule (0 vs 1, vias 34 vs 41), Issue093-interf_u (55 vs 54), Issue163-pic_programmer,
     Issue229-display-8-digit-hc595, Issue367-Charger (near-equal counts), NormalPuzzle and Issue433-my-board (gate pass).
+  - result (2026-12-16): all 54 boards Java finishes within 60 s have a SES byte-identical to Java (was 42 of 51; the
+    three former cpp-timeouts are now comparable and equal too). Causes: rounded corners where Java compares exact
+    rational points (pull tight, shove, normalize, splits; gotcha 41); area contacts seen only in the first tree shape
+    of a copper area; `PolygonShape::split_to_convex` failing on degenerate pieces; fixed traces/vias not queued by
+    `BatchAutorouter`; one line too many in the any-angle end-corner smoothing; the tie-pin exception of
+    `BasicBoard::check_trace_shape` (Issue433). Notes: MIGRATION_{geometry,board,autoroute}.md. The boards that still
+    "fail" gate Q do so in Java with the same SES (violations or unconnected items). ctest, parity, run_tests pass.
+    ASan/UBSan/LSan: 6 of the changed boards routed (2 passes each) without a finding.
 - [ ] T610b | deps: T610 | C++ slower than Java: reaches 60 s where Java finishes
   - Issue575-drc_dev-board_4_hole_clearance_violations (Java 26 s), DAC2020_bm11 in two copies (Java 52-54 s, borderline).
+  - note (2026-12-16, after T610a): Issue575 finishes in 15 s. Only the two bm11 copies are left (C++ 57-60 s vs Java
+    52-54 s at the 60 s limit, with the same SES as Java).
 - [ ] T610c | deps: T610 | Compare the 61 boards Java does not finish in 60 s (longer limit, or a fixed pass count)
 - [x] T621 | deps: - | PolygonShape::convex_hull: port Java's algorithm (C++ uses Andrew's monotone chain)
   - java: java/app/freerouting/geometry/planar/PolygonShape.java (convexHull, lines 367-395)

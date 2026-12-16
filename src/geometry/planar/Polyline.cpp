@@ -164,9 +164,8 @@ bool Polyline::is_empty() const
 bool Polyline::is_point() const
 {
     if (arr.size() < 2) return true;
-    const IntPoint first = corner(0);
     for (int i = 1; i < corner_count(); ++i) {
-        if (!(corner(i) == first)) return false;
+        if (!corner_equals(i, *this, 0)) return false;
     }
     return true;
 }
@@ -263,6 +262,17 @@ bool Polyline::corner_is_int_point(int p_no) const
 {
     const std::unique_ptr<Point> exact = corner_exact(p_no);
     return exact != nullptr && dynamic_cast<const IntPoint*>(exact.get()) != nullptr;
+}
+
+bool Polyline::corner_equals(int p_no, const Polyline& p_other, int p_other_no) const
+{
+    if (arr.size() < 2 || p_other.arr.size() < 2)
+    {
+        return false;
+    }
+    const std::unique_ptr<Point> own_corner = corner_exact(p_no);
+    const std::unique_ptr<Point> other_corner = p_other.corner_exact(p_other_no);
+    return own_corner != nullptr && own_corner->equals(other_corner.get());
 }
 
 Polyline Polyline::reverse() const
@@ -402,7 +412,7 @@ Polyline Polyline::shorten(int p_new_line_count, double p_last_segment_length) c
     const FloatPoint last_corner = corner_approx(p_new_line_count - 2);
     const FloatPoint prev_last_corner = corner_approx(p_new_line_count - 3);
     const IntPoint new_last_corner = prev_last_corner.change_length(last_corner, p_last_segment_length).round();
-    if (new_last_corner == corner(corner_count() - 2))
+    if (corner_exact(corner_count() - 2)->equals(&new_last_corner))
     {
         // skip the last line
         return skip_lines(p_new_line_count - 1, p_new_line_count - 1);
@@ -473,18 +483,20 @@ std::unique_ptr<Polyline> Polyline::combine(const Polyline& p_other) const
         return std::make_unique<Polyline>(arr);
     }
 
+    const int last = corner_count() - 1;
+    const int other_last = p_other.corner_count() - 1;
     bool combine_at_start = false;
     bool combine_other_at_start = false;
-    if (first_corner() == p_other.first_corner()) {
+    if (corner_equals(0, p_other, 0)) {
         combine_at_start = true;
         combine_other_at_start = true;
-    } else if (first_corner() == p_other.last_corner()) {
+    } else if (corner_equals(0, p_other, other_last)) {
         combine_at_start = true;
         combine_other_at_start = false;
-    } else if (last_corner() == p_other.first_corner()) {
+    } else if (corner_equals(last, p_other, 0)) {
         combine_at_start = false;
         combine_other_at_start = true;
-    } else if (last_corner() == p_other.last_corner()) {
+    } else if (corner_equals(last, p_other, other_last)) {
         combine_at_start = false;
         combine_other_at_start = false;
     } else {
@@ -783,11 +795,11 @@ std::vector<std::unique_ptr<TileShape>> Polyline::offset_shapes(int p_half_width
                 const Line next_border_line = (tmp_next_dir_from_tmp_curr_dir == Side::ON_THE_LEFT)
                     ? arr[j].translate(-p_half_width)
                     : arr[j].opposite().translate(-p_half_width);
-                const IntPoint corner_i = corner(i);
-                const IntPoint corner_i_1 = corner(i - 1);
-                if (next_border_line.side_of(corner_to_check.round()) == Side::ON_THE_LEFT
-                    && next_border_line.side_of(corner_i) == Side::ON_THE_RIGHT
-                    && next_border_line.side_of(corner_i_1) == Side::ON_THE_RIGHT)
+                const std::unique_ptr<Point> corner_i = corner_exact(i);
+                const std::unique_ptr<Point> corner_i_1 = corner_exact(i - 1);
+                if (next_border_line.side_of(corner_to_check) == Side::ON_THE_LEFT
+                    && next_border_line.side_of(*corner_i) == Side::ON_THE_RIGHT
+                    && next_border_line.side_of(*corner_i_1) == Side::ON_THE_RIGHT)
                 {
                     cut_dog_ear_lines.push_back(next_border_line);
                 }
@@ -814,11 +826,11 @@ std::vector<std::unique_ptr<TileShape>> Polyline::offset_shapes(int p_half_width
                 const Line prev_border_line = (tmp_curr_dir->side_of(tmp_prev_dir) == Side::ON_THE_LEFT)
                     ? arr[j].translate(-p_half_width)
                     : arr[j].opposite().translate(-p_half_width);
-                const IntPoint corner_i = corner(i);
-                const IntPoint corner_i_1 = corner(i - 1);
-                if (prev_border_line.side_of(corner_to_check.round()) == Side::ON_THE_LEFT
-                    && prev_border_line.side_of(corner_i) == Side::ON_THE_RIGHT
-                    && prev_border_line.side_of(corner_i_1) == Side::ON_THE_RIGHT)
+                const std::unique_ptr<Point> corner_i = corner_exact(i);
+                const std::unique_ptr<Point> corner_i_1 = corner_exact(i - 1);
+                if (prev_border_line.side_of(corner_to_check) == Side::ON_THE_LEFT
+                    && prev_border_line.side_of(*corner_i) == Side::ON_THE_RIGHT
+                    && prev_border_line.side_of(*corner_i_1) == Side::ON_THE_RIGHT)
                 {
                     cut_dog_ear_lines.push_back(prev_border_line);
                 }
@@ -960,6 +972,8 @@ std::vector<Line> Polyline::remove_overlaps(const std::vector<Line>& p_line_arr)
     {
         return {};
     }
+    // set_line_at may have overwritten earlier entries; Java copies newLength lines.
+    tmp_arr.erase(tmp_arr.begin() + new_length, tmp_arr.end());
     return tmp_arr;
 }
 

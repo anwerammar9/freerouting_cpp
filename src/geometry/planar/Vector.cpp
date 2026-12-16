@@ -503,16 +503,7 @@ Side Line::side_of_intersection(const Line& p_other_1, const Line& p_other_2) co
         std::unique_ptr<Point> intersection = p_other_1.intersection(p_other_2);
         if (intersection)
         {
-            const IntPoint* int_point = dynamic_cast<const IntPoint*>(intersection.get());
-            const FloatPoint* float_point = dynamic_cast<const FloatPoint*>(intersection.get());
-            if (int_point != nullptr)
-            {
-                result = side_of(*int_point);
-            }
-            else if (float_point != nullptr)
-            {
-                result = side_of(*float_point);
-            }
+            result = side_of(*intersection);
         }
         else
         {
@@ -757,14 +748,15 @@ std::unique_ptr<Point> Line::intersection(const Line& p_other) const
             return std::make_unique<IntPoint>(*exact);
         }
     }
-    // Not an exact integer intersection (Java would return a RationalPoint
-    // which is deferred). Fall back to an approximate result.
-    FloatPoint approx = intersection_approx(p_other);
-    if (approx.x == static_cast<double>(INTEGER_MAX_VALUE))
+    if (det == 0)
     {
-        return nullptr; // Lines are parallel
+        return nullptr; // the lines are parallel (Java: a RationalPoint with z = 0)
     }
-    return std::make_unique<FloatPoint>(approx.x, approx.y);
+    using datastructures::BigInt;
+    const int sign = det < 0 ? -1 : 1;
+    return std::make_unique<RationalPoint>((BigInt(det_1) * delta_2.x - BigInt(det_2) * delta_1.x) * sign,
+                                           (BigInt(det_1) * delta_2.y - BigInt(det_2) * delta_1.y) * sign,
+                                           BigInt(det) * sign);
 }
 
 double Line::function_value_approx(double p_x) const

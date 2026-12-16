@@ -35,7 +35,8 @@ Simplex::Simplex(const std::vector<Line>& p_lines)
 Simplex Simplex::get_instance(std::vector<Line> p_line_arr)
 {
     if (p_line_arr.empty()) return EMPTY;
-    std::sort(p_line_arr.begin(), p_line_arr.end(),
+    // Java Arrays.sort is stable: lines with the same direction keep their order.
+    std::stable_sort(p_line_arr.begin(), p_line_arr.end(),
         [](const Line& a, const Line& b) { return a.compare_by_direction(b) < 0; });
     Simplex curr(p_line_arr);
     return curr.remove_redundant_lines();
@@ -78,12 +79,7 @@ int Simplex::dimension() const
             return 1;
         auto intersection = lines[1].intersection(lines[2]);
         if (!intersection) return -1;
-        const IntPoint* ip = dynamic_cast<const IntPoint*>(intersection.get());
-        const FloatPoint* fp = dynamic_cast<const FloatPoint*>(intersection.get());
-        Side side;
-        if (ip) side = lines[0].side_of(*ip);
-        else if (fp) side = lines[0].side_of(*fp);
-        else return -1;
+        const Side side = lines[0].side_of(*intersection);
         if (side == Side::ON_THE_RIGHT) return 2;
         if (side == Side::ON_THE_LEFT) return -1;
         return 0;
@@ -117,9 +113,7 @@ IntPoint Simplex::corner(int p_no) const
     if (!result) return IntPoint(INTEGER_MAX_VALUE, INTEGER_MAX_VALUE);
     const IntPoint* ip = dynamic_cast<const IntPoint*>(result.get());
     if (ip) return *ip;
-    const FloatPoint* fp = dynamic_cast<const FloatPoint*>(result.get());
-    if (fp) return fp->round();
-    return IntPoint(INTEGER_MAX_VALUE, INTEGER_MAX_VALUE);
+    return result->to_float().round();
 }
 
 FloatPoint Simplex::corner_approx(int p_no) const

@@ -277,8 +277,7 @@ bool ForcedPadAlgo::forced_pad(const geometry::planar::TileShape& p_pad_shape,
             break;
         }
 
-        if (curr_substitute_trace->first_corner().to_float()
-            == curr_substitute_trace->last_corner().to_float())
+        if (curr_substitute_trace->first_corner().equals(&curr_substitute_trace->last_corner()))
         {
             continue;
         }
@@ -306,8 +305,10 @@ bool ForcedPadAlgo::forced_pad(const geometry::planar::TileShape& p_pad_shape,
         }
 
         // Java Point[] endCorners: copied, because normalize() may change or remove the piece.
-        const geometry::planar::IntPoint end_corners[2] = {curr_substitute_trace->polyline().first_corner(),
-                                                          curr_substitute_trace->polyline().last_corner()};
+        const geometry::planar::Polyline& substitute_polyline = curr_substitute_trace->polyline();
+        const std::unique_ptr<geometry::planar::Point> end_corners[2] = {
+            substitute_polyline.corner_exact(0),
+            substitute_polyline.corner_exact(substitute_polyline.corner_count() - 1)};
 
         // Java board.insertItem(): the item list and the search trees (T611f: the piece was only put
         // into the item list, so later tree searches never saw it).
@@ -335,7 +336,7 @@ bool ForcedPadAlgo::forced_pad(const geometry::planar::TileShape& p_pad_shape,
             for (int i = 0; i < 2; ++i)
             {
                 {
-                    Trace* tail = board_->get_trace_tail(end_corners[i], p_layer, curr_net_no_arr);
+                    Trace* tail = board_->get_trace_tail(*end_corners[i], p_layer, curr_net_no_arr);
                     if (tail != nullptr)
                     {
                         std::vector<Item*> connection_items = tail->get_connection_items(Item::StopConnectionOption::VIA);

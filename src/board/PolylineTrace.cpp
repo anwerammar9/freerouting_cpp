@@ -442,20 +442,21 @@ bool PolylineTrace::check_connection_to_pin(bool p_at_start) const
     {
         return true;
     }
-    geometry::planar::IntPoint end_corner;
-    geometry::planar::IntPoint prev_end_corner;
+    // Exact, like Java: a rational end corner changes the direction compared below.
+    std::unique_ptr<geometry::planar::Point> end_corner;
+    std::unique_ptr<geometry::planar::Point> prev_end_corner;
     if (p_at_start)
     {
-        end_corner = polyline_->corner(0);
-        prev_end_corner = polyline_->corner(1);
+        end_corner = polyline_->corner_exact(0);
+        prev_end_corner = polyline_->corner_exact(1);
     }
     else
     {
-        end_corner = polyline_->corner(polyline_->corner_count() - 1);
-        prev_end_corner = polyline_->corner(polyline_->corner_count() - 2);
+        end_corner = polyline_->corner_exact(polyline_->corner_count() - 1);
+        prev_end_corner = polyline_->corner_exact(polyline_->corner_count() - 2);
     }
     std::unique_ptr<geometry::planar::Direction> trace_end_direction =
-        geometry::planar::Direction::get_instance(end_corner, prev_end_corner);
+        geometry::planar::Direction::get_instance(*end_corner, *prev_end_corner);
     if (trace_end_direction == nullptr)
     {
         return true;
@@ -478,7 +479,7 @@ bool PolylineTrace::check_connection_to_pin(bool p_at_start) const
     {
         return false;
     }
-    const double end_line_length = end_corner.to_float().distance(prev_end_corner.to_float());
+    const double end_line_length = end_corner->to_float().distance(prev_end_corner->to_float());
     // Java BasicBoard.clearanceValue() adds the clearance safety margin.
     const double curr_clearance = board->get_rules().get_clearance_matrix().get_value(
         get_clearance_class(), contact_pin->get_clearance_class(), get_layer(), true);
@@ -641,7 +642,7 @@ bool PolylineTrace::correct_connection_to_pin(bool p_at_start, rules::AngleRestr
     cut_lines.insert(cut_lines.end(), trace_polyline.arr.begin() + latest_entry_tuple.first, trace_polyline.arr.end());
     const fp::Polyline cut_polyline(cut_lines);
     fp::Polyline changed_polyline;
-    if (cut_polyline.first_corner() == cut_polyline.last_corner())
+    if (cut_polyline.corner_equals(0, cut_polyline, cut_polyline.corner_count() - 1))
     {
         changed_polyline = border_polyline;
     }
@@ -725,15 +726,6 @@ bool PolylineTrace::swap_connection_to_pin(bool p_at_start)
 
 namespace {
 
-geometry::planar::IntPoint to_int_point(const geometry::planar::Point& p_point)
-{
-    if (const auto* int_point = dynamic_cast<const geometry::planar::IntPoint*>(&p_point))
-    {
-        return *int_point;
-    }
-    return p_point.to_float().round();
-}
-
 std::optional<geometry::planar::Line> line_through_point(
     const geometry::planar::IntPoint& p_point,
     const geometry::planar::Direction& p_dir)
@@ -754,7 +746,15 @@ std::vector<Trace*> PolylineTrace::split(const geometry::planar::Point& p_point)
     {
         return result;
     }
-    const geometry::planar::IntPoint probe = to_int_point(p_point);
+    const auto* int_point = dynamic_cast<const geometry::planar::IntPoint*>(&p_point);
+    if (int_point == nullptr)
+    {
+        // Java: LineSegment.contains() is false for points, which are not IntPoints.
+        logger::FRLogger::instance().warn(
+            "LineSegments.contains currently only implemented for IntPoints");
+        return result;
+    }
+    const geometry::planar::IntPoint& probe = *int_point;
     for (int i = 0; i + 2 < static_cast<int>(polyline_->arr.size()); ++i)
     {
         geometry::planar::LineSegment curr_segment(*polyline_, i + 1);
@@ -890,16 +890,14 @@ std::vector<PolylineTrace*> PolylineTrace::split(
                 // try to handle intermediate segments of length 0 by comparing end corners
                 if (i < found_entry.shape_index_in_object)
                 {
-                    if (polyline_->corner(i + 1)
-                        == polyline_->corner(found_entry.shape_index_in_object))
+                    if (polyline_->corner_equals(i + 1, *polyline_, found_entry.shape_index_in_object))
                     {
                         continue;
                     }
                 }
                 else
                 {
-                    if (polyline_->corner(found_entry.shape_index_in_object + 1)
-                        == polyline_->corner(i))
+                    if (polyline_->corner_equals(found_entry.shape_index_in_object + 1, *polyline_, i))
                     {
                         continue;
                     }
@@ -1405,8 +1403,12 @@ bool PolylineTrace::normalize_impl(const geometry::planar::IntOctagon* p_clip_sh
     static constexpr int MAX_NORMALIZATION_DEPTH = 16;
     if (p_normalization_depth > MAX_NORMALIZATION_DEPTH)
     {
-        logger::FRLogger::instance().error(
-            "Max normalization depth reached with trace '" + std::to_string(get_id()) + "'");
+        // Java logs this at debug level: it is expected for geometrically complex traces.
+        logger::FRLogger::instance().debug(
+            "PolylineTrace.normalize: max normalization depth (" + std::to_string(MAX_NORMALIZATION_DEPTH)
+            + ") reached for trace #" + std::to_string(get_id()) + " on net "
+            + std::to_string(net_count() > 0 ? get_net_no(0) : -1)
+            + " \xE2\x80\x94 stopping recursion, trace kept as-is.");
         return false;
     }
 
@@ -1419,8 +1421,7 @@ bool PolylineTrace::normalize_impl(const geometry::planar::IntOctagon* p_clip_sh
         {
             bool trace_combined = curr_split_trace->combine();
             if (curr_split_trace->corner_count() == 2
-                && curr_split_trace->first_corner().to_float()
-                    == curr_split_trace->last_corner().to_float())
+                && curr_split_trace->first_corner().equals(&curr_split_trace->last_corner()))
             {
                 // remove trace with only 1 corner - only if deletion is allowed. USER_FIXED traces
                 // cannot be removed; skipping them prevents an endless normalize_traces loop.

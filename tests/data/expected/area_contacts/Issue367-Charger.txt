@@ -1,0 +1,114 @@
+area id=2 net=1 layer=0 contacts=1 conn=16 unconn=0 tiles=12
+area id=3 net=2 layer=0 contacts=2 conn=5 unconn=0 tiles=18
+area id=4 net=3 layer=0 contacts=1 conn=7 unconn=19 tiles=12
+area id=5 net=4 layer=0 contacts=1 conn=5 unconn=1 tiles=11
+area id=6 net=5 layer=0 contacts=1 conn=3 unconn=53 tiles=12
+area id=7 net=5 layer=0 contacts=0 conn=1 unconn=55 tiles=12
+area id=8 net=3 layer=0 contacts=0 conn=1 unconn=25 tiles=11
+area id=9 net=6 layer=0 contacts=1 conn=4 unconn=4 tiles=12
+area id=10 net=7 layer=0 contacts=1 conn=3 unconn=4 tiles=13
+area id=11 net=3 layer=0 contacts=1 conn=3 unconn=23 tiles=19
+area id=12 net=5 layer=0 contacts=0 conn=1 unconn=55 tiles=10
+area id=13 net=3 layer=0 contacts=1 conn=2 unconn=24 tiles=19
+area id=14 net=3 layer=0 contacts=1 conn=3 unconn=23 tiles=15
+area id=15 net=8 layer=0 contacts=20 conn=27 unconn=0 tiles=45
+area id=16 net=8 layer=1 contacts=13 conn=27 unconn=0 tiles=45
+area id=17 net=3 layer=1 contacts=0 conn=1 unconn=25 tiles=13
+area id=18 net=9 layer=1 contacts=1 conn=7 unconn=5 tiles=13
+area id=19 net=5 layer=1 contacts=2 conn=21 unconn=35 tiles=10
+area id=20 net=9 layer=1 contacts=1 conn=5 unconn=7 tiles=6
+area id=21 net=5 layer=1 contacts=1 conn=30 unconn=26 tiles=13
+area id=22 net=6 layer=1 contacts=1 conn=4 unconn=4 tiles=13
+area id=23 net=7 layer=1 contacts=1 conn=4 unconn=3 tiles=12
+pin id=24 net=8 layer=0 contacts=1 conn=27 unconn=0
+pin id=25 net=1 layer=0 contacts=1 conn=16 unconn=0
+pin id=51 net=8 layer=0 contacts=1 conn=27 unconn=0
+pin id=52 net=4 layer=0 contacts=0 conn=1 unconn=5
+pin id=78 net=8 layer=0 contacts=1 conn=27 unconn=0
+pin id=79 net=7 layer=0 contacts=1 conn=3 unconn=4
+pin id=105 net=8 layer=0 contacts=1 conn=27 unconn=0
+pin id=106 net=16 layer=0 contacts=1 conn=4 unconn=0
+pin id=132 net=11 layer=0 contacts=1 conn=15 unconn=0
+pin id=133 net=10 layer=0 contacts=2 conn=15 unconn=3
+pin id=159 net=8 layer=0 contacts=1 conn=27 unconn=0
+pin id=160 net=5 layer=0 contacts=2 conn=30 unconn=26
+pin id=161 net=19 layer=0 contacts=0 conn=1 unconn=0
+pin id=162 net=20 layer=0 contacts=0 conn=1 unconn=0
+pin id=163 net=21 layer=0 contacts=0 conn=1 unconn=0
+pin id=164 net=22 layer=0 contacts=0 conn=1 unconn=0
+pin id=165 net=5 layer=0 contacts=2 conn=30 unconn=26
+pin id=166 net=8 layer=0 contacts=2 conn=27 unconn=0
+pin id=167 net=8 layer=0 contacts=2 conn=27 unconn=0
+pin id=168 net=5 layer=0 contacts=2 conn=30 unconn=26
+pin id=169 net=23 layer=0 contacts=0 conn=1 unconn=0
+pin id=170 net=24 layer=0 contacts=0 conn=1 unconn=0
+pin id=171 net=25 layer=0 contacts=0 conn=1 unconn=0
+pin id=172 net=26 layer=0 contacts=0 conn=1 unconn=0
+pin id=173 net=5 layer=0 contacts=1 conn=30 unconn=26
+pin id=174 net=8 layer=0 contacts=1 conn=27 unconn=0
+pin id=175 net=8 layer=0 contacts=2 conn=27 unconn=0
+pin id=176 net=8 layer=0 contacts=2 conn=27 unconn=0
+pin id=177 net=8 layer=0 contacts=2 conn=27 unconn=0
+pin id=178 net=8 layer=0 contacts=2 conn=27 unconn=0
+pin id=189 net=13 layer=0 contacts=1 conn=4 unconn=0
+pin id=190 net=5 layer=0 contacts=2 conn=30 unconn=26
+pin id=216 net=12 layer=0 contacts=1 conn=4 unconn=0
+pin id=217 net=5 layer=0 contacts=1 conn=3 unconn=53
+pin id=243 net=5 layer=0 contacts=1 conn=30 unconn=26
+pin id=258 net=18 layer=0 contacts=2 conn=8 unconn=3
+pin id=259 net=8 layer=0 contacts=2 conn=27 unconn=0
+pin id=275 net=10 layer=0 contacts=1 conn=15 unconn=3
+pin id=276 net=3 layer=0 contacts=2 conn=11 unconn=15
+pin id=292 net=30 layer=0 contacts=0 conn=1 unconn=0
+pin id=293 net=31 layer=0 contacts=0 conn=1 unconn=0
+pin id=309 net=29 layer=0 contacts=0 conn=1 unconn=0
+pin id=310 net=28 layer=0 contacts=0 conn=1 unconn=0
+pin id=326 net=8 layer=0 contacts=2 conn=27 unconn=0
+pin id=341 net=5 layer=0 contacts=1 conn=30 unconn=26
+pin id=342 net=8 layer=0 contacts=1 conn=27 unconn=0
+pin id=358 net=14 layer=0 contacts=0 conn=1 unconn=0
+pin id=359 net=3 layer=0 contacts=2 conn=3 unconn=23
+pin id=360 net=3 layer=0 contacts=1 conn=2 unconn=24
+pin id=361 net=2 layer=0 contacts=1 conn=5 unconn=0
+pin id=362 net=15 layer=0 contacts=1 conn=5 unconn=0
+pin id=363 net=8 layer=0 contacts=1 conn=27 unconn=0
+pin id=364 net=8 layer=0 contacts=1 conn=27 unconn=0
+pin id=365 net=17 layer=0 contacts=0 conn=1 unconn=0
+pin id=375 net=9 layer=0 contacts=1 conn=7 unconn=5
+pin id=376 net=13 layer=0 contacts=1 conn=4 unconn=0
+pin id=384 net=6 layer=0 contacts=1 conn=4 unconn=4
+pin id=385 net=12 layer=0 contacts=1 conn=4 unconn=0
+pin id=393 net=8 layer=0 contacts=2 conn=27 unconn=0
+pin id=394 net=8 layer=0 contacts=1 conn=27 unconn=0
+pin id=395 net=27 layer=0 contacts=1 conn=11 unconn=0
+pin id=396 net=27 layer=0 contacts=2 conn=11 unconn=0
+pin id=413 net=11 layer=0 contacts=1 conn=15 unconn=0
+pin id=414 net=3 layer=0 contacts=0 conn=1 unconn=25
+pin id=430 net=16 layer=0 contacts=1 conn=4 unconn=0
+pin id=431 net=11 layer=0 contacts=2 conn=15 unconn=0
+pin id=432 net=3 layer=0 contacts=1 conn=7 unconn=19
+pin id=433 net=2 layer=0 contacts=1 conn=5 unconn=0
+pin id=434 net=15 layer=0 contacts=1 conn=5 unconn=0
+pin id=448 net=18 layer=0 contacts=1 conn=8 unconn=3
+pin id=449 net=8 layer=0 contacts=2 conn=27 unconn=0
+pin id=485 net=10 layer=0 contacts=1 conn=15 unconn=3
+pin id=486 net=3 layer=0 contacts=1 conn=11 unconn=15
+pin id=537 net=3 layer=1 contacts=1 conn=11 unconn=15
+pin id=538 net=8 layer=1 contacts=1 conn=27 unconn=0
+pin id=551 net=27 layer=1 contacts=1 conn=11 unconn=0
+pin id=552 net=10 layer=1 contacts=1 conn=3 unconn=15
+pin id=553 net=10 layer=1 contacts=1 conn=3 unconn=15
+pin id=554 net=8 layer=1 contacts=1 conn=27 unconn=0
+pin id=555 net=5 layer=1 contacts=1 conn=21 unconn=35
+pin id=556 net=8 layer=1 contacts=1 conn=27 unconn=0
+pin id=557 net=9 layer=1 contacts=1 conn=5 unconn=7
+pin id=558 net=8 layer=1 contacts=1 conn=27 unconn=0
+pin id=559 net=6 layer=1 contacts=1 conn=4 unconn=4
+pin id=560 net=18 layer=1 contacts=1 conn=3 unconn=8
+pin id=561 net=18 layer=1 contacts=1 conn=3 unconn=8
+pin id=562 net=4 layer=1 contacts=1 conn=5 unconn=1
+pin id=563 net=5 layer=1 contacts=1 conn=21 unconn=35
+pin id=564 net=7 layer=1 contacts=1 conn=4 unconn=3
+pin id=565 net=5 layer=1 contacts=1 conn=21 unconn=35
+pin id=566 net=1 layer=1 contacts=1 conn=16 unconn=0
+pin id=567 net=8 layer=1 contacts=1 conn=27 unconn=0

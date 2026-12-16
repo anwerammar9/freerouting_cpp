@@ -108,7 +108,7 @@ PullTightAlgo::PullTightAlgo(RoutingBoard* p_board,
     }
     if (p_keep_point != nullptr)
     {
-        keep_point_ = p_keep_point->to_float();
+        keep_point_ = p_keep_point->translate_by(geometry::planar::IntVector::ZERO);
     }
 }
 
@@ -298,7 +298,7 @@ std::optional<geometry::planar::Line> PullTightAlgo::reposition_line(
             std::unique_ptr<geometry::planar::Point> curr_corner =
                 p_line_arr[p_no + i].intersection(p_line_arr[p_no + i + 1]);
             if (curr_corner == nullptr
-                || curr_clip_shape_->is_outside(to_int_point(*curr_corner)))
+                || curr_clip_shape_->is_outside(*curr_corner))
             {
                 return std::nullopt;
             }
@@ -438,9 +438,7 @@ geometry::planar::Polyline PullTightAlgo::skip_segments_of_length_0(
         // the position of the first corner and the last corner
         // must be retained exactly
         {
-            const geometry::planar::IntPoint prev_corner = curr_polyline.corner(i - 1);
-            const geometry::planar::IntPoint curr_corner = curr_polyline.corner(i);
-            try_skip = curr_corner == prev_corner;
+            try_skip = curr_polyline.corner_equals(i, curr_polyline, i - 1);
         }
         else
         {
@@ -570,9 +568,11 @@ bool PullTightAlgo::smoothen_end_corners_at_trace_1(PolylineTrace* p_trace)
                 curr_trace = adj_ins_trace;
                 for (int curr_net_no : curr_trace->get_net_nos())
                 {
-                    board_->split_traces(adjusted_polyline->first_corner(), trace_layer,
+                    board_->split_traces(*adjusted_polyline->corner_exact(0), trace_layer,
                                          curr_net_no);
-                    board_->split_traces(adjusted_polyline->last_corner(), trace_layer,
+                    board_->split_traces(*adjusted_polyline->corner_exact(
+                                             adjusted_polyline->corner_count() - 1),
+                                         trace_layer,
                                          curr_net_no);
                     board_->normalize_traces(curr_net_no);
                     if (split_traces_at_keep_point())
@@ -589,7 +589,7 @@ bool PullTightAlgo::smoothen_end_corners_at_trace_1(PolylineTrace* p_trace)
 
 bool PullTightAlgo::split_traces_at_keep_point()
 {
-    if (!keep_point_.has_value())
+    if (keep_point_ == nullptr)
     {
         return false;
     }

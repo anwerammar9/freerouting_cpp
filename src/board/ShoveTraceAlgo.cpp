@@ -465,8 +465,7 @@ bool ShoveTraceAlgo::insert(const geometry::planar::TileShape& p_trace_shape,
         {
             break;
         }
-        if (current_substitute_trace->first_corner().to_float() ==
-            current_substitute_trace->last_corner().to_float())
+        if (current_substitute_trace->first_corner().equals(&current_substitute_trace->last_corner()))
         {
             continue;
         }
@@ -511,8 +510,10 @@ bool ShoveTraceAlgo::insert(const geometry::planar::TileShape& p_trace_shape,
         // id drawn when the piece was created.
         // Java Point[] endCorners = { firstCorner, lastCorner }, taken before the insertion,
         // because normalize() may change or remove the piece.
-        const geometry::planar::IntPoint end_corners[2] = {current_substitute_trace->polyline().first_corner(),
-                                                          current_substitute_trace->polyline().last_corner()};
+        const geometry::planar::Polyline& substitute_polyline = current_substitute_trace->polyline();
+        const std::unique_ptr<geometry::planar::Point> end_corners[2] = {
+            substitute_polyline.corner_exact(0),
+            substitute_polyline.corner_exact(substitute_polyline.corner_count() - 1)};
         PolylineTrace* inserted_trace = current_substitute_trace.get();
         board_->insert_item(std::move(current_substitute_trace));
         if (const ChangedArea* changed_area = board_->changed_area())
@@ -524,7 +525,7 @@ bool ShoveTraceAlgo::insert(const geometry::planar::TileShape& p_trace_shape,
         {
             for (int i = 0; i < 2; ++i)
             {
-                Trace* tail = board_->get_trace_tail(end_corners[i], p_layer, current_net_nos);
+                Trace* tail = board_->get_trace_tail(*end_corners[i], p_layer, current_net_nos);
                 if (tail != nullptr)
                 {
                     remove_items_from_board(
@@ -790,8 +791,8 @@ ShoveTraceAlgo::SpringOverResult ShoveTraceAlgo::spring_over(const geometry::pla
         offset_shape = std::make_unique<geometry::planar::IntOctagon>(offset_shape->bounding_octagon());
     }
 
-    if (offset_shape->contains_inside(p_polyline.first_corner()) ||
-        offset_shape->contains_inside(p_polyline.last_corner()))
+    if (offset_shape->contains_inside(*p_polyline.corner_exact(0)) ||
+        offset_shape->contains_inside(*p_polyline.corner_exact(p_polyline.corner_count() - 1)))
     {
         // can happen with clearance compensation off because of asymmetry in
         // calculations with the offset shapes

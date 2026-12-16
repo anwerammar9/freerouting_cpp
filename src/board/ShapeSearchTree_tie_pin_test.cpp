@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <memory>
+#include <set>
 #include <vector>
 
 #include "board/Layer.h"
@@ -260,6 +261,42 @@ TEST(ShapeSearchTreeTiePinTest, ReduceRejectsNullArguments)
 
     EXPECT_EQ(trace->get_tree_shape(tree, 0), old_shape);
     EXPECT_EQ(tree.size(), 1);
+}
+
+// ==========================================================================
+// BasicBoard::check_trace_shape at a tie pin (T610a, Issue433-my-board)
+// ==========================================================================
+
+TEST(ShapeSearchTreeTiePinTest, CheckTraceShapeIgnoresForeignTracesInsideTheTiePin)
+{
+    auto board = make_routing_board();
+    // A tie pin of the nets 1 and 2 with a trace of net 1 ending at its center.
+    Pin* tie_pin = insert_smd_pin(board.get(), fp::IntPoint(2000, 2000), { 1, 2 }, 300);
+    ASSERT_NE(insert_trace(board.get(), { fp::IntPoint(2000, 2000), fp::IntPoint(6000, 2000) }, { 1 }),
+        nullptr);
+    const std::set<Pin*> contact_pins{ tie_pin };
+
+    // The shapes of both traces overlap only inside of the pin.
+    const fp::IntBox inside(1950, 1000, 2050, 2050);
+    EXPECT_TRUE(board->check_trace_shape(inside, 0, { 2 }, 1, &contact_pins));
+    // Without contact pins there is no exception.
+    EXPECT_FALSE(board->check_trace_shape(inside, 0, { 2 }, 1, nullptr));
+    // The pin does not belong to net 3, but only the net of the obstacle matters, as in Java.
+    EXPECT_TRUE(board->check_trace_shape(inside, 0, { 3 }, 1, &contact_pins));
+
+    // Outside of the pin the foreign trace stays an obstacle.
+    const fp::IntBox outside(3950, 1000, 4050, 2050);
+    EXPECT_FALSE(board->check_trace_shape(outside, 0, { 2 }, 1, &contact_pins));
+}
+
+TEST(ShapeSearchTreeTiePinTest, CheckTraceShapeKeepsForeignTracesAtOrdinaryPins)
+{
+    auto board = make_routing_board();
+    Pin* pin = insert_smd_pin(board.get(), fp::IntPoint(2000, 2000), { 2 }, 300);
+    ASSERT_NE(insert_trace(board.get(), { fp::IntPoint(2000, 2000), fp::IntPoint(6000, 2000) }, { 1 }),
+        nullptr);
+    const std::set<Pin*> contact_pins{ pin };
+    EXPECT_FALSE(board->check_trace_shape(fp::IntBox(1950, 1000, 2050, 2050), 0, { 2 }, 1, &contact_pins));
 }
 
 } // namespace freerouting::board

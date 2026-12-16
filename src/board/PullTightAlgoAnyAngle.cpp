@@ -70,6 +70,8 @@ gp::Polyline PullTightAlgoAnyAngle::reduce_corners(const gp::Polyline& p_polylin
     int new_line_index = 1;
 
     bool polyline_changed = false;
+    const bool first_corner_is_int = p_polyline.corner_is_int_point(0);
+    const bool last_corner_is_int = p_polyline.corner_is_int_point(p_polyline.corner_count() - 1);
 
     for (int i = 0; i <= last_index; ++i)
     {
@@ -91,11 +93,14 @@ gp::Polyline PullTightAlgoAnyAngle::reduce_corners(const gp::Polyline& p_polylin
             bool ok = true;
             if (new_line_index == 1)
             {
-                // first corner is always an IntPoint in C++ and must not be changed
+                // first corner must not be changed
                 std::unique_ptr<gp::Direction> dir =
                     gp::Direction::get_instance(middle_line.direction());
                 std::unique_ptr<gp::Direction> turned = dir->turn_45_degree(2);
-                first_line = line_through_point(p_polyline.first_corner(), *turned);
+                if (first_corner_is_int)
+                {
+                    first_line = line_through_point(p_polyline.first_corner(), *turned);
+                }
                 if (!first_line.has_value())
                 {
                     ok = false;
@@ -107,11 +112,14 @@ gp::Polyline PullTightAlgoAnyAngle::reduce_corners(const gp::Polyline& p_polylin
             }
             if (i == last_index)
             {
-                // last corner is always an IntPoint in C++ and must not be changed
+                // last corner must not be changed
                 std::unique_ptr<gp::Direction> dir =
                     gp::Direction::get_instance(middle_line.direction());
                 std::unique_ptr<gp::Direction> turned = dir->turn_45_degree(2);
-                last_line = line_through_point(p_polyline.last_corner(), *turned);
+                if (last_corner_is_int)
+                {
+                    last_line = line_through_point(p_polyline.last_corner(), *turned);
+                }
                 if (!last_line.has_value())
                 {
                     ok = false;
@@ -145,8 +153,27 @@ gp::Polyline PullTightAlgoAnyAngle::reduce_corners(const gp::Polyline& p_polylin
                     ok = false;
                 }
             }
-            // The Java instanceof-IntPoint connection guards are unreachable
-            // in C++ because corners are always IntPoints.
+            // There may be a connection to a trace. Make sure that the second (second last) corner of
+            // the new polyline is on the same side of the trace as the third (third last) corner.
+            // Java compares with new_lines[0] in both cases.
+            const auto same_side_of_first_line = [&new_lines](const gp::Point* p_1, const gp::Point* p_2)
+            {
+                return p_1 != nullptr && p_2 != nullptr
+                    && p_1->side_of(new_lines[0]) == p_2->side_of(new_lines[0]);
+            };
+            if (ok && i == 1 && !first_corner_is_int
+                && !same_side_of_first_line(first_line->intersection(middle_line).get(),
+                                            p_polyline.corner_exact(1).get()))
+            {
+                ok = false;
+            }
+            if (ok && i == last_index - 1 && !last_corner_is_int
+                && !same_side_of_first_line(
+                    middle_line.intersection(*last_line).get(),
+                    p_polyline.corner_exact(p_polyline.corner_count() - 2).get()))
+            {
+                ok = false;
+            }
             gp::Polyline curr_polyline;
             bool have_polyline = false;
             if (ok && first_line.has_value() && last_line.has_value())
@@ -569,7 +596,9 @@ std::optional<gp::Line> PullTightAlgoAnyAngle::smoothen_corner(
 std::optional<gp::Line> PullTightAlgoAnyAngle::reposition_line(
     const std::vector<gp::Line>& p_line_arr, int p_start_no)
 {
-    if (static_cast<int>(p_line_arr.size()) - p_start_no < 5)
+    // p_start_no is -1 for a bend after a skipped short segment of a 4 line polyline, where Java
+    // fails with an ArrayIndexOutOfBoundsException.
+    if (p_start_no < 0 || static_cast<int>(p_line_arr.size()) - p_start_no < 5)
     {
         return std::nullopt;
     }
@@ -912,15 +941,18 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_start_corner_at_tr
     const gp::Polyline& trace_polyline = p_trace->polyline();
     const gp::IntPoint curr_end_corner = trace_polyline.corner(0);
 
-    if (curr_clip_shape_ != nullptr && curr_clip_shape_->is_outside(curr_end_corner))
+    if (curr_clip_shape_ != nullptr && curr_clip_shape_->is_outside(*trace_polyline.corner_exact(0)))
     {
         return nullptr;
     }
 
-    gp::IntPoint curr_prev_end_corner = trace_polyline.corner(1);
-    // C++ corners are always IntPoints, so a short non-integer start segment
-    // as in Java skip_short_segment cannot occur; kept explicit.
-    const bool skip_short_segment = false;
+    std::unique_ptr<gp::Point> curr_prev_end_corner = trace_polyline.corner_exact(1);
+    const std::unique_ptr<gp::Point> exact_end_corner =
+        trace_polyline.corner_exact(0);
+    const bool skip_short_segment =
+        dynamic_cast<const gp::IntPoint*>(exact_end_corner.get()) == nullptr
+        && exact_end_corner->to_float().distance_square(curr_prev_end_corner->to_float())
+            < SKIP_LENGTH;
     int start_line_no = 1;
     if (skip_short_segment)
     {
@@ -928,7 +960,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_start_corner_at_tr
         {
             return nullptr;
         }
-        curr_prev_end_corner = trace_polyline.corner(2);
+        curr_prev_end_corner = trace_polyline.corner_exact(2);
         ++start_line_no;
     }
     gp::Side prev_corner_side = gp::Side::NO_SIDE;
@@ -956,7 +988,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_start_corner_at_tr
         gp::FloatPoint curr_other_corner;
         gp::Line curr_other_line = contact_polyline.arr[1];
         gp::Line curr_other_prev_line = contact_polyline.arr[2];
-        if (contact_polyline.first_corner().equals(&curr_end_corner))
+        if (contact_polyline.corner_equals(0, trace_polyline, 0))
         {
             curr_other_corner = contact_polyline.corner_approx(1);
         }
@@ -968,7 +1000,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_start_corner_at_tr
             curr_other_prev_line = contact_polyline.arr[curr_corner_no];
         }
         const gp::Side curr_prev_corner_side =
-            curr_other_line.side_of(curr_prev_end_corner);
+            curr_other_line.side_of(*curr_prev_end_corner);
         std::unique_ptr<gp::Direction> curr_other_dir =
             gp::Direction::get_instance(curr_other_line.direction());
         const datastructures::Signum curr_projection =
@@ -1027,7 +1059,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_start_corner_at_tr
         }
         double translate_dist = (gp::Limits::SQRT2 - 1.0) * curr_half_width_;
         const double prev_corner_dist =
-            std::abs(translate_line->signed_distance(curr_prev_end_corner.to_float()));
+            std::abs(translate_line->signed_distance(curr_prev_end_corner->to_float()));
         const double other_dist =
             std::abs(translate_line->signed_distance(other_trace_corner_approx));
         translate_dist = std::min(translate_dist, prev_corner_dist);
@@ -1035,7 +1067,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_start_corner_at_tr
         if (translate_dist >= 0.99)
         {
             translate_dist = std::max(translate_dist - 1.0, 1.0);
-            if (translate_line->side_of(curr_prev_end_corner) == gp::Side::ON_THE_LEFT)
+            if (translate_line->side_of(*curr_prev_end_corner) == gp::Side::ON_THE_LEFT)
             {
                 translate_dist = -translate_dist;
             }
@@ -1085,15 +1117,19 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_end_corner_at_trac
     const gp::Polyline& trace_polyline = p_trace->polyline();
     const gp::IntPoint curr_end_corner = trace_polyline.last_corner();
 
-    if (curr_clip_shape_ != nullptr && curr_clip_shape_->is_outside(curr_end_corner))
+    if (curr_clip_shape_ != nullptr && curr_clip_shape_->is_outside(*trace_polyline.corner_exact(trace_polyline.corner_count() - 1)))
     {
         return nullptr;
     }
 
-    gp::IntPoint curr_prev_end_corner =
-        trace_polyline.corner(trace_polyline.corner_count() - 2);
-    // C++ corners are always IntPoints; see smoothen_start_corner_at_trace.
-    const bool skip_short_segment = false;
+    std::unique_ptr<gp::Point> curr_prev_end_corner =
+        trace_polyline.corner_exact(trace_polyline.corner_count() - 2);
+    const std::unique_ptr<gp::Point> exact_end_corner =
+        trace_polyline.corner_exact(trace_polyline.corner_count() - 1);
+    const bool skip_short_segment =
+        dynamic_cast<const gp::IntPoint*>(exact_end_corner.get()) == nullptr
+        && exact_end_corner->to_float().distance_square(curr_prev_end_corner->to_float())
+            < SKIP_LENGTH;
     int end_line_no = static_cast<int>(trace_polyline.arr.size()) - 2;
     if (skip_short_segment)
     {
@@ -1101,7 +1137,8 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_end_corner_at_trac
         {
             return nullptr;
         }
-        curr_prev_end_corner = trace_polyline.corner(trace_polyline.corner_count() - 3);
+        curr_prev_end_corner =
+            trace_polyline.corner_exact(trace_polyline.corner_count() - 3);
         --end_line_no;
     }
     gp::Side prev_corner_side = gp::Side::NO_SIDE;
@@ -1133,7 +1170,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_end_corner_at_trac
             gp::FloatPoint curr_other_corner;
             gp::Line curr_other_line = contact_polyline.arr[1];
             gp::Line curr_other_prev_line = contact_polyline.arr[2];
-            if (contact_polyline.first_corner().equals(&curr_end_corner))
+            if (contact_polyline.corner_equals(0, trace_polyline, trace_polyline.corner_count() - 1))
             {
                 curr_other_corner = contact_polyline.corner_approx(1);
             }
@@ -1145,7 +1182,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_end_corner_at_trac
                 curr_other_prev_line = contact_polyline.arr[curr_corner_no];
             }
             const gp::Side curr_prev_corner_side =
-                curr_other_line.side_of(curr_prev_end_corner);
+                curr_other_line.side_of(*curr_prev_end_corner);
             std::unique_ptr<gp::Direction> curr_other_dir =
                 gp::Direction::get_instance(curr_other_line.direction());
             const datastructures::Signum curr_projection =
@@ -1207,7 +1244,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_end_corner_at_trac
         }
         double translate_dist = (gp::Limits::SQRT2 - 1.0) * curr_half_width_;
         const double prev_corner_dist =
-            std::abs(translate_line->signed_distance(curr_prev_end_corner.to_float()));
+            std::abs(translate_line->signed_distance(curr_prev_end_corner->to_float()));
         const double other_dist =
             std::abs(translate_line->signed_distance(other_trace_corner_approx));
         translate_dist = std::min(translate_dist, prev_corner_dist);
@@ -1215,7 +1252,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_end_corner_at_trac
         if (translate_dist >= 0.99)
         {
             translate_dist = std::max(translate_dist - 1.0, 1.0);
-            if (translate_line->side_of(curr_prev_end_corner) == gp::Side::ON_THE_LEFT)
+            if (translate_line->side_of(*curr_prev_end_corner) == gp::Side::ON_THE_LEFT)
             {
                 translate_dist = -translate_dist;
             }
@@ -1223,7 +1260,8 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_end_corner_at_trac
             // construct the new trace polyline.
             std::vector<gp::Line> new_lines;
             new_lines.reserve(new_line_count);
-            for (int k = 0; k < static_cast<int>(trace_polyline.arr.size()) - 1; ++k)
+            // Java writes add_line to new_lines[new_line_count - 2], over the skipped short segment.
+            for (int k = 0; k < new_line_count - 2; ++k)
             {
                 new_lines.push_back(trace_polyline.arr[k]);
             }
@@ -1236,7 +1274,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgoAnyAngle::smoothen_end_corner_at_trac
     {
         std::vector<gp::Line> check_line_arr;
         check_line_arr.reserve(new_line_count);
-        for (int k = diff; k < static_cast<int>(trace_polyline.arr.size()); ++k)
+        for (int k = diff; k < diff + new_line_count - 2; ++k)
         {
             check_line_arr.push_back(trace_polyline.arr[k]);
         }

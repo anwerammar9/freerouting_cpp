@@ -581,12 +581,12 @@ std::unique_ptr<gp::Polyline> PullTightAlgo45::smoothen_start_corner_at_trace(
     const gp::Polyline& trace_polyline = p_trace->polyline();
     const gp::IntPoint curr_end_corner = trace_polyline.corner(0);
 
-    if (curr_clip_shape_ != nullptr && curr_clip_shape_->is_outside(curr_end_corner))
+    if (curr_clip_shape_ != nullptr && curr_clip_shape_->is_outside(*trace_polyline.corner_exact(0)))
     {
         return nullptr;
     }
 
-    const gp::IntPoint curr_prev_end_corner = trace_polyline.corner(1);
+    const std::unique_ptr<gp::Point> curr_prev_end_corner = trace_polyline.corner_exact(1);
     gp::Side prev_corner_side = gp::Side::NO_SIDE;
     std::unique_ptr<gp::Direction> line_direction =
         gp::Direction::get_instance(trace_polyline.arr[1].direction());
@@ -612,7 +612,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgo45::smoothen_start_corner_at_trace(
         gp::FloatPoint curr_other_corner;
         gp::Line curr_other_line = contact_polyline.arr[1];
         gp::Line curr_other_prev_line = contact_polyline.arr[2];
-        if (contact_polyline.first_corner() == curr_end_corner)
+        if (contact_polyline.corner_equals(0, trace_polyline, 0))
         {
             curr_other_corner = contact_polyline.corner_approx(1);
         }
@@ -624,7 +624,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgo45::smoothen_start_corner_at_trace(
             curr_other_prev_line = contact_polyline.arr[curr_corner_no];
         }
         const gp::Side curr_prev_corner_side =
-            curr_other_line.side_of(curr_prev_end_corner);
+            curr_other_line.side_of(*curr_prev_end_corner);
         std::unique_ptr<gp::Direction> curr_other_dir =
             gp::Direction::get_instance(curr_other_line.direction());
         const datastructures::Signum curr_projection =
@@ -680,7 +680,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgo45::smoothen_start_corner_at_trace(
         }
         double translate_dist = (gp::Limits::SQRT2 - 1.0) * curr_half_width_;
         const double prev_corner_dist =
-            std::abs(translate_line->signed_distance(curr_prev_end_corner.to_float()));
+            std::abs(translate_line->signed_distance(curr_prev_end_corner->to_float()));
         const double other_dist =
             std::abs(translate_line->signed_distance(other_trace_corner_approx));
         translate_dist = std::min(translate_dist, prev_corner_dist);
@@ -688,7 +688,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgo45::smoothen_start_corner_at_trace(
         if (translate_dist >= 0.99)
         {
             translate_dist = std::max(translate_dist - 1.0, 1.0);
-            if (translate_line->side_of(curr_prev_end_corner) == gp::Side::ON_THE_LEFT)
+            if (translate_line->side_of(*curr_prev_end_corner) == gp::Side::ON_THE_LEFT)
             {
                 translate_dist = -translate_dist;
             }
@@ -738,13 +738,13 @@ std::unique_ptr<gp::Polyline> PullTightAlgo45::smoothen_end_corner_at_trace(
     const gp::Polyline& trace_polyline = p_trace->polyline();
     const gp::IntPoint curr_end_corner = trace_polyline.last_corner();
 
-    if (curr_clip_shape_ != nullptr && curr_clip_shape_->is_outside(curr_end_corner))
+    if (curr_clip_shape_ != nullptr && curr_clip_shape_->is_outside(*trace_polyline.corner_exact(trace_polyline.corner_count() - 1)))
     {
         return nullptr;
     }
 
-    const gp::IntPoint curr_prev_end_corner =
-        trace_polyline.corner(trace_polyline.corner_count() - 2);
+    const std::unique_ptr<gp::Point> curr_prev_end_corner =
+        trace_polyline.corner_exact(trace_polyline.corner_count() - 2);
     gp::Side prev_corner_side = gp::Side::NO_SIDE;
     std::unique_ptr<gp::Direction> line_direction = gp::Direction::get_instance(
         trace_polyline.arr[trace_polyline.arr.size() - 2].direction());
@@ -772,7 +772,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgo45::smoothen_end_corner_at_trace(
         gp::FloatPoint curr_other_corner;
         gp::Line curr_other_line = contact_polyline.arr[1];
         gp::Line curr_other_prev_line = contact_polyline.arr[2];
-        if (contact_polyline.first_corner() == curr_end_corner)
+        if (contact_polyline.corner_equals(0, trace_polyline, trace_polyline.corner_count() - 1))
         {
             curr_other_corner = contact_polyline.corner_approx(1);
         }
@@ -784,7 +784,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgo45::smoothen_end_corner_at_trace(
             curr_other_prev_line = contact_polyline.arr[curr_corner_no];
         }
         const gp::Side curr_prev_corner_side =
-            curr_other_line.side_of(curr_prev_end_corner);
+            curr_other_line.side_of(*curr_prev_end_corner);
         std::unique_ptr<gp::Direction> curr_other_dir =
             gp::Direction::get_instance(curr_other_line.direction());
         const datastructures::Signum curr_projection =
@@ -840,7 +840,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgo45::smoothen_end_corner_at_trace(
         }
         double translate_dist = (gp::Limits::SQRT2 - 1.0) * curr_half_width_;
         const double prev_corner_dist =
-            std::abs(translate_line->signed_distance(curr_prev_end_corner.to_float()));
+            std::abs(translate_line->signed_distance(curr_prev_end_corner->to_float()));
         const double other_dist =
             std::abs(translate_line->signed_distance(other_trace_corner_approx));
         translate_dist = std::min(translate_dist, prev_corner_dist);
@@ -848,7 +848,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgo45::smoothen_end_corner_at_trace(
         if (translate_dist >= 0.99)
         {
             translate_dist = std::max(translate_dist - 1.0, 1.0);
-            if (translate_line->side_of(curr_prev_end_corner) == gp::Side::ON_THE_LEFT)
+            if (translate_line->side_of(*curr_prev_end_corner) == gp::Side::ON_THE_LEFT)
             {
                 translate_dist = -translate_dist;
             }

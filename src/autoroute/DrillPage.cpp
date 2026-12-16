@@ -23,29 +23,6 @@ using geometry::planar::Simplex;
 using geometry::planar::TileShape;
 
 /**
- * Returns true if the convex shape p_inner is geometrically contained in the
- * convex shape p_outer (every bounded corner of p_inner is inside p_outer).
- * Mirrors the Java TileShape.contains(TileShape) check used to avoid multiple
- * cutouts of equal obstacle shapes (vias with the same shape on all layers).
- */
-bool tile_contains(const TileShape& p_outer, const TileShape& p_inner)
-{
-    int corner_count = p_inner.border_line_count();
-    for (int i = 0; i < corner_count; ++i)
-    {
-        // Java TileShape.contains(TileShape) checks EVERY corner, including
-        // unbounded ones (whose coordinates are huge) -- do not skip unbounded
-        // corners, otherwise a Simplex obstacle with an unbounded corner is
-        // treated as contained and its cutout is wrongly skipped.
-        if (!p_outer.contains(p_inner.corner(i)))
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
-/**
  * Splits the convex base shape into convex pieces with the holes cut out.
  * Replicates the C++ PolylineArea::split_to_convex() algorithm, which is itself
  * a faithful port of the Java PolylineArea.splitToConvex() used by
@@ -233,7 +210,7 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
         }
         // Avoid multiple cutouts for equal obstacle shapes (vias with the same
         // shape on all layers).
-        if (!tile_contains(*prev_obstacle_shape, *current_obstacle_shape))
+        if (!prev_obstacle_shape->contains(*current_obstacle_shape))
         {
             std::unique_ptr<TileShape> current_cutout_shape =
                 TileShape::intersection_by_type(*current_obstacle_shape, shape);

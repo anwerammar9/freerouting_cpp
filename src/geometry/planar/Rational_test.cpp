@@ -395,4 +395,24 @@ TEST(RationalInteropTest, DirectionGetInstanceOfRationalVector)
     EXPECT_EQ(i->y, 1);
 }
 
+
+TEST(RationalInteropTest, LineIntersectionIsARationalPoint)
+{
+    const Line stub(IntPoint(0, 62194), IntPoint(-1, 62194));
+    const Line exit_ray(IntPoint(-79167, 44569), IntPoint(-78731, 49550));
+    const std::unique_ptr<Point> corner = stub.intersection(exit_ray);
+    ASSERT_NE(dynamic_cast<const RationalPoint*>(corner.get()), nullptr);
+    EXPECT_NEAR(corner->to_float().x, -77624.23750250954, 1e-9);
+    EXPECT_DOUBLE_EQ(corner->to_float().y, 62194.0);
+    // exact on both lines, and equal to the intersection from other points and directions of the same lines
+    EXPECT_EQ(stub.side_of(*corner), Side::COLLINEAR);
+    EXPECT_EQ(exit_ray.side_of(*corner), Side::COLLINEAR);
+    const Line exit_ray_2(IntPoint(-78295, 54531), IntPoint(-79167, 44569));
+    EXPECT_TRUE(corner->equals(exit_ray_2.intersection(Line(IntPoint(7, 62194), IntPoint(9, 62194))).get()));
+    const IntPoint rounded(-77624, 62194);
+    EXPECT_FALSE(corner->equals(&rounded));
+    // parallel lines: nullptr (Java: a RationalPoint with z = 0)
+    EXPECT_EQ(stub.intersection(Line(IntPoint(0, 5), IntPoint(1, 5))), nullptr);
+}
+
 } // namespace freerouting::geometry::planar

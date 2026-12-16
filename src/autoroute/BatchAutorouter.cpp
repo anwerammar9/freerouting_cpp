@@ -254,6 +254,24 @@ void BatchAutorouter::remove_tails(board::Item::StopConnectionOption p_option)
         TIME_LIMIT_TO_PREVENT_ENDLESS_LOOP);
 }
 
+namespace {
+
+/** Port of Java Item.hasIgnoredNets(). */
+bool has_ignored_nets(const board::Item& p_item, const board::RoutingBoard& p_board)
+{
+    for (int i = 0; i < p_item.net_count(); ++i)
+    {
+        const rules::Net* net = p_board.get_rules().get_nets().get(p_item.get_net_no(i));
+        if (net != nullptr && net->get_net_class() != nullptr && net->get_net_class()->is_ignored_by_autorouter())
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 // Port of Java BatchAutorouter.getAutorouteItems(RoutingBoard board) (lines 347-433).
 // Planes first, then signal items; skips items already handled via connected set.
 std::vector<board::Item*> BatchAutorouter::get_autoroute_items_for_pass(
@@ -269,9 +287,8 @@ std::vector<board::Item*> BatchAutorouter::get_autoroute_items_for_pass(
     {
         if (current_item == nullptr) continue;
 
-        // Java: !currentItem.isRoutable() → i.e., it's a fixed endpoint (Pin/ConductionArea),
-        // not a movable trace or via.
-        if (current_item->is_trace() || current_item->is_via()) continue;
+        // Java: !currentItem.isRoutable(): pins, conduction areas and also user fixed (protected) traces and vias.
+        if (current_item->is_routable()) continue;
 
         if (handled_items.count(current_item)) continue;
 
@@ -291,8 +308,8 @@ std::vector<board::Item*> BatchAutorouter::get_autoroute_items_for_pass(
             int net_item_count =
                 static_cast<int>(p_board->get_connectable_items(current_net_no).size());
 
-            // Item is not yet fully connected AND has no ignored nets (not ported → always false)
-            if (static_cast<int>(connected_set.size()) < net_item_count)
+            if (static_cast<int>(connected_set.size()) < net_item_count
+                && !has_ignored_nets(*current_item, *p_board))
             {
                 rules::Net* net = p_board->get_rules().get_nets().get(current_net_no);
                 bool is_plane = net != nullptr && net->contains_plane();

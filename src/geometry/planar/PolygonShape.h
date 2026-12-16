@@ -100,19 +100,11 @@ public:
 
     const std::vector<std::unique_ptr<TileShape>>& split_to_convex() const override;
 
-    /**
-     * Returns the corner list of this polygon as a single-line-array TileShape
-     * (the Java `TileShape.getInstance(convexPolygon)` of
-     * `PolygonShape.splitToConvex()`). Invalid (empty) when the polygon is not
-     * convex or has fewer than three corners - Java would create an empty
-     * Simplex there.
-     */
-    std::unique_ptr<TileShape> convex_tile() const;
-
     std::string to_string() const override;
 
 private:
-    std::vector<std::unique_ptr<TileShape>> split_to_convex_recu() const;
+    /** Appends the convex pieces to p_pieces. Returns false, if the split failed (Java: null). */
+    bool split_to_convex_recu(std::vector<std::unique_ptr<TileShape>>& p_pieces) const;
 
     mutable std::shared_ptr<std::vector<std::unique_ptr<TileShape>>> precalculated_convex_pieces;
 };

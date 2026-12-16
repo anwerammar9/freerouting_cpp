@@ -69,6 +69,32 @@ bool TileShape::contains(const TileShape& p_other) const
     return true;
 }
 
+bool TileShape::is_outside(const Point& p_point) const
+{
+    const int line_count = border_line_count();
+    for (int i = 0; i < line_count; i++)
+    {
+        if (border_line(i).side_of(p_point) == Side::ON_THE_LEFT)
+        {
+            return true;
+        }
+    }
+    return line_count == 0;
+}
+
+bool TileShape::contains_inside(const Point& p_point) const
+{
+    const int line_count = border_line_count();
+    for (int i = 0; i < line_count; i++)
+    {
+        if (border_line(i).side_of(p_point) != Side::ON_THE_RIGHT)
+        {
+            return false;
+        }
+    }
+    return line_count > 0;
+}
+
 bool TileShape::contains_inside(const IntPoint& p_point) const
 {
     int line_count = border_line_count();
@@ -101,6 +127,18 @@ bool TileShape::contains(const FloatPoint& p_point, double p_tolerance) const
     for (int i = 0; i < line_count; i++)
     {
         if (border_line(i).side_of(p_point, p_tolerance) != Side::ON_THE_RIGHT)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool TileShape::contains_approx(const TileShape& p_other) const
+{
+    for (const FloatPoint& curr_corner : p_other.corner_approx_arr())
+    {
+        if (!contains(curr_corner))
         {
             return false;
         }
@@ -1185,8 +1223,8 @@ std::unique_ptr<TileShape> TileShape::translate_by(const IntVector& p_vector) co
 std::vector<Polyline> TileShape::cutout(const Polyline& p_polyline) const
 {
     std::vector<std::pair<int, int>> intersection_no = entrance_points(p_polyline);
-    const IntPoint first_corner = p_polyline.first_corner();
-    const bool first_corner_is_inside = contains_inside(first_corner);
+    const std::unique_ptr<Point> first_corner = p_polyline.corner_exact(0);
+    const bool first_corner_is_inside = first_corner != nullptr && contains_inside(*first_corner);
     if (intersection_no.empty())
     {
         // no intersections
@@ -1205,17 +1243,8 @@ std::vector<Polyline> TileShape::cutout(const Polyline& p_polyline) const
     std::unique_ptr<Point> first_intersection =
         p_polyline.arr[current_intersection_tuple.first]
             .intersection(border_line(current_intersection_tuple.second));
-    // Java compares the corners with Point.equals; IntPoint.equals compares
-    // the coordinates exactly, so the integer comparison is preferred.
-    bool first_corner_equals_intersection = false;
-    if (const auto* intersection_int_point = dynamic_cast<const IntPoint*>(first_intersection.get()))
-    {
-        first_corner_equals_intersection = (first_corner == *intersection_int_point);
-    }
-    else if (first_intersection != nullptr)
-    {
-        first_corner_equals_intersection = (first_corner.to_float() == first_intersection->to_float());
-    }
+    const bool first_corner_equals_intersection =
+        first_corner != nullptr && first_corner->equals(first_intersection.get());
     if (!first_corner_is_inside)
     {
         // calculate the outside piece at the start
@@ -1254,7 +1283,7 @@ std::vector<Polyline> TileShape::cutout(const Polyline& p_polyline) const
         bool insert_piece = false;
         for (int i = current_intersection_no_of_polyline + 1; i < next_intersection_no_of_polyline; i++)
         {
-            if (is_outside(p_polyline.corner(i)))
+            if (const auto corner = p_polyline.corner_exact(i); corner != nullptr && is_outside(*corner))
             {
                 insert_piece = true;
                 break;

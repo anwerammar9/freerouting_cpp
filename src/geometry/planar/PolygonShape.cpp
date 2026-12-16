@@ -274,7 +274,24 @@ IntBox PolygonShape::bounding_box() const
 
 IntOctagon PolygonShape::bounding_octagon() const
 {
-    return bounding_box().bounding_octagon();
+    if (corners.empty())
+    {
+        return IntOctagon::EMPTY;
+    }
+    int64_t lx = std::numeric_limits<int64_t>::max(), ly = lx, ulx = lx, llx = lx;
+    int64_t rx = std::numeric_limits<int64_t>::min(), uy = rx, lrx = rx, urx = rx;
+    for (const IntPoint& corner : corners)
+    {
+        lx = std::min(lx, corner.x);
+        ly = std::min(ly, corner.y);
+        rx = std::max(rx, corner.x);
+        uy = std::max(uy, corner.y);
+        ulx = std::min(ulx, corner.x - corner.y);
+        lrx = std::max(lrx, corner.x - corner.y);
+        llx = std::min(llx, corner.x + corner.y);
+        urx = std::max(urx, corner.x + corner.y);
+    }
+    return IntOctagon(lx, ly, rx, uy, ulx, lrx, llx, urx);
 }
 
 bool PolygonShape::intersects(const Shape& other) const
@@ -817,20 +834,25 @@ const std::vector<std::unique_ptr<TileShape>>& PolygonShape::split_to_convex() c
     if (!precalculated_convex_pieces)
     {
         g_java_random.set_seed(99);
-        precalculated_convex_pieces =
-            std::make_shared<std::vector<std::unique_ptr<TileShape>>>(split_to_convex_recu());
+        // Java returns null, when the split fails; here the list is empty then.
+        auto pieces = std::make_shared<std::vector<std::unique_ptr<TileShape>>>();
+        if (!split_to_convex_recu(*pieces))
+        {
+            pieces->clear();
+        }
+        precalculated_convex_pieces = std::move(pieces);
     }
     return *precalculated_convex_pieces;
 }
 
 // --------------------------------------------------------------------------
 
-std::vector<std::unique_ptr<TileShape>> PolygonShape::split_to_convex_recu() const
+bool PolygonShape::split_to_convex_recu(std::vector<std::unique_ptr<TileShape>>& p_pieces) const
 {
     int n = static_cast<int>(corners.size());
     if (n == 0)
     {
-        return {};
+        return false;
     }
 
     int start_corner_no = g_java_random.next_int(n);
@@ -853,23 +875,18 @@ std::vector<std::unique_ptr<TileShape>> PolygonShape::split_to_convex_recu() con
         start_corner_no = (start_corner_no + 1) % n;
     }
 
-    std::vector<std::unique_ptr<TileShape>> result;
     if (concave_corner_no < 0)
     {
-        // Java PolygonShape.splitToConvex(): the convex polygon is converted to
-        // a TileShape via TileShape.getInstance(corners).
-        std::unique_ptr<TileShape> tile = convex_tile();
-        if (tile != nullptr)
-        {
-            result.push_back(std::move(tile));
-        }
-        return result;
+        // Java: no concave corner found, TileShape.getInstance(piece.corners). Degenerate pieces (an empty or a line
+        // shape from rounded division points) stay in the result; they do not make the split fail (Issue367).
+        p_pieces.push_back(TileShape::get_instance(corners));
+        return true;
     }
 
     DivisionPoint d(corners, concave_corner_no);
     if (!d.found)
     {
-        return {};
+        return false;
     }
 
     IntPoint projection_rounded = d.projection.round();
@@ -904,33 +921,7 @@ std::vector<std::unique_ptr<TileShape>> PolygonShape::split_to_convex_recu() con
     }
     PolygonShape last_piece(last_arr);
 
-    auto c1 = first_piece.split_to_convex_recu();
-    auto c2 = last_piece.split_to_convex_recu();
-
-    if (c1.empty() || c2.empty())
-    {
-        return {};
-    }
-    result.reserve(c1.size() + c2.size());
-    for (auto& p : c1) result.push_back(std::move(p));
-    for (auto& p : c2) result.push_back(std::move(p));
-    return result;
-}
-
-std::unique_ptr<TileShape> PolygonShape::convex_tile() const
-{
-    // Java PolygonShape.splitToConvex() ends with
-    // `TileShape.getInstance(currentPiece.corners)`, which builds the Simplex
-    // from the directed corner lines: every corner must be convex (all other
-    // points of the shape on the right of the directed line to the next corner).
-    // This port asks is_convex() instead of reproducing the degenerate lines
-    // Java produces for a concave piece.
-    // A two corner polygon (a line) goes through getInstance as well, like in Java.
-    if (corners.size() < 2 || (corners.size() > 2 && !is_convex()))
-    {
-        return nullptr;
-    }
-    return TileShape::get_instance(corners);
+    return first_piece.split_to_convex_recu(p_pieces) && last_piece.split_to_convex_recu(p_pieces);
 }
 
 // --------------------------------------------------------------------------

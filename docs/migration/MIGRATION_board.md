@@ -493,3 +493,14 @@ undo stack). The C++ owner rule, by site:
   vias do not own their padstack (the board library does); tests that build padstacks by hand need their own owner.
 - Tests: `RoutingBoardOwnershipTest.*` (a counting trace subclass). LSan on Issue143/026/558: no leak left.
   BBD_Mars-64 max RSS 958 MB -> 58 MB, SES unchanged.
+
+## T610a: routes identical to Java on the sweep boards (2026-12-16)
+- Pull tight, shove, forced pad, via optimizer, trace split/combine/normalize compare exact corners (gotcha 41). The
+  keep point of `PullTightAlgo` is an exact `Point`.
+- `PullTightAlgoAnyAngle`: the end "bend" case copied one line too many; `skip_short_segment` and the non-IntPoint
+  corner handling of `reduce_corners` are ported.
+- `ObstacleArea::tile_shape_count` is the number of tree shapes (large areas are divided into sections). Before, a copper
+  area had contacts only in its first section. Test: `AreaContactsTest` against Java 2.1 golden files in
+  `tests/data/expected/area_contacts/`.
+- `BasicBoard::check_trace_shape`: a foreign trace at a tie pin (a pin with several nets) is no obstacle where the
+  overlap lies inside the pin shape. Tests: `ShapeSearchTreeTiePinTest.CheckTraceShape*` (Issue433-my-board).
