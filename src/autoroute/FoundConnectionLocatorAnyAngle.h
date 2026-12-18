@@ -20,7 +20,7 @@ public:
     ~FoundConnectionLocatorAnyAngle() override = default;
 
 protected:
-    std::vector<geometry::planar::FloatPoint> calculate_next_trace_corners() override;
+    std::vector<NextCorner> calculate_next_trace_corners() override;
 
 private:
     /** The tolerance used for the clearance correction of the visibility range. */
@@ -71,6 +71,12 @@ private:
         double p_dist,
         const std::optional<geometry::planar::FloatPoint>& p_to_corner,
         const std::optional<geometry::planar::FloatPoint>& p_next_corner);
+
+    /**
+     * Set by right/left_turn_next_corner: true when the returned corner is p_from_corner itself
+     * (Java returns the same object, which calculate_next_trace_corners compares by reference).
+     */
+    bool turn_result_is_from_corner_ = false;
 
     /**
      * Calculates the right tangential line from p_from_point and the left

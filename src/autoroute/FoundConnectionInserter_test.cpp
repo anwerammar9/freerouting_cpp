@@ -100,7 +100,7 @@ AutorouteControl make_ctrl(int p_net_no)
 class TestLocator : public FoundConnectionLocator
 {
 public:
-    std::vector<geometry::planar::FloatPoint> calculate_next_trace_corners() override
+    std::vector<NextCorner> calculate_next_trace_corners() override
     {
         return {};
     }

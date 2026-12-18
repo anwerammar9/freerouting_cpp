@@ -39,7 +39,7 @@ public:
                                               const geometry::planar::FloatPoint& p_to_point);
 
 protected:
-    std::vector<geometry::planar::FloatPoint> calculate_next_trace_corners() override;
+    std::vector<NextCorner> calculate_next_trace_corners() override;
 };
 
 } // namespace autoroute

@@ -190,3 +190,9 @@ Effect: every `offset_shapes` / `lines are parallel` warning gone on Issue026; I
 - `Area::contains_point(Point)` is Java `contains(Point)`: border included, rational points exact.
   `contains(FloatPoint)` excludes the border. The border of a polygon hole is not part of the area. Difference left: a
   rectangular hole is a `PolygonShape` here (Java: `IntBox`, whose border is part of the area).
+## T610e: intersection result type (2026-12-18)
+- `TileShape::intersection_of` keeps the result type of Java's double dispatch and does not simplify it: box ∩ box is
+  an `IntBox`, any other box/octagon pair is an `IntOctagon`, and a pair with a `Simplex` is a `Simplex`. The old code
+  simplified the result, so a degenerate octagon ∩ box became a `Simplex`, whose nearest point is a non-integer end
+  instead of the integer octagon corner (Natural_Tone_Preamp net 54). The duplicate `intersection_by_type` was removed
+  and its callers use `intersection_of`.

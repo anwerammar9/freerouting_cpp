@@ -60,6 +60,18 @@ public:
         CompleteExpansionRoom* next_room = nullptr;
     };
 
+    /**
+     * A corner of calculate_next_trace_corners(). Java compares each corner with the previous one by
+     * reference (`currentNextCorner != prevCorner`): only the object current_from_point itself
+     * (is_current_from_point) is skipped; a new corner with the same coordinates is appended and
+     * moves previous_from_point, which the any angle locator reads.
+     */
+    struct NextCorner
+    {
+        geometry::planar::FloatPoint point;
+        bool is_current_from_point = false;
+    };
+
     virtual ~FoundConnectionLocator() = default;
 
     /** The new items implementing the found connection. */
@@ -142,7 +154,7 @@ protected:
      * completed. Port of Java
      * FoundConnectionLocator.calculateNextTraceCorners().
      */
-    virtual std::vector<geometry::planar::FloatPoint> calculate_next_trace_corners() = 0;
+    virtual std::vector<NextCorner> calculate_next_trace_corners() = 0;
 
     /**
      * Calculates the next trace of the connection under construction.
@@ -153,9 +165,11 @@ protected:
     /**
      * Adjusts the start corner, so that a trace starting at this corner is
      * completely contained in the start room. Port of Java
-     * FoundConnectionLocator.adjustStartCorner().
+     * FoundConnectionLocator.adjustStartCorner(). Empty where Java returns currentFromPoint itself:
+     * the caller compares the result by reference, so a computed corner counts as moved even if
+     * it has the coordinates of current_from_point.
      */
-    geometry::planar::FloatPoint adjust_start_corner() const;
+    std::optional<geometry::planar::FloatPoint> adjust_start_corner() const;
 
     /**
      * Creates a list of doors by backtracking from the destination door to the

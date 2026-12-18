@@ -155,6 +155,40 @@ TEST(ShoveTraceAlgoSpringOverTest, ObstacleIsWrappedInCounterClockSense)
     }
 }
 
+TEST(ShoveTraceAlgoSpringOverTest, BoxObstacleIsWrappedAlongItsEnlargedOctagon)
+{
+    // Java springOver enlarges the obstacle shape (TileShape.enlarge), it does not offset it: the
+    // IntBox of a square keepout becomes an octagon, so the wrap cuts the box corners at 45 degree.
+    auto board = make_routing_board();
+    auto area = std::make_unique<ObstacleArea>(
+        std::make_shared<geometry::planar::PolygonArea>(std::vector<IntPoint>{
+            IntPoint(4000, 4000), IntPoint(6000, 4000), IntPoint(6000, 6000), IntPoint(4000, 6000)}),
+        0, geometry::planar::IntVector(0, 0), 0.0, false, std::vector<int>{}, 1, board->generate_item_id(), 0,
+        "keepout", FixedState::NOT_FIXED, board.get());
+    board->get_search_tree_manager()->insert(area.get());
+    board->add_item(std::move(area));
+    ShoveTraceAlgo algo(board.get());
+    const Polyline polyline = Polyline::from_corners({IntPoint(2000, 5000), IntPoint(8000, 5000)});
+
+    const ShoveTraceAlgo::SpringOverResult result =
+        algo.spring_over(polyline, 50, 0, {1}, 1, true, 20, nullptr);
+
+    ASSERT_TRUE(result.changed);
+    ASSERT_TRUE(result.polyline.has_value());
+    // Enlarged in 2 steps, by 51 + 13 and by 13 (half width + 1, half of the clearance 26 with the
+    // safety margin): 3923 = 4000 - 77; the diagonals move by round(sqrt2 * 64) + round(sqrt2 * 13)
+    // = 109, so x + y = 8000 - 109 = 7891 at the lower left. With offset the corners would be
+    // (3923, 3923) and (6077, 3923).
+    const std::vector<IntPoint> expected{IntPoint(2000, 5000), IntPoint(3923, 5000), IntPoint(3923, 3968),
+                                         IntPoint(3968, 3923), IntPoint(6032, 3923), IntPoint(6077, 3968),
+                                         IntPoint(6077, 5000), IntPoint(8000, 5000)};
+    ASSERT_EQ(result.polyline->corner_count(), static_cast<int>(expected.size()));
+    for (int i = 0; i < result.polyline->corner_count(); i++)
+    {
+        EXPECT_EQ(result.polyline->corner(i), expected[i]) << "corner " << i;
+    }
+}
+
 TEST(ShoveTraceAlgoSpringOverTest, ZeroRecursionDepthFailsForTheObstacle)
 {
     auto board = make_routing_board();

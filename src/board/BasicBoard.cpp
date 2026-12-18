@@ -152,7 +152,7 @@ bool BasicBoard::check_trace_shape(const geometry::planar::TileShape& p_shape,
                         break;
                     }
                     intersection =
-                        geometry::planar::TileShape::intersection_by_type(p_shape, *obstacle_trace_shape);
+                        geometry::planar::TileShape::intersection_of(p_shape, *obstacle_trace_shape);
                 }
                 const geometry::planar::TileShape* pin_shape =
                     curr_contact_pin->get_tile_shape(p_layer - curr_contact_pin->first_layer());

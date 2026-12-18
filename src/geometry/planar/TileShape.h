@@ -324,22 +324,12 @@ public:
     static std::unique_ptr<TileShape> get_instance(const std::vector<Line>& p_line_arr);
 
     /**
-     * Returns the intersection of p_first and p_second, simplified to the
-     * simplest physical representation. The C++ port of the Java
-     * TileShape.intersection(TileShape) family, which dispatches on the
-     * runtime types of both operands; the Simplex based computation produces
-     * the same geometry for all concrete tile types and the result is
-     * simplified to the concrete type afterwards.
+     * The port of Java TileShape.intersection(TileShape), with the result type of its double
+     * dispatch, not simplified: IntBox x IntBox is an IntBox, any other IntBox/IntOctagon pair an
+     * IntOctagon, and a pair with a Simplex a Simplex. The type matters wherever Java dispatches on
+     * it again (cutout, contains) and for degenerate results (integer octagon corners).
      */
     static std::unique_ptr<TileShape> intersection_of(const TileShape& p_first, const TileShape& p_second);
-
-    /**
-     * The intersection with the result type of the Java double dispatch, not simplified:
-     * IntBox x IntBox is an IntBox, any other IntBox/IntOctagon pair an IntOctagon, and a pair
-     * with a Simplex a Simplex. The type matters wherever Java dispatches on it again
-     * (e.g. cutout, contains).
-     */
-    static std::unique_ptr<TileShape> intersection_by_type(const TileShape& p_first, const TileShape& p_second);
 
     /**
      * Creates a TileShape from the corners of a convex IntPoint polygon.

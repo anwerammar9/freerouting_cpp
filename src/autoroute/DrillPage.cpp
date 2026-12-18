@@ -213,7 +213,7 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
         if (!prev_obstacle_shape->contains(*current_obstacle_shape))
         {
             std::unique_ptr<TileShape> current_cutout_shape =
-                TileShape::intersection_by_type(*current_obstacle_shape, shape);
+                TileShape::intersection_of(*current_obstacle_shape, shape);
             if (current_cutout_shape != nullptr && current_cutout_shape->dimension() == 2)
             {
                 cutout_shapes.push_back(std::move(current_cutout_shape));

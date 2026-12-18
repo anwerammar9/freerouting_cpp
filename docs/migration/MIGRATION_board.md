@@ -513,3 +513,10 @@ undo stack). The C++ owner rule, by site:
   translation may round differently.
 - `ShoveTraceAlgo`: a shape outside the board reports the `BoardOutline` as failing obstacle; spring over rejects it.
 - `Item::nets_equal` ignores the net order like Java `netsEqual`.
+## T610e: spring over with enlarge (2026-12-18)
+- `ShoveTraceAlgo::spring_over` uses `enlarge`, not `offset`, for the obstacle shape (Java `enlarge`). For an `IntBox`,
+  for example a rectangular pad or an obstacle area, `enlarge` is the offset of its bounding octagon, so the corners are cut.
+  A `Simplex` is clipped to its enlarged bounding octagon. With `offset` the trace went around square corners
+  (CNH_Functional_Tester_1, Issue555-CNH, Issue178). Test:
+  `ShoveTraceAlgoSpringOverTest.BoxObstacleIsWrappedAlongItsEnlargedOctagon`. All 28 Java `.enlarge(` call sites were
+  checked: no other headless port uses `offset`.

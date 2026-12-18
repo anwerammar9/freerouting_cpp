@@ -753,10 +753,12 @@ ShoveTraceAlgo::SpringOverResult ShoveTraceAlgo::spring_over(const geometry::pla
         return result;
     }
 
+    // Java enlarge, not offset: an IntBox (a rectangular pad) becomes an octagon with cut corners and
+    // a Simplex is clipped to its enlarged bounding octagon, so the spring over path differs.
     std::unique_ptr<geometry::planar::TileShape> offset_shape;
     if (search_tree->is_clearance_compensation_used())
     {
-        offset_shape = obstacle_shape->offset(p_half_width + 1);
+        offset_shape = obstacle_shape->enlarge(p_half_width + 1);
     }
     else
     {
@@ -764,10 +766,10 @@ ShoveTraceAlgo::SpringOverResult ShoveTraceAlgo::spring_over(const geometry::pla
         const int offset = p_half_width + 1;
         const double half_cl_offset =
             0.5 * board_->clearance_value(found_obstacle->get_clearance_class(), p_cl_type, p_layer);
-        offset_shape = obstacle_shape->offset(offset + half_cl_offset);
+        offset_shape = obstacle_shape->enlarge(offset + half_cl_offset);
         if (offset_shape != nullptr)
         {
-            offset_shape = offset_shape->offset(half_cl_offset);
+            offset_shape = offset_shape->enlarge(half_cl_offset);
         }
     }
     if (offset_shape == nullptr)

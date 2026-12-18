@@ -52,9 +52,10 @@ bool is_trace_net(int p_net_no)
 
 } // namespace
 
-std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_corners()
+std::vector<FoundConnectionLocator::NextCorner> FoundConnectionLocator45Degree::calculate_next_trace_corners()
 {
-    std::vector<FloatPoint> result;
+    // All corners are new objects in Java, none is skipped as currentFromPoint itself.
+    std::vector<NextCorner> result;
 
     if (current_to_door_index_ > current_target_door_index_)
     {
@@ -134,10 +135,10 @@ std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_cor
         bool horizontal_first =
             calc_horizontal_first_from_door(current_from_info.door, current_from_point_, nearest_room_point);
         nearest_room_point = round_to_integer(nearest_room_point);
-        result.push_back(
+        result.push_back(NextCorner{
             calculate_additional_corner(current_from_point_, nearest_room_point, horizontal_first,
-                                        angle_restriction_));
-        result.push_back(nearest_room_point);
+                                        angle_restriction_)});
+        result.push_back(NextCorner{nearest_room_point});
         current_from_point_ = nearest_room_point;
     }
     else
@@ -167,8 +168,8 @@ std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_cor
         {
             add_corner = calculate_additional_corner(current_from_point_, nearest_point, false, angle_restriction_);
         }
-        result.push_back(add_corner);
-        result.push_back(nearest_point);
+        result.push_back(NextCorner{add_corner});
+        result.push_back(NextCorner{nearest_point});
         ++current_to_door_index_;
         if (is_trace_net(ctrl_->net_no))
         {
@@ -255,9 +256,9 @@ std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_cor
     nearest_to_door_point = round_to_integer(nearest_to_door_point);
     bool horizontal_first =
         calc_horizontal_first_to_door(current_to_info.door, current_from_point_, nearest_to_door_point);
-    result.push_back(calculate_additional_corner(current_from_point_, nearest_to_door_point, horizontal_first,
-                                                 angle_restriction_));
-    result.push_back(nearest_to_door_point);
+    result.push_back(NextCorner{calculate_additional_corner(current_from_point_, nearest_to_door_point,
+                                                            horizontal_first, angle_restriction_)});
+    result.push_back(NextCorner{nearest_to_door_point});
     ++current_to_door_index_;
     if (is_trace_net(ctrl_->net_no))
     {

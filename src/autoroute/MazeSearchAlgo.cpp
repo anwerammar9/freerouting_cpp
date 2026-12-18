@@ -429,7 +429,7 @@ bool MazeSearchAlgo::init(const board::ItemSet& p_start_items,
             // exact shapes (T611f: the bounding box intersection moved the start point of a diagonal
             // trace segment off the segment).
             const std::unique_ptr<TileShape> connection_part =
-                TileShape::intersection_by_type(*connection_shape, current_room->get_shape_tile());
+                TileShape::intersection_of(*connection_shape, current_room->get_shape_tile());
             const auto* connection_octagon = dynamic_cast<const geometry::planar::IntOctagon*>(connection_part.get());
             if (connection_part == nullptr
                 || (connection_octagon != nullptr ? *connection_octagon == geometry::planar::IntOctagon::EMPTY

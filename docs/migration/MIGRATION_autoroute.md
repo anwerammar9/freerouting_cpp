@@ -1293,3 +1293,11 @@ room and door created for an `AutorouteEngine` is freed with that engine, never 
 ## T610d: exact corners in rooms and doors (2026-12-17)
 - `SortedRoomNeighbours` compares exact neighbour corners; `ExpansionDoor::calc_door_line_segment` tests the exact door
   corners (a rounded corner could move into a room, which lost the diagonal of the door).
+## T610e: reference equality in the found connection locator (2026-12-18)
+- Java `FoundConnectionLocator` compares points with `!=`/`==` on the objects. A next corner is skipped only when it
+  *is* `currentFromPoint` (the same object), and `adjustStartCorner` adds no corner when it returns `currentFromPoint`
+  itself. A value comparison also dropped a new corner that happens to equal the from point. The C++ marks these
+  corners instead: `NextCorner::is_current_from_point`, `adjust_start_corner` returns `std::nullopt`, and the any angle
+  turn helpers set `turn_result_is_from_corner_`. Test:
+  `FoundConnectionLocatorTest.NextCornersAreSkippedOnlyWhenTheyAreTheCurrentFromPointItself`. The any angle path is
+  tested by this test only, not on a board.

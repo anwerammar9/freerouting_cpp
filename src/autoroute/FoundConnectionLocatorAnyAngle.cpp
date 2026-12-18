@@ -34,9 +34,9 @@ bool is_trace_net(int p_net_no)
 
 } // namespace
 
-std::vector<FloatPoint> FoundConnectionLocatorAnyAngle::calculate_next_trace_corners()
+std::vector<FoundConnectionLocator::NextCorner> FoundConnectionLocatorAnyAngle::calculate_next_trace_corners()
 {
-    std::vector<FloatPoint> result;
+    std::vector<NextCorner> result;
     if (current_to_door_index_ >= current_target_door_index_)
     {
         if (current_to_door_index_ == current_target_door_index_)
@@ -57,7 +57,7 @@ std::vector<FloatPoint> FoundConnectionLocatorAnyAngle::calculate_next_trace_cor
             }
             FloatPoint nearest_point = nearest_point_exact->to_float();
             ++current_to_door_index_;
-            result.push_back(nearest_point);
+            result.push_back(NextCorner{nearest_point});
         }
         return result;
     }
@@ -99,7 +99,7 @@ std::vector<FloatPoint> FoundConnectionLocatorAnyAngle::calculate_next_trace_cor
         {
             // The door is completely passed.
             ++current_to_door_index_;
-            result.push_back(current_from_point_);
+            result.push_back(NextCorner{current_from_point_, true});
             return result;
         }
     }
@@ -116,6 +116,9 @@ std::vector<FloatPoint> FoundConnectionLocatorAnyAngle::calculate_next_trace_cor
     int right_ind = new_door_ind;
     int current_door_ind = current_to_door_index_ + 1;
     std::optional<FloatPoint> result_corner;
+    // Java `resultCorner != this.currentFromPoint` compares references: only the from corner returned
+    // by left/right_turn_next_corner is currentFromPoint itself.
+    bool result_corner_is_current_from = false;
 
     // construct a maximum length straight line through the doors
 
@@ -154,12 +157,14 @@ std::vector<FloatPoint> FoundConnectionLocatorAnyAngle::calculate_next_trace_cor
                 new_door_ind = left_ind;
                 result_corner = left_turn_next_corner(current_from_point_, trace_halfwidth_max, door_left_corner,
                                                       door_right_corner);
+                result_corner_is_current_from = turn_result_is_from_corner_;
             }
             else
             {
                 new_door_ind = right_ind;
                 result_corner = right_turn_next_corner(current_from_point_, trace_halfwidth_max, door_right_corner,
                                                        door_left_corner);
+                result_corner_is_current_from = turn_result_is_from_corner_;
             }
             break;
         }
@@ -206,7 +211,7 @@ std::vector<FloatPoint> FoundConnectionLocatorAnyAngle::calculate_next_trace_cor
                 logger::FRLogger::instance().trace(
                     "FoundConnectionLocatorAnyAngle::calculate_next_trace_corners: next door passed unexpected");
                 ++current_to_door_index_;
-                result.push_back(current_from_point_);
+                result.push_back(NextCorner{current_from_point_, true});
                 return result;
             }
         }
@@ -220,6 +225,7 @@ std::vector<FloatPoint> FoundConnectionLocatorAnyAngle::calculate_next_trace_cor
                 new_door_ind = right_ind + 1;
                 result_corner = right_turn_next_corner(current_from_point_, trace_halfwidth_max, door_right_corner,
                                                        next_left_corner);
+                result_corner_is_current_from = turn_result_is_from_corner_;
                 break;
             }
 
@@ -229,6 +235,7 @@ std::vector<FloatPoint> FoundConnectionLocatorAnyAngle::calculate_next_trace_cor
                 new_door_ind = left_ind + 1;
                 result_corner = left_turn_next_corner(current_from_point_, trace_halfwidth_max, door_left_corner,
                                                       next_right_corner);
+                result_corner_is_current_from = turn_result_is_from_corner_;
                 break;
             }
         }
@@ -295,6 +302,7 @@ std::vector<FloatPoint> FoundConnectionLocatorAnyAngle::calculate_next_trace_cor
         }
         FloatPoint nearest_point = nearest_point_exact->to_float();
         result_corner = nearest_point;
+        result_corner_is_current_from = false;
         if (left_tangent_point && nearest_point.side_of(current_from_point_, *left_tangent_point) == Side::ON_THE_LEFT)
         {
             // The nearest target point is to the left of the visible range, add another corner
@@ -307,6 +315,7 @@ std::vector<FloatPoint> FoundConnectionLocatorAnyAngle::calculate_next_trace_cor
             if (current_corner)
             {
                 result_corner = current_corner;
+                result_corner_is_current_from = false;
                 end_of_trace = false;
             }
         }
@@ -323,6 +332,7 @@ std::vector<FloatPoint> FoundConnectionLocatorAnyAngle::calculate_next_trace_cor
             if (current_corner)
             {
                 result_corner = current_corner;
+                result_corner_is_current_from = false;
                 end_of_trace = false;
             }
         }
@@ -394,13 +404,14 @@ std::vector<FloatPoint> FoundConnectionLocatorAnyAngle::calculate_next_trace_cor
     if (corrected_result)
     {
         result_corner = corrected_result;
+        result_corner_is_current_from = false;
         new_door_ind = std::max(corrected_door_ind, current_to_door_index_);
     }
 
     current_to_door_index_ = new_door_ind;
-    if (result_corner && !(*result_corner == current_from_point_))
+    if (result_corner && !result_corner_is_current_from)
     {
-        result.push_back(*result_corner);
+        result.push_back(NextCorner{*result_corner});
     }
     if (is_trace_net(ctrl_->net_no))
     {
@@ -462,8 +473,10 @@ std::optional<FloatPoint> FoundConnectionLocatorAnyAngle::right_turn_next_corner
     const std::optional<FloatPoint>& p_to_corner,
     const std::optional<FloatPoint>& p_next_corner)
 {
+    turn_result_is_from_corner_ = false;
     if (!p_to_corner || !p_next_corner)
     {
+        turn_result_is_from_corner_ = true;
         return p_from_corner;
     }
     std::optional<FloatPoint> current_tangential_point =
@@ -472,6 +485,7 @@ std::optional<FloatPoint> FoundConnectionLocatorAnyAngle::right_turn_next_corner
     {
         logger::FRLogger::instance().trace(
             "FoundConnectionLocatorAnyAngle::right_turn_next_corner: left tangential point is null");
+        turn_result_is_from_corner_ = true;
         return p_from_corner;
     }
     const FloatLine first_line(p_from_corner, *current_tangential_point);
@@ -480,6 +494,7 @@ std::optional<FloatPoint> FoundConnectionLocatorAnyAngle::right_turn_next_corner
     {
         logger::FRLogger::instance().trace(
             "FoundConnectionLocatorAnyAngle::right_turn_next_corner: right tangential point is null");
+        turn_result_is_from_corner_ = true;
         return p_from_corner;
     }
     FloatLine second_line(*p_to_corner, *current_tangential_point);
@@ -493,8 +508,10 @@ std::optional<FloatPoint> FoundConnectionLocatorAnyAngle::left_turn_next_corner(
     const std::optional<FloatPoint>& p_to_corner,
     const std::optional<FloatPoint>& p_next_corner)
 {
+    turn_result_is_from_corner_ = false;
     if (!p_to_corner || !p_next_corner)
     {
+        turn_result_is_from_corner_ = true;
         return p_from_corner;
     }
     std::optional<FloatPoint> current_tangential_point =
@@ -503,6 +520,7 @@ std::optional<FloatPoint> FoundConnectionLocatorAnyAngle::left_turn_next_corner(
     {
         logger::FRLogger::instance().trace(
             "FoundConnectionLocatorAnyAngle::left_turn_next_corner: right tangential point is null");
+        turn_result_is_from_corner_ = true;
         return p_from_corner;
     }
     const FloatLine first_line(p_from_corner, *current_tangential_point);
@@ -511,6 +529,7 @@ std::optional<FloatPoint> FoundConnectionLocatorAnyAngle::left_turn_next_corner(
     {
         logger::FRLogger::instance().trace(
             "FoundConnectionLocatorAnyAngle::left_turn_next_corner: left tangential point is null");
+        turn_result_is_from_corner_ = true;
         return p_from_corner;
     }
     FloatLine second_line(*p_to_corner, *current_tangential_point);

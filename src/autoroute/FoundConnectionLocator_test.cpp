@@ -592,3 +592,61 @@ TEST(FoundConnectionLocator45DegreeTest, HorizontalFirstUsesTheExactDiagonalDoor
     EXPECT_FALSE(fr::autoroute::FoundConnectionLocator45Degree::calc_horizontal_first_from_door(
         &door, fp::FloatPoint(0, 0), fp::FloatPoint(3, 1)));
 }
+
+namespace {
+
+/** Returns scripted corner lists and records previous_from_point_ at every call. */
+class ScriptedLocator : public fr::autoroute::FoundConnectionLocator
+{
+public:
+    explicit ScriptedLocator(const fr::autoroute::AutorouteControl& p_control)
+    {
+        ctrl_ = &p_control;
+        current_from_point_ = fp::FloatPoint(0, 0);
+        previous_from_point_ = current_from_point_;
+    }
+
+    std::vector<NextCorner> calculate_next_trace_corners() override
+    {
+        previous_at_call.push_back(previous_from_point_);
+        if (next_ >= script.size())
+        {
+            return {};
+        }
+        return script[next_++];
+    }
+
+    ResultItem next_trace() { return calculate_next_trace(false, true); }
+
+    std::vector<std::vector<NextCorner>> script;
+    std::vector<fp::FloatPoint> previous_at_call;
+
+private:
+    size_t next_ = 0;
+};
+
+} // namespace
+
+TEST(FoundConnectionLocatorTest, NextCornersAreSkippedOnlyWhenTheyAreTheCurrentFromPointItself)
+{
+    // Java calculateNextTrace compares the corners with `!=` (references): the any angle locator
+    // returns this.currentFromPoint itself for a passed door, which is skipped, but a new corner
+    // with the coordinates of the current point is appended and moves previousFromPoint, which
+    // the scalar products of FoundConnectionLocatorAnyAngle read.
+    fr::autoroute::AutorouteControl control = make_control();
+    ScriptedLocator locator(control);
+    using NextCorner = fr::autoroute::FoundConnectionLocator::NextCorner;
+    locator.script = {{NextCorner{fp::FloatPoint(10, 0)}},
+                      {NextCorner{fp::FloatPoint(10, 0), true}},
+                      {NextCorner{fp::FloatPoint(10, 0)}}};
+
+    const fr::autoroute::FoundConnectionLocator::ResultItem trace = locator.next_trace();
+
+    ASSERT_EQ(locator.previous_at_call.size(), 4u);
+    EXPECT_EQ(locator.previous_at_call[1], fp::FloatPoint(0, 0));
+    EXPECT_EQ(locator.previous_at_call[2], fp::FloatPoint(0, 0)); // the current point itself: skipped
+    EXPECT_EQ(locator.previous_at_call[3], fp::FloatPoint(10, 0)); // same coordinates, new corner
+    ASSERT_EQ(trace.corners.size(), 2u);
+    EXPECT_EQ(trace.corners[0], fp::IntPoint(0, 0));
+    EXPECT_EQ(trace.corners[1], fp::IntPoint(10, 0));
+}

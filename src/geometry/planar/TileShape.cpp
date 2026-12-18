@@ -414,37 +414,28 @@ std::vector<FloatPoint> TileShape::nearest_relative_outside_locations(const Tile
     return translate_coors;
 }
 
-std::unique_ptr<TileShape> TileShape::intersection_by_type(const TileShape& p_first, const TileShape& p_second)
+std::unique_ptr<TileShape> TileShape::intersection_of(const TileShape& p_first, const TileShape& p_second)
 {
+    // Java TileShape.intersection(TileShape) dispatches on both types: IntBox with IntBox is an
+    // IntBox, IntBox/IntOctagon with IntOctagon an IntOctagon (normalized), and with a Simplex a
+    // Simplex of the reduced line set, never simplified. The type matters for degenerate results:
+    // an IntOctagon keeps its integer corners (Natural_Tone_Preamp net 54: the nearest point of a
+    // one unit wide octagon target is its corner, of the Simplex the exact non integer end).
     const auto* first_box = dynamic_cast<const IntBox*>(&p_first);
     const auto* second_box = dynamic_cast<const IntBox*>(&p_second);
+    const auto* first_octagon = dynamic_cast<const IntOctagon*>(&p_first);
+    const auto* second_octagon = dynamic_cast<const IntOctagon*>(&p_second);
     if (first_box != nullptr && second_box != nullptr)
     {
         return std::make_unique<IntBox>(first_box->intersection(*second_box));
     }
-    const bool first_is_oct = first_box != nullptr || dynamic_cast<const IntOctagon*>(&p_first) != nullptr;
-    const bool second_is_oct = second_box != nullptr || dynamic_cast<const IntOctagon*>(&p_second) != nullptr;
-    if (first_is_oct && second_is_oct)
+    if ((first_box != nullptr || first_octagon != nullptr) && (second_box != nullptr || second_octagon != nullptr))
     {
-        return std::make_unique<IntOctagon>(p_first.bounding_octagon().intersection(p_second.bounding_octagon()));
+        const IntOctagon first = first_octagon != nullptr ? *first_octagon : first_box->to_IntOctagon();
+        const IntOctagon second = second_octagon != nullptr ? *second_octagon : second_box->to_IntOctagon();
+        return std::make_unique<IntOctagon>(first.intersection(second));
     }
     return std::make_unique<Simplex>(p_first.to_Simplex().intersection(p_second.to_Simplex()));
-}
-
-std::unique_ptr<TileShape> TileShape::intersection_of(const TileShape& p_first, const TileShape& p_second)
-{
-    Simplex result = p_first.to_Simplex().intersection(p_second.to_Simplex());
-    // Java Simplex.intersection() returns the Simplex of the reduced line set
-    // without simplifying it. Simplifying a 0 or 1 dimensional result would
-    // convert it into a degenerate regular shape, because Simplex::simplify()
-    // only checks the 45 degree multiples of the border lines and not the
-    // dimension, so a valid segment would be reported as an empty octagon.
-    // Only 2 dimensional results are converted to the cheaper regular shape.
-    if (result.dimension() == 2)
-    {
-        return result.simplify();
-    }
-    return std::make_unique<Simplex>(std::move(result));
 }
 
 bool TileShape::contains_on_border(const IntPoint& p_point) const

@@ -342,7 +342,7 @@ std::unique_ptr<geometry::planar::TileShape> ExpansionDoor::get_shape_tile() con
     if (!first_room_ || !second_room_)
         return std::make_unique<fp::IntBox>(fp::IntBox::EMPTY);
 
-    return fp::TileShape::intersection_by_type(first_room_->get_shape_tile(), second_room_->get_shape_tile());
+    return fp::TileShape::intersection_of(first_room_->get_shape_tile(), second_room_->get_shape_tile());
 }
 
 int ExpansionDoor::maze_search_element_count() const
@@ -576,7 +576,7 @@ TargetItemExpansionDoor::TargetItemExpansionDoor(CompleteExpansionRoom* p_room, 
         const geometry::planar::TileShape* item_shape = p_item->get_tree_shape(*p_tree, p_tree_entry_no);
         if (item_shape != nullptr)
         {
-            shape_tile_ = geometry::planar::TileShape::intersection_by_type(*item_shape, p_room->get_shape_tile());
+            shape_tile_ = geometry::planar::TileShape::intersection_of(*item_shape, p_room->get_shape_tile());
             shape_ = shape_tile_->bounding_box();
         }
     }

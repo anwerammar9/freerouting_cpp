@@ -1142,6 +1142,23 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     rectangular hole of a copper area is a `PolygonShape` (Java `IntBox`), so its border is not part of the area.
     ctest 1454, parity 5/5, run_tests pass. T610 sweep: 52 of 54 identical; the two bm11 copies hit the 60 s limit
     (T610b) and are identical without it.
+- [ ] T610e | deps: T610c, T610d | Boards that still differ after T610d with fixed work (T610c)
+  - result (2026-12-18, in progress): found by tracing Java and C++ side by side, each one a faithful port fix:
+    `ShoveTraceAlgo::spring_over` used `offset` where Java uses `enlarge` (an `IntBox` obstacle is wrapped along its
+    enlarged bounding octagon; CNH_Functional_Tester_1, Issue555-CNH, Issue178); `FoundConnectionLocator` compared
+    corners by value where Java compares references (`NextCorner::is_current_from_point`, `adjust_start_corner`
+    returns `std::nullopt`); `TileShape::intersection_of` simplified the result where Java keeps the type of its
+    double dispatch (a degenerate octagon became a `Simplex` with a non-integer nearest point; Natural_Tone_Preamp).
+    The duplicate `intersection_by_type` was removed. 3 new gtests, each fails on the old code. ctest 1457, parity
+    5/5, run_tests pass.
+  - not a port error: Issue269-z10_module. Pull-tight does not converge after the R204-2 fanout and builds a staircase
+    of 1-4 unit pieces until `TIME_LIMIT_TO_PREVENT_ENDLESS_LOOP` (1000 ms). C++ builds the same steps, but each takes
+    about 64 ms against Java's 40 ms. Java itself gives 111 or 117 items, with or without TRACE logging, so this board
+    depends on timing in both routers. Issue145-smoothieboard: two Java runs give different SES, so it cannot be compared
+    byte for byte either.
+  - open: Issue214-freerouting (Java is deterministic: 3 runs, with and without TRACE, give the same SES). First
+    difference in pass 2, net 15 (pin D203-3): Java's room has one more target item than the C++ room. Next: compare
+    the items of net 15 at that point.
 - [x] T621 | deps: - | PolygonShape::convex_hull: port Java's algorithm (C++ uses Andrew's monotone chain)
   - java: java/app/freerouting/geometry/planar/PolygonShape.java (convexHull, lines 367-395)
   - cpp: src/geometry/planar/PolygonShape.{cpp,_test.cpp}

@@ -554,33 +554,34 @@ FoundConnectionLocator::ResultItem FoundConnectionLocator::calculate_next_trace(
     corner_list.push_back(current_from_point_);
     if (!p_at_fanout_end)
     {
-        FloatPoint adjusted_start_corner = adjust_start_corner();
-        if (!(adjusted_start_corner == current_from_point_))
+        // Java `adjustedStartCorner != this.currentFromPoint` compares references.
+        std::optional<FloatPoint> adjusted_start_corner = adjust_start_corner();
+        if (adjusted_start_corner)
         {
-            FloatPoint add_corner = calculate_additional_corner(current_from_point_, adjusted_start_corner, true,
+            FloatPoint add_corner = calculate_additional_corner(current_from_point_, *adjusted_start_corner, true,
                                                                 angle_restriction_);
             corner_list.push_back(add_corner);
-            corner_list.push_back(adjusted_start_corner);
+            corner_list.push_back(*adjusted_start_corner);
             previous_from_point_ = current_from_point_;
-            current_from_point_ = adjusted_start_corner;
+            current_from_point_ = *adjusted_start_corner;
         }
     }
-    FloatPoint prev_corner = current_from_point_;
+    // Java `currentNextCorner != prevCorner` compares references: prevCorner is the object
+    // currentFromPoint, so only a corner that is currentFromPoint itself is skipped.
     for (;;)
     {
-        std::vector<FloatPoint> next_corners = calculate_next_trace_corners();
+        std::vector<NextCorner> next_corners = calculate_next_trace_corners();
         if (next_corners.empty())
         {
             break;
         }
-        for (const FloatPoint& current_next_corner : next_corners)
+        for (const NextCorner& current_next_corner : next_corners)
         {
-            if (!(current_next_corner == prev_corner))
+            if (!current_next_corner.is_current_from_point)
             {
-                corner_list.push_back(current_next_corner);
+                corner_list.push_back(current_next_corner.point);
                 previous_from_point_ = current_from_point_;
-                current_from_point_ = current_next_corner;
-                prev_corner = current_next_corner;
+                current_from_point_ = current_next_corner.point;
             }
         }
     }
@@ -637,16 +638,16 @@ FoundConnectionLocator::ResultItem FoundConnectionLocator::calculate_next_trace(
     return result;
 }
 
-FloatPoint FoundConnectionLocator::adjust_start_corner() const
+std::optional<FloatPoint> FoundConnectionLocator::adjust_start_corner() const
 {
     if (current_from_door_index_ < 0 || current_from_door_index_ >= static_cast<int>(backtrack_array_.size()))
     {
-        return current_from_point_;
+        return std::nullopt;
     }
     const BacktrackElement& current_from_info = backtrack_array_[current_from_door_index_];
     if (current_from_info.next_room == nullptr)
     {
-        return current_from_point_;
+        return std::nullopt;
     }
     double trace_half_width = compensated_trace_half_width(current_trace_layer_);
     const geometry::planar::TileShape& room_shape = current_from_info.next_room->get_shape_tile();
@@ -656,12 +657,12 @@ FloatPoint FoundConnectionLocator::adjust_start_corner() const
     if (!shrinked_room_shape || geometry::planar::java_is_empty(*shrinked_room_shape)
         || shrinked_room_shape->contains(current_from_point_))
     {
-        return current_from_point_;
+        return std::nullopt;
     }
     std::optional<FloatPoint> nearest = shrinked_room_shape->nearest_point_approx(current_from_point_);
     if (!nearest)
     {
-        return current_from_point_;
+        return std::nullopt;
     }
     return round_to_integer(*nearest);
 }
