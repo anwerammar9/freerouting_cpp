@@ -1177,6 +1177,16 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     `connect_to_trace` inserted no connection line where Java does (pass 2, net 15). Test:
     `PolylineContainsTest.RationalEndCornerIsNotRoundedOntoTheSegment`. The SES diff drops from 26 to 20 lines. Open: the
     remaining difference (a wire corner 165259 vs 165260).
+  - lead (2026-12-18, not fixed yet): the remaining Issue214 difference starts in pass 3, net 42 (pin U204-2). In
+    `PullTightAlgo::smoothen_end_corners_at_trace_1`, the bend branch of `PullTightAlgo45::smoothen_start_corner_at_trace`
+    returns an unchanged polyline where Java returns null, so the C++ reinserts the trace once more (one extra item id,
+    which later changes the order of the target doors). Both take the bend branch; the trace's line 1 is stored as
+    (1349863,350070)->(1348247,350070) in Java and as (1349863,350070)->(1349862,350070) in the C++. Suspect: the C++
+    `Line::equals` is `fast_equals`, which compares the raw direction vectors (b - a); Java `Line.equals` tests that
+    both points of the other line are collinear and that the directions point the same way (projection POSITIVE). So
+    `reposition_line`'s `checkLines[1].equals(translateLine)` early return differs for the same line stored with other
+    points. Next: port Java `Line.equals` (and check `fast_equals` against Java `fastEquals`, which compares the
+    normalized `direction()`), with a gtest, then rerun Issue214.
   - Issue066-Project_GP8B depends on timing in the C++: of two runs of the same binary, one is identical to Java.
   - sweep (2026-12-18, binary before the Polyline fix): 53 of 55 compared boards byte-identical to Java.
 - [x] T621 | deps: - | PolygonShape::convex_hull: port Java's algorithm (C++ uses Andrew's monotone chain)
