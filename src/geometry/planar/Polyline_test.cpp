@@ -337,6 +337,25 @@ TEST_F(PolylineTest, CombineJoinsAtTheExactCornerOfARationalStub)
     EXPECT_TRUE(combined->corner_equals(3, cut, 2));
 }
 
+// Java Polyline.contains tests the segments of the exact lines. The last corner here is the
+// rational point (0.5, 0.5), whose rounded corner is (1, 1): the C++ tested the segment between the
+// rounded corners and found (1, 1) on the polyline (Issue214 net 15, T610e), so connect_to_trace
+// inserted no connection line where Java does.
+TEST(PolylineContainsTest, RationalEndCornerIsNotRoundedOntoTheSegment)
+{
+    const Polyline polyline(std::vector<Line>{
+        Line(IntPoint(-10, -10), IntPoint(-11, -9)), // x + y = -20, perpendicular at the start
+        Line(IntPoint(0, 0), IntPoint(1, 1)),        // y = x
+        Line(IntPoint(1, 0), IntPoint(0, 1)),        // x + y = 1, meets y = x at (0.5, 0.5)
+    });
+    ASSERT_EQ(polyline.corner_count(), 2);
+    ASSERT_FALSE(polyline.corner_is_int_point(1));
+    EXPECT_EQ(polyline.corner(1), IntPoint(1, 1));
+    EXPECT_TRUE(polyline.contains(IntPoint(0, 0)));
+    EXPECT_TRUE(polyline.contains(IntPoint(-10, -10)));
+    EXPECT_FALSE(polyline.contains(IntPoint(1, 1)));
+}
+
 } // namespace
 } // namespace planar
 } // namespace geometry

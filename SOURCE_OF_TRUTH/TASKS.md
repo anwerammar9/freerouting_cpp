@@ -1156,9 +1156,14 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     about 64 ms against Java's 40 ms. Java itself gives 111 or 117 items, with or without TRACE logging, so this board
     depends on timing in both routers. Issue145-smoothieboard: two Java runs give different SES, so it cannot be compared
     byte for byte either.
-  - open: Issue214-freerouting (Java is deterministic: 3 runs, with and without TRACE, give the same SES). First
-    difference in pass 2, net 15 (pin D203-3): Java's room has one more target item than the C++ room. Next: compare
-    the items of net 15 at that point.
+  - Issue214-freerouting (Java is deterministic: 3 runs, with and without TRACE, give the same SES): `Polyline::contains`,
+    `projection_line` and `offset_box` used the rounded corners where Java uses the exact lines (`new LineSegment(this,
+    i)`, `corner(i)`). A stub ending at the rational corner (1412622.5, 267497.5) then "contained" the new trace end, so
+    `connect_to_trace` inserted no connection line where Java does (pass 2, net 15). Test:
+    `PolylineContainsTest.RationalEndCornerIsNotRoundedOntoTheSegment`. The SES diff drops from 26 to 20 lines. Open: the
+    remaining difference (a wire corner 165259 vs 165260).
+  - Issue066-Project_GP8B depends on timing in the C++: of two runs of the same binary, one is identical to Java.
+  - sweep (2026-12-18, binary before the Polyline fix): 53 of 55 compared boards byte-identical to Java.
 - [x] T621 | deps: - | PolygonShape::convex_hull: port Java's algorithm (C++ uses Andrew's monotone chain)
   - java: java/app/freerouting/geometry/planar/PolygonShape.java (convexHull, lines 367-395)
   - cpp: src/geometry/planar/PolygonShape.{cpp,_test.cpp}

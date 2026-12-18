@@ -375,10 +375,10 @@ std::optional<LineSegment> Polyline::projection_line(const IntPoint& p_from_poin
                 continue;
             }
             const Line curr_result_line = Line::get_instance(p_from_point, *direction_towards_line);
-            const IntPoint prev_corner = corner(i - 1);
-            const IntPoint next_corner = corner(i);
-            const Side prev_corner_side = curr_result_line.side_of(prev_corner);
-            const Side next_corner_side = curr_result_line.side_of(next_corner);
+            // Java corner(i) is the exact corner (a RationalPoint where the lines do not meet at an
+            // integer point); corner() rounds.
+            const Side prev_corner_side = curr_result_line.side_of(*corner_exact(i - 1));
+            const Side next_corner_side = curr_result_line.side_of(*corner_exact(i));
             if (prev_corner_side == next_corner_side && prev_corner_side != Side::COLLINEAR)
             {
                 // the projection point is outside the line segment
@@ -651,9 +651,11 @@ FloatPoint Polyline::nearest_point_approx(const FloatPoint& p_from_point) const
 bool Polyline::contains(const IntPoint& p_point) const
 {
     if (arr.size() < 2) return false;
-    for (size_t i = 1; i + 1 < arr.size(); ++i) {
-        LineSegment curr_segment = LineSegment::from_endpoints(corner(static_cast<int>(i - 1)), corner(static_cast<int>(i)));
-        if (curr_segment.contains(p_point)) return true;
+    // Java new LineSegment(this, i): the exact lines, not a segment between the rounded corners. A
+    // rational end corner rounds onto other integer points (Issue214 net 15: the stub end
+    // (1412622.5, 267497.5)), so connect_to_trace skipped the connection line Java inserts.
+    for (int i = 1; i + 1 < static_cast<int>(arr.size()); ++i) {
+        if (LineSegment(*this, i).contains(p_point)) return true;
     }
     return false;
 }
@@ -877,10 +879,8 @@ IntBox Polyline::offset_box(int p_half_width, int p_no) const
     if (p_no < 0 || p_no + 1 >= static_cast<int>(arr.size()) - 1) {
         return IntBox::EMPTY;
     }
-    const IntPoint start = corner(p_no);
-    const IntPoint end = corner(p_no + 1);
-    const LineSegment curr_line_segment = LineSegment::from_endpoints(start, end);
-    return curr_line_segment.bounding_box().offset(p_half_width);
+    // Java new LineSegment(this, no + 1): the exact lines, not the rounded corners.
+    return LineSegment(*this, p_no + 1).bounding_box().offset(p_half_width);
 }
 
 std::vector<Line> Polyline::remove_consecutive_parallel_lines(const std::vector<Line>& p_line_arr)

@@ -196,3 +196,6 @@ Effect: every `offset_shapes` / `lines are parallel` warning gone on Issue026; I
   simplified the result, so a degenerate octagon ∩ box became a `Simplex`, whose nearest point is a non-integer end
   instead of the integer octagon corner (Natural_Tone_Preamp net 54). The duplicate `intersection_by_type` was removed
   and its callers use `intersection_of`.
+- `Polyline::contains`, `projection_line` and `offset_box` use the exact lines (`LineSegment(*this, i)`,
+  `corner_exact`) like Java, not the rounded corners. Otherwise a rational end corner rounds onto other integer
+  points (Issue214: `connect_to_trace` saw the from point on the stub and skipped the connection line).
