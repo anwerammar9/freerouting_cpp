@@ -41,6 +41,11 @@ public:
     virtual int border_line_count() const = 0;
     virtual bool corner_is_bounded(int p_no) const = 0;
     virtual IntPoint corner(int p_no) const = 0;
+    /**
+     * Java corner(no): exact, i.e. a RationalPoint where the border lines of a Simplex intersect in a non-integral
+     * point. corner() rounds there (01_MEMORY gotcha 41).
+     */
+    std::unique_ptr<Point> corner_exact(int p_no) const;
     virtual FloatPoint corner_approx(int p_no) const = 0;
     virtual std::vector<FloatPoint> corner_approx_arr() const = 0;
     virtual Line border_line(int p_no) const = 0;
@@ -97,7 +102,7 @@ public:
      * If p_point is equal to a corner of this shape, the number of that corner
      * is returned; -1 otherwise. Port of Java PolylineShape.equalsCorner().
      */
-    int equals_corner(const IntPoint& p_point) const;
+    int equals_corner(const Point& p_point) const;
 
     /** Returns the previous border line or corner number of this shape. */
     int prev_no(int p_no) const;
@@ -129,7 +134,7 @@ public:
     std::unique_ptr<Point> nearest_point(const IntPoint& p_from_point) const;
     std::optional<FloatPoint> nearest_point_approx(const FloatPoint& p_from_point) const;
     /** Java nearestBorderPoint(Point): exact (a RationalPoint for a non-integral projection), null if no border. */
-    std::unique_ptr<Point> nearest_border_point(const IntPoint& p_from_point) const;
+    std::unique_ptr<Point> nearest_border_point(const Point& p_from_point) const;
     std::optional<FloatPoint> nearest_border_point_approx(const FloatPoint& p_from_point) const;
     std::vector<FloatPoint> nearest_border_points_approx(const FloatPoint& p_from_point, int p_count) const;
 

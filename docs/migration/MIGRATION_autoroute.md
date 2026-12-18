@@ -1289,3 +1289,7 @@ room and door created for an `AutorouteEngine` is freed with that engine, never 
 - `BatchAutorouter::get_autoroute_items_for_pass` skips only routable items, so user-fixed traces and vias are queued as
   in Java (`!isRoutable()`), and items with ignored nets are left out (`Item.hasIgnoredNets`).
 - Known difference, log text only: `AutorouteUnroutedReport` words its report differently from Java.
+
+## T610d: exact corners in rooms and doors (2026-12-17)
+- `SortedRoomNeighbours` compares exact neighbour corners; `ExpansionDoor::calc_door_line_segment` tests the exact door
+  corners (a rounded corner could move into a room, which lost the diagonal of the door).

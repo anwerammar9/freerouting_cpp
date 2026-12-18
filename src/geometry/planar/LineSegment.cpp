@@ -622,10 +622,12 @@ std::vector<int> LineSegment::border_intersections(const TileShape& p_shape) con
                 {
                     if (prev_line_side_of_is == Side::COLLINEAR)
                     {
-                        IntPoint prev_prev_corner = (edge_line_no == 0) ? p_shape.corner(edge_count - 1) : p_shape.corner(edge_line_no - 1);
-                        IntPoint next_corner = (edge_line_no == edge_count - 1) ? p_shape.corner(0) : p_shape.corner(edge_line_no + 1);
-                        Side prev_prev_corner_side = middle_.side_of(prev_prev_corner);
-                        Side next_corner_side = middle_.side_of(next_corner);
+                        const std::unique_ptr<Point> prev_prev_corner =
+                            p_shape.corner_exact(edge_line_no == 0 ? edge_count - 1 : edge_line_no - 1);
+                        const std::unique_ptr<Point> next_corner =
+                            p_shape.corner_exact(edge_line_no == edge_count - 1 ? 0 : edge_line_no + 1);
+                        Side prev_prev_corner_side = middle_.side_of(*prev_prev_corner);
+                        Side next_corner_side = middle_.side_of(*next_corner);
                         if (prev_prev_corner_side == Side::COLLINEAR || next_corner_side == Side::COLLINEAR || prev_prev_corner_side == next_corner_side)
                         {
                             return {};
@@ -633,22 +635,22 @@ std::vector<int> LineSegment::border_intersections(const TileShape& p_shape) con
                     }
                     if (next_line_side_of_is == Side::COLLINEAR)
                     {
-                        IntPoint prev_corner = p_shape.corner(edge_line_no);
-                        IntPoint next_next_corner;
+                        const std::unique_ptr<Point> prev_corner = p_shape.corner_exact(edge_line_no);
+                        std::unique_ptr<Point> next_next_corner;
                         if (edge_line_no == edge_count - 2)
                         {
-                            next_next_corner = p_shape.corner(0);
+                            next_next_corner = p_shape.corner_exact(0);
                         }
                         else if (edge_line_no == edge_count - 1)
                         {
-                            next_next_corner = p_shape.corner(1);
+                            next_next_corner = p_shape.corner_exact(1);
                         }
                         else
                         {
-                            next_next_corner = p_shape.corner(edge_line_no + 2);
+                            next_next_corner = p_shape.corner_exact(edge_line_no + 2);
                         }
-                        Side prev_corner_side = middle_.side_of(prev_corner);
-                        Side next_next_corner_side = middle_.side_of(next_next_corner);
+                        Side prev_corner_side = middle_.side_of(*prev_corner);
+                        Side next_next_corner_side = middle_.side_of(*next_next_corner);
                         if (prev_corner_side == Side::COLLINEAR || next_next_corner_side == Side::COLLINEAR || prev_corner_side == next_next_corner_side)
                         {
                             return {};

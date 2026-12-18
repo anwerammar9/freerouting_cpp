@@ -276,10 +276,7 @@ bool MazeTraceShover::check_shove_trace_line(const MazeListElement& p_list_eleme
 
     if (!segment_is_point)
     {
-        // Divergence: Java calls TraceShover.check(), the C++ port of which
-        // is ShoveTraceAlgo::check(). The C++ check only approximates the
-        // clearance analysis of the Java original (no via/spring-over
-        // recursion), so a successful Java shove may be refused here.
+        // Java TraceShover.check(), ported completely as ShoveTraceAlgo::check().
         shove_width = board::ShoveTraceAlgo::check(p_board, shove_line_segment, p_shove_to_the_left, trace_layer,
             net_numbers, trace_half_width, p_ctrl.trace_clearance_class_no, p_ctrl.max_shove_trace_recursion_depth,
             p_ctrl.max_shove_via_recursion_depth);

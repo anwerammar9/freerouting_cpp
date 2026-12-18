@@ -22,25 +22,6 @@
 namespace freerouting {
 namespace board {
 
-namespace {
-
-/**
- * Checks, whether the area shape of p_area contains p_point, accepting both
- * integer and float points.
- */
-bool area_contains_point(const geometry::planar::Area& p_area,
-                         const geometry::planar::Point& p_point)
-{
-    if (const auto* int_point = dynamic_cast<const geometry::planar::IntPoint*>(&p_point))
-    {
-        return p_area.contains(*int_point);
-    }
-    // Divergence: Java tests a RationalPoint exactly, Area only has the float test.
-    return p_area.contains(p_point.to_float());
-}
-
-} // namespace
-
 Trace::Trace(int p_layer, int p_half_width,
              const std::vector<int>& p_net_no_arr,
              int p_clearance_type, int p_id_no, int p_group_no,
@@ -122,7 +103,7 @@ ItemSet Trace::get_normal_contacts(const geometry::planar::Point& p_point, bool 
         else if (const ConductionArea* curr_area = dynamic_cast<const ConductionArea*>(curr_item))
         {
             if (curr_area->get_area() != nullptr &&
-                area_contains_point(*curr_area->get_area(), p_point))
+                curr_area->get_area()->contains_point(p_point))
             {
                 result.insert(curr_item);
             }

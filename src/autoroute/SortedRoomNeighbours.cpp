@@ -85,7 +85,7 @@ int SortedRoomNeighbour::compare_to(const SortedRoomNeighbour& p_other) const
     if (std::abs(delta_distance) <= C_DIST_TOLERANCE)
     {
         // check corners for equality
-        if (first_corner() == p_other.first_corner())
+        if (first_corner().equals(&p_other.first_corner()))
         {
             // in this case compare the last corners
             double this_distance2 = last_corner().to_float().distance(compare_corner);
@@ -127,61 +127,61 @@ int SortedRoomNeighbour::compare_to(const SortedRoomNeighbour& p_other) const
     return res;
 }
 
-const fp::IntPoint& SortedRoomNeighbour::first_corner() const
+const fp::Point& SortedRoomNeighbour::first_corner() const
 {
     if (!precalculated_first_corner_)
     {
         if (room_touch_is_corner)
         {
-            precalculated_first_corner_ = room_shape_->corner(touching_side_no_of_room);
+            precalculated_first_corner_ = room_shape_->corner_exact(touching_side_no_of_room);
         }
         else if (neighbour_room_touch_is_corner)
         {
-            precalculated_first_corner_ = neighbour_shape->corner(touching_side_no_of_neighbour_room);
+            precalculated_first_corner_ = neighbour_shape->corner_exact(touching_side_no_of_neighbour_room);
         }
         else
         {
-            fp::IntPoint current_first_corner =
-                neighbour_shape->corner(neighbour_shape->next_no(touching_side_no_of_neighbour_room));
+            std::unique_ptr<fp::Point> current_first_corner =
+                neighbour_shape->corner_exact(neighbour_shape->next_no(touching_side_no_of_neighbour_room));
             fp::Line prev_line = room_shape_->border_line(room_shape_->prev_no(touching_side_no_of_room));
-            if (prev_line.side_of(current_first_corner) == fp::Side::ON_THE_RIGHT)
+            if (prev_line.side_of(*current_first_corner) == fp::Side::ON_THE_RIGHT)
             {
-                precalculated_first_corner_ = current_first_corner;
+                precalculated_first_corner_ = std::move(current_first_corner);
             }
             else
             {
                 // current_first_corner is outside the door shape
-                precalculated_first_corner_ = room_shape_->corner(touching_side_no_of_room);
+                precalculated_first_corner_ = room_shape_->corner_exact(touching_side_no_of_room);
             }
         }
     }
     return *precalculated_first_corner_;
 }
 
-const fp::IntPoint& SortedRoomNeighbour::last_corner() const
+const fp::Point& SortedRoomNeighbour::last_corner() const
 {
     if (!precalculated_last_corner_)
     {
         if (room_touch_is_corner)
         {
-            precalculated_last_corner_ = room_shape_->corner(touching_side_no_of_room);
+            precalculated_last_corner_ = room_shape_->corner_exact(touching_side_no_of_room);
         }
         else if (neighbour_room_touch_is_corner)
         {
-            precalculated_last_corner_ = neighbour_shape->corner(touching_side_no_of_neighbour_room);
+            precalculated_last_corner_ = neighbour_shape->corner_exact(touching_side_no_of_neighbour_room);
         }
         else
         {
-            fp::IntPoint current_last_corner = neighbour_shape->corner(touching_side_no_of_neighbour_room);
+            std::unique_ptr<fp::Point> current_last_corner = neighbour_shape->corner_exact(touching_side_no_of_neighbour_room);
             fp::Line next_line = room_shape_->border_line(room_shape_->next_no(touching_side_no_of_room));
-            if (next_line.side_of(current_last_corner) == fp::Side::ON_THE_RIGHT)
+            if (next_line.side_of(*current_last_corner) == fp::Side::ON_THE_RIGHT)
             {
-                precalculated_last_corner_ = current_last_corner;
+                precalculated_last_corner_ = std::move(current_last_corner);
             }
             else
             {
                 // current_last_corner is outside the door shape
-                precalculated_last_corner_ = room_shape_->corner(room_shape_->next_no(touching_side_no_of_room));
+                precalculated_last_corner_ = room_shape_->corner_exact(room_shape_->next_no(touching_side_no_of_room));
             }
         }
     }
@@ -291,17 +291,17 @@ bool SortedRoomNeighbours::insert_door_ok(ExpansionRoom* p_room1, ExpansionRoom*
     // the trace line. Otherwise, there may be check ripup problems with
     // entering at the wrong side at a fork.
     std::optional<fp::Line> door_line;
-    fp::IntPoint prev_corner = p_door_shape.corner(0);
+    std::unique_ptr<fp::Point> prev_corner = p_door_shape.corner_exact(0);
     int corner_count = p_door_shape.border_line_count();
     for (int i = 1; i < corner_count; i++)
     {
-        fp::IntPoint current_corner = p_door_shape.corner(i);
-        if (!(current_corner == prev_corner))
+        std::unique_ptr<fp::Point> current_corner = p_door_shape.corner_exact(i);
+        if (!current_corner->equals(prev_corner.get()))
         {
             door_line = p_door_shape.border_line(i - 1);
             break;
         }
-        prev_corner = current_corner;
+        prev_corner = std::move(current_corner);
     }
 
     if (obs_room1 != nullptr && !insert_door_ok_impl(obs_room1, door_line))
@@ -468,8 +468,8 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
         else
         {
             // dimension = 0
-            fp::IntPoint touching_point = intersection->corner(0);
-            int room_corner_no = result->room_shape_->equals_corner(touching_point);
+            const std::unique_ptr<fp::Point> touching_point = intersection->corner_exact(0);
+            int room_corner_no = result->room_shape_->equals_corner(*touching_point);
             bool room_touch_is_corner;
             int touching_side_no_of_room;
             if (room_corner_no >= 0)
@@ -480,14 +480,14 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
             else
             {
                 room_touch_is_corner = false;
-                touching_side_no_of_room = result->room_shape_->contains_on_border_line_no(touching_point);
+                touching_side_no_of_room = result->room_shape_->contains_on_border_line_no(*touching_point);
                 if (touching_side_no_of_room < 0)
                 {
                     logger::FRLogger::instance().debug("SortedRoomNeighbours::calculate_neighbours: "
                                                        "touchingSideNoOfRoom >= 0 expected");
                 }
             }
-            int neighbour_room_corner_no = current_shape.equals_corner(touching_point);
+            int neighbour_room_corner_no = current_shape.equals_corner(*touching_point);
             bool neighbour_room_touch_is_corner;
             int touching_side_no_of_neighbour_room;
             if (neighbour_room_corner_no >= 0)
@@ -500,7 +500,7 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
             else
             {
                 neighbour_room_touch_is_corner = false;
-                touching_side_no_of_neighbour_room = current_shape.contains_on_border_line_no(touching_point);
+                touching_side_no_of_neighbour_room = current_shape.contains_on_border_line_no(*touching_point);
                 if (touching_side_no_of_neighbour_room < 0)
                 {
                     logger::FRLogger::instance().debug("SortedRoomNeighbours::calculate_neighbours: "
@@ -794,10 +794,10 @@ void SortedRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngine* p_aut
         const int current_next_no = room_simplex.next_no(first_touching_side_no);
         const bool intersection_with_prev_neighbour_ends_at_corner =
             (first_touching_side_no != last_touching_side_no || prev_neighbour_is_last)
-            && prev_neighbour.last_corner() == room_simplex.corner(current_next_no);
+            && prev_neighbour.last_corner().equals(room_simplex.corner_exact(current_next_no).get());
         const bool intersection_with_next_neighbour_starts_at_corner =
             (first_touching_side_no != last_touching_side_no || prev_neighbour_is_last)
-            && next_neighbour.first_corner() == room_simplex.corner(last_touching_side_no);
+            && next_neighbour.first_corner().equals(room_simplex.corner_exact(last_touching_side_no).get());
 
         if (intersection_with_prev_neighbour_ends_at_corner)
         {
@@ -811,7 +811,7 @@ void SortedRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngine* p_aut
         bool neighbours_touch = false;
         if (sorted_neighbours_.size() > 1)
         {
-            neighbours_touch = prev_neighbour.last_corner() == next_neighbour.first_corner();
+            neighbours_touch = prev_neighbour.last_corner().equals(&next_neighbour.first_corner());
         }
 
         if (!neighbours_touch)

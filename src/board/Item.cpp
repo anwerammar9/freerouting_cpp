@@ -335,7 +335,19 @@ bool Item::nets_equal(const Item* p_other) const
 
 bool Item::nets_equal(const std::vector<int>& p_net_no_arr) const
 {
-    return net_nos_ == p_net_no_arr;
+    // Java netsEqual: the same number of nets and every net contained, in any order.
+    if (net_nos_.size() != p_net_no_arr.size())
+    {
+        return false;
+    }
+    for (const int net_no : p_net_no_arr)
+    {
+        if (!contains_net(net_no))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 void Item::clear_derived_data()

@@ -459,12 +459,12 @@ TEST(SortedRoomNeighboursTest, SortedRoomNeighbourCornerAccessors)
     const auto& neighbour = neighbours->get_sorted_neighbours().front();
     // A full edge touch: the first and the last corner are the two endpoints of
     // the shared edge x == 0, in ascending order around the room.
-    const fp::IntPoint& first = neighbour.first_corner();
-    const fp::IntPoint& last = neighbour.last_corner();
+    const fp::IntPoint first = dynamic_cast<const fp::IntPoint&>(neighbour.first_corner());
+    const fp::IntPoint last = dynamic_cast<const fp::IntPoint&>(neighbour.last_corner());
     EXPECT_TRUE((first == fp::IntPoint(0, 0) && last == fp::IntPoint(0, 100))
         || (first == fp::IntPoint(0, 100) && last == fp::IntPoint(0, 0)));
     // The accessors are cached, so repeated calls are stable.
-    EXPECT_EQ(neighbour.first_corner(), first);
-    EXPECT_EQ(neighbour.last_corner(), last);
+    EXPECT_TRUE(neighbour.first_corner().equals(&first));
+    EXPECT_TRUE(neighbour.last_corner().equals(&last));
 }
 

@@ -85,11 +85,11 @@ public:
      */
     int compare_to(const SortedRoomNeighbour& p_other) const;
 
-    /** Returns the first corner of the intersection shape with the neighbour. */
-    const geometry::planar::IntPoint& first_corner() const;
+    /** Returns the first corner of the intersection shape with the neighbour (exact, like Java). */
+    const geometry::planar::Point& first_corner() const;
 
     /** Returns the last corner of the intersection shape with the neighbour. */
-    const geometry::planar::IntPoint& last_corner() const;
+    const geometry::planar::Point& last_corner() const;
 
     /** The search tree object of the neighbour room. */
     board::SearchTreeObject* search_tree_object = nullptr;
@@ -121,8 +121,8 @@ public:
 private:
     std::shared_ptr<const geometry::planar::TileShape> room_shape_;
 
-    mutable std::optional<geometry::planar::IntPoint> precalculated_first_corner_;
-    mutable std::optional<geometry::planar::IntPoint> precalculated_last_corner_;
+    mutable std::shared_ptr<const geometry::planar::Point> precalculated_first_corner_;
+    mutable std::shared_ptr<const geometry::planar::Point> precalculated_last_corner_;
 };
 
 /**

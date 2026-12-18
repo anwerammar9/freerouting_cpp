@@ -134,3 +134,30 @@ TEST(AreaTest, PolygonAreaTranslateByZeroReturnsCopy)
     ASSERT_NE(shifted, nullptr);
     EXPECT_EQ(shifted->bounding_box(), IntBox(0, 0, 10, 10));
 }
+// Java Area.contains(Point) includes the border and tests a RationalPoint exactly.
+TEST(AreaTest, PolylineAreaContainsARationalPointOnTheBorder)
+{
+    // the bottom edge (0,0)-(3,1) cuts x == 1 at (1, 1/3)
+    const PolylineArea area(std::make_shared<PolygonShape>(
+        std::vector<IntPoint>{IntPoint(0, 0), IntPoint(3, 1), IntPoint(3, 6), IntPoint(0, 6)}));
+    const std::unique_ptr<Point> on_border =
+        Line(IntPoint(0, 0), IntPoint(3, 1)).intersection(Line(IntPoint(1, 0), IntPoint(1, 5)));
+    ASSERT_NE(on_border, nullptr);
+    ASSERT_EQ(dynamic_cast<const IntPoint*>(on_border.get()), nullptr);
+    EXPECT_TRUE(area.contains_point(*on_border));
+    EXPECT_FALSE(area.contains(on_border->to_float()));
+}
+
+// Java PolygonShape.containsInside is !isOutside, so the border of a hole is not part of the area.
+TEST(AreaTest, PolylineAreaExcludesTheBorderOfAPolygonHole)
+{
+    const PolylineArea area(
+        std::make_shared<PolygonShape>(
+            std::vector<IntPoint>{IntPoint(0, 0), IntPoint(20, 0), IntPoint(20, 20), IntPoint(0, 20)}),
+        {std::make_shared<PolygonShape>(
+            std::vector<IntPoint>{IntPoint(5, 5), IntPoint(15, 5), IntPoint(10, 15)})});
+    EXPECT_FALSE(area.contains(IntPoint(10, 5)));
+    EXPECT_FALSE(area.contains_point(IntPoint(10, 5)));
+    EXPECT_TRUE(area.contains(IntPoint(10, 4)));
+    EXPECT_TRUE(area.contains(IntPoint(0, 10)));
+}

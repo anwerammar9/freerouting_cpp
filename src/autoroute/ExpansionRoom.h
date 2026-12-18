@@ -135,12 +135,9 @@ public:
      * tree by p_own_net_object. The created doors are stored as target doors.
      * Port of Java CompleteFreeSpaceExpansionRoom.calculateTargetDoors().
      *
-     * The C++ rooms carry IntBox shapes only, so the door candidates are the
-     * net items stored under the given tree entry whose tree shape intersects
-     * the room shape. Divergence: Java tests the exact trace connection shape
-     * of the (dead) C++ `Connectable` interface; here a connectable object is
-     * any routeable item (trace, drill or conduction area) and its connection
-     * shape is approximated by its tree shape.
+     * Like Java a door is created, if the exact room shape intersects the trace
+     * connection shape of the item. Java's Connectable is a trace, drill item or
+     * conduction area here.
      *
      * The doors are owned by p_autoroute_engine (T618a); nothing is created
      * without an engine.

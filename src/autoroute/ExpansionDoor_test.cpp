@@ -6,6 +6,7 @@
 #include "geometry/planar/FloatLine.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/IntOctagon.h"
+#include "geometry/planar/Simplex.h"
 
 namespace fr = freerouting;
 namespace fp = fr::geometry::planar;
@@ -60,6 +61,28 @@ TEST(ExpansionDoorTest, DoorShapeIsTheIntersectionOfTheExactRoomShapes)
     fr::autoroute::ExpansionDoor door(&left, &right);
     EXPECT_EQ(door.get_dimension(), 1);
     EXPECT_EQ(door.get_shape(), fp::IntBox(100, 0, 100, 50));
+}
+
+// The right edge of the first room cuts y == 50 at x == 100 + 1/3. Rounded to (100, 50) the corner lies
+// inside the first room and the diagonal was lost; Java tests the exact corner.
+TEST(ExpansionDoorTest, RestraintDiagonalUsesTheExactDoorCorners)
+{
+    const fp::Simplex slanted = fp::Simplex::get_instance(
+        {fp::Line(fp::IntPoint(0, 0), fp::IntPoint(100, 0)), fp::Line(fp::IntPoint(100, 0), fp::IntPoint(101, 150)),
+         fp::Line(fp::IntPoint(101, 100), fp::IntPoint(0, 100)), fp::Line(fp::IntPoint(0, 100), fp::IntPoint(0, 0))});
+    fr::autoroute::CompleteFreeSpaceExpansionRoom first(0, 1, slanted);
+    fr::autoroute::CompleteFreeSpaceExpansionRoom second(0, 2, fp::IntBox(50, 50, 200, 200));
+    fr::autoroute::ExpansionDoor door(&first, &second);
+    ASSERT_EQ(door.get_dimension(), 2);
+
+    const std::vector<fp::FloatLine> sections = door.get_section_segments(10);
+    ASSERT_EQ(sections.size(), 1u);
+    // both ends lie on the line from (100 1/3, 50) to (50, 100)
+    for (const fp::FloatPoint& end : {sections[0].a(), sections[0].b()})
+    {
+        EXPECT_NEAR((end.x - 50.0) / (50.0 + 1.0 / 3.0) + (end.y - 50.0) / 50.0, 1.0, 1e-9);
+    }
+    EXPECT_GT(sections[0].a().distance(sections[0].b()), 40.0);
 }
 
 } // namespace

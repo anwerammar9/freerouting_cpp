@@ -5,6 +5,7 @@
 #include <set>
 #include <vector>
 
+#include "board/BoardOutline.h"
 #include "board/CalcFromSide.h"
 #include "board/ShapeTraceEntries.h"
 #include "board/Layer.h"
@@ -494,6 +495,52 @@ TEST(ShapeTraceEntriesPieceTest, StoreTraceOffsetIncludesTheClearanceSafetyMargi
 
     ASSERT_TRUE(entries.store_items({static_cast<Item*>(obstacle)}, false, true));
     EXPECT_EQ(entries.substitute_trace_count(), 1);
+}
+
+/**
+ * The trace of net 2 ends at (7076 2/3, 5000), just inside the offset shape, whose right border is
+ * x == 7077. Java tests the exact end corner; rounded to (7077, 5000) it lies on the border and the
+ * trace tail was missed.
+ */
+TEST(ShapeTraceEntriesPieceTest, TraceTailIsFoundWithTheExactEndCorner)
+{
+    auto board = make_routing_board();
+    auto polyline = std::make_shared<Polyline>(std::vector<Line>{
+        Line(IntPoint(7076, 4998), IntPoint(7077, 5001)), Line(IntPoint(7000, 5000), IntPoint(9000, 5000)),
+        Line(IntPoint(9000, 0), IntPoint(9000, 9000))});
+    PolylineTrace* obstacle =
+        board->insert_trace_without_cleaning(polyline, 0, 50, {2}, 1, FixedState::NOT_FIXED);
+    ASSERT_NE(obstacle, nullptr);
+    const geometry::planar::IntBox trace_shape(3000, 4000, 7000, 6000);
+    ShapeTraceEntries entries(trace_shape, 0, {1}, 1, nullptr, board.get());
+
+    entries.store_items({static_cast<Item*>(obstacle)}, false, true);
+    EXPECT_TRUE(entries.trace_tails_in_shape());
+}
+
+// Java TraceShover.check reports board.getOutline() for a shape outside of the board.
+TEST(ShoveTraceAlgoCheckTest, ShapeOutsideTheBoardReportsTheOutline)
+{
+    auto board = make_routing_board();
+    BoardOutline* outline = board->insert_outline(
+        {std::make_shared<PolygonShape>(std::vector<IntPoint>{{100, 100}, {9900, 100}, {9900, 9900}, {100, 9900}})}, 1);
+    ASSERT_NE(outline, nullptr);
+    ShoveTraceAlgo algo(board.get());
+    CalcFromSide from_side(0, geometry::planar::FloatPoint(20000.0, 20000.0));
+
+    EXPECT_FALSE(algo.check(IntBox(20000, 20000, 30000, 30000), &from_side, nullptr, 0, {1}, 1, 10, 0, 0, nullptr));
+    EXPECT_EQ(board->get_shove_failing_obstacle(), static_cast<Item*>(outline));
+}
+
+// Java Item.netsEqual ignores the order of the nets.
+TEST(ItemNetsEqualTest, IgnoresTheOrderOfTheNets)
+{
+    auto board = make_routing_board();
+    PolylineTrace* trace = insert_trace(board.get(), {IntPoint(4000, 2000), IntPoint(4000, 8000)}, {2, 3}, 50);
+    ASSERT_NE(trace, nullptr);
+    EXPECT_TRUE(trace->nets_equal({3, 2}));
+    EXPECT_FALSE(trace->nets_equal({2}));
+    EXPECT_FALSE(trace->nets_equal({2, 4}));
 }
 
 /**

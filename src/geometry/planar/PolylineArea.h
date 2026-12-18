@@ -45,6 +45,7 @@ public:
     const std::shared_ptr<PolylineShape>& get_border() const;
     const std::vector<std::shared_ptr<PolylineShape>>& get_holes() const;
     bool contains(const FloatPoint& p_point) const override;
+    bool contains_point(const Point& p_point) const override;
     std::optional<FloatPoint> nearest_point_approx(const FloatPoint& p_from_point) const override;
     std::vector<FloatPoint> corner_approx_arr() const override;
     const std::vector<std::unique_ptr<TileShape>>& split_to_convex() const override;

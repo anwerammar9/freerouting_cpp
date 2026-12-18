@@ -101,8 +101,13 @@ void ShapeTraceEntries::cutout_trace(PolylineTrace* p_trace,
         // nothing cut off
         return;
     }
-    if (pieces.size() == 2 && offset_shape->is_outside(pieces[0].first_corner()) &&
-        offset_shape->is_outside(pieces[1].last_corner()))
+    // exact corners like Java: corner() is rounded and may lie on the other side of the border
+    const auto corner_is_outside = [&offset_shape](const geometry::planar::Polyline& p_piece, int p_no) {
+        const std::unique_ptr<geometry::planar::Point> corner = p_piece.corner_exact(p_no);
+        return corner != nullptr && offset_shape->is_outside(*corner);
+    };
+    if (pieces.size() == 2 && corner_is_outside(pieces[0], 0) &&
+        corner_is_outside(pieces[1], pieces[1].corner_count() - 1))
     {
         fast_cutout_trace(p_trace, pieces[0], pieces[1]);
     }
@@ -260,10 +265,12 @@ bool ShapeTraceEntries::store_trace(PolylineTrace* p_trace)
         {
             return false;
         }
-        geometry::planar::IntPoint end_corner = p_trace->first_corner().to_float().round();
         for (int i = 0; i < 2; ++i)
         {
-            if (offset_shape->contains(end_corner))
+            // the exact corner like Java, which may be a RationalPoint
+            const geometry::planar::Point& end_corner =
+                (i == 0) ? p_trace->first_corner() : p_trace->last_corner();
+            if (!offset_shape->is_outside(end_corner))
             {
                 ItemSet contact_list = (i == 0) ? p_trace->get_start_contacts()
                                                         : p_trace->get_end_contacts();
@@ -301,14 +308,17 @@ bool ShapeTraceEntries::store_trace(PolylineTrace* p_trace)
                         const geometry::planar::TileShape* via_shape =
                             contact_via->get_tree_shape_on_layer(search_tree, layer_);
                         double via_trace_diff = 0.0;
+                        if (via_shape != nullptr)
+                        {
+                            via_trace_diff = via_shape->smallest_radius()
+                                             - static_cast<double>(p_trace->get_compensated_half_width(*search_tree));
+                        }
                         if (via_shape != nullptr && !search_tree->is_clearance_compensation_used())
                         {
                             const int via_clearance =
                                 board_->clearance_value(contact_item->get_clearance_class(), cl_class_, layer_);
                             const int trace_clearance =
                                 board_->clearance_value(p_trace->get_clearance_class(), cl_class_, layer_);
-                            via_trace_diff = via_shape->smallest_radius()
-                                             - static_cast<double>(p_trace->get_compensated_half_width(*search_tree));
                             if (trace_clearance > via_clearance)
                             {
                                 via_trace_diff += via_clearance - trace_clearance;
@@ -353,7 +363,6 @@ bool ShapeTraceEntries::store_trace(PolylineTrace* p_trace)
                     shape_contains_trace_tails_ = true;
                 }
             }
-            end_corner = p_trace->last_corner().to_float().round();
         }
     }
     found_obstacle_ = p_trace;

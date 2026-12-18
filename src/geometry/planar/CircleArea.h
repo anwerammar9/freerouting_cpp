@@ -29,6 +29,8 @@ public:
     IntOctagon bounding_octagon() const override { return circle_.bounding_octagon(); }
     bool contains(const IntPoint& p_point) const override { return circle_.contains(p_point); }
     bool contains(const FloatPoint& p_point) const override { return circle_.contains(p_point); }
+    /** Java Circle.contains(Point) tests every point as a FloatPoint, border included. */
+    bool contains_point(const Point& p_point) const override { return circle_.contains(p_point.to_float()); }
     bool is_empty() const override { return circle_.is_empty(); }
     bool is_bounded() const override { return circle_.is_bounded(); }
     int dimension() const override { return circle_.dimension(); }

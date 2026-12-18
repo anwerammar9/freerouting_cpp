@@ -570,6 +570,22 @@ std::unique_ptr<Area> PolygonArea::clone() const
     return std::make_unique<PolygonArea>(corners);
 }
 
+bool Area::contains_point(const Point& p_point) const
+{
+    if (const auto* int_point = dynamic_cast<const IntPoint*>(&p_point))
+    {
+        return contains(*int_point);
+    }
+    for (const auto& piece : split_to_convex())
+    {
+        if (!piece->is_outside(p_point))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool PolygonArea::contains(const IntPoint& point) const
 {
     if (corners.empty())

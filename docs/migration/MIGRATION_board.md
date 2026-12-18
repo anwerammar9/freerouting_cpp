@@ -504,3 +504,12 @@ undo stack). The C++ owner rule, by site:
   `tests/data/expected/area_contacts/`.
 - `BasicBoard::check_trace_shape`: a foreign trace at a tie pin (a pin with several nets) is no obstacle where the
   overlap lies inside the pin shape. Tests: `ShapeSearchTreeTiePinTest.CheckTraceShape*` (Issue433-my-board).
+
+## T610d: audit against Java (2026-12-17)
+- `ShapeTraceEntries`: trace end corners and cutout pieces are tested exactly; the via/trace width difference is also
+  calculated with clearance compensation. Test: `ShapeTraceEntriesPieceTest.TraceTailIsFoundWithTheExactEndCorner`.
+- `PullTightAlgo45/AnyAngle::smoothen_{start,end}_corner_at_trace`: Java uses `corner.sideOf(line)`, the negation of
+  `line.sideOf(corner)`. The C++ used the line form: the same geometry, but a helper line in the other direction, whose
+  translation may round differently.
+- `ShoveTraceAlgo`: a shape outside the board reports the `BoardOutline` as failing obstacle; spring over rejects it.
+- `Item::nets_equal` ignores the net order like Java `netsEqual`.

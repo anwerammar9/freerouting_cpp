@@ -624,7 +624,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgo45::smoothen_start_corner_at_trace(
             curr_other_prev_line = contact_polyline.arr[curr_corner_no];
         }
         const gp::Side curr_prev_corner_side =
-            curr_other_line.side_of(*curr_prev_end_corner);
+            curr_prev_end_corner->side_of(curr_other_line);
         std::unique_ptr<gp::Direction> curr_other_dir =
             gp::Direction::get_instance(curr_other_line.direction());
         const datastructures::Signum curr_projection =
@@ -784,7 +784,7 @@ std::unique_ptr<gp::Polyline> PullTightAlgo45::smoothen_end_corner_at_trace(
             curr_other_prev_line = contact_polyline.arr[curr_corner_no];
         }
         const gp::Side curr_prev_corner_side =
-            curr_other_line.side_of(*curr_prev_end_corner);
+            curr_prev_end_corner->side_of(curr_other_line);
         std::unique_ptr<gp::Direction> curr_other_dir =
             gp::Direction::get_instance(curr_other_line.direction());
         const datastructures::Signum curr_projection =

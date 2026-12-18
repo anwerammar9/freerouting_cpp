@@ -131,6 +131,11 @@ public:
     virtual IntOctagon bounding_octagon() const = 0;
     virtual bool contains(const IntPoint& point) const override = 0;
     virtual bool contains(const FloatPoint& p_point) const = 0;
+    /**
+     * Java Area.contains(Point): the border belongs to the area, and a RationalPoint is tested
+     * exactly. contains(FloatPoint) excludes the border like Java contains(FloatPoint).
+     */
+    virtual bool contains_point(const Point& p_point) const;
     virtual bool is_empty() const = 0;
     virtual bool is_bounded() const = 0;
     virtual int dimension() const = 0;

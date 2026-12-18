@@ -183,3 +183,10 @@ Effect: every `offset_shapes` / `lines are parallel` warning gone on Issue026; I
 - `PolygonShape::split_to_convex` keeps degenerate pieces instead of failing the whole split; `bounding_octagon` is
   exact. `Simplex::get_instance` sorts its lines with a stable sort, like Java.
 - New `TileShape::contains_approx`.
+
+## T610d: exact corners, area contains (2026-12-17)
+- `TileShape::corner_exact` is Java `corner()`; `corner()` rounds (gotcha 41). Used by `side_of(Line)`,
+  `distance_to_the_left`, `equals_corner` and the segment intersections. `nearest_border_point` takes any `Point`.
+- `Area::contains_point(Point)` is Java `contains(Point)`: border included, rational points exact.
+  `contains(FloatPoint)` excludes the border. The border of a polygon hole is not part of the area. Difference left: a
+  rectangular hole is a `PolygonShape` here (Java: `IntBox`, whose border is part of the area).

@@ -1110,7 +1110,7 @@ bool java_tile_contains(const fp::TileShape& p_outer, const fp::TileShape& p_inn
 {
     for (int i = 0; i < p_inner.border_line_count(); ++i)
     {
-        if (!p_outer.contains(p_inner.corner(i)))
+        if (p_outer.is_outside(*p_inner.corner_exact(i)))
         {
             return false;
         }

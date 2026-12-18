@@ -394,27 +394,28 @@ std::optional<geometry::planar::FloatLine> ExpansionDoor::calc_door_line_segment
     // which represents the restraint line between the shapes of the two rooms.
     const geometry::planar::TileShape& first_room_shape = first_room_->get_shape_tile();
     const geometry::planar::TileShape& second_room_shape = second_room_->get_shape_tile();
-    std::optional<geometry::planar::IntPoint> first_corner;
-    std::optional<geometry::planar::IntPoint> second_corner;
+    std::unique_ptr<geometry::planar::Point> first_corner;
+    std::unique_ptr<geometry::planar::Point> second_corner;
     const int corner_count = p_door_shape.border_line_count();
     for (int i = 0; i < corner_count; i++)
     {
-        const geometry::planar::IntPoint current_corner = p_door_shape.corner(i);
-        if (!first_room_shape.contains_inside(current_corner) && !second_room_shape.contains_inside(current_corner))
+        // exact like Java: a rounded corner may move into a room, which loses the door diagonal
+        std::unique_ptr<geometry::planar::Point> current_corner = p_door_shape.corner_exact(i);
+        if (!first_room_shape.contains_inside(*current_corner) && !second_room_shape.contains_inside(*current_corner))
         {
             // current_corner is on the border of both room shapes.
-            if (!first_corner.has_value())
+            if (first_corner == nullptr)
             {
-                first_corner = current_corner;
+                first_corner = std::move(current_corner);
             }
-            else if (!(*first_corner == current_corner))
+            else if (!first_corner->equals(current_corner.get()))
             {
-                second_corner = current_corner;
+                second_corner = std::move(current_corner);
                 break;
             }
         }
     }
-    if (!first_corner.has_value() || !second_corner.has_value())
+    if (first_corner == nullptr || second_corner == nullptr)
     {
         return std::nullopt;
     }

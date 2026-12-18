@@ -78,12 +78,44 @@ bool PolylineArea::contains(const IntPoint& p_point) const
     }
     for (const auto& hole : hole_arr_)
     {
-        for (const auto& hole_piece : hole->split_to_convex())
+        // Java holeArr[i].containsInside(point). For a PolygonShape that is !isOutside(point), so
+        // the hole border (and the lines between the convex pieces) do not belong to the area.
+        // Divergence: a rectangular hole is an IntBox in Java, whose border does belong to the
+        // area; here it is a PolygonShape too.
+        if (hole->contains_inside(p_point))
         {
-            if (hole_piece->contains_inside(p_point))
+            return false;
+        }
+    }
+    return true;
+}
+
+bool PolylineArea::contains_point(const Point& p_point) const
+{
+    // Port of Java PolylineArea.contains(Point).
+    if (const auto* int_point = dynamic_cast<const IntPoint*>(&p_point))
+    {
+        return contains(*int_point);
+    }
+    const auto polygon_contains = [&p_point](const PolylineShape& p_shape) {
+        for (const auto& piece : p_shape.split_to_convex())
+        {
+            if (!piece->is_outside(p_point))
             {
-                return false;
+                return true;
             }
+        }
+        return false;
+    };
+    if (!polygon_contains(*border_shape_))
+    {
+        return false;
+    }
+    for (const auto& hole : hole_arr_)
+    {
+        if (polygon_contains(*hole))
+        {
+            return false;
         }
     }
     return true;

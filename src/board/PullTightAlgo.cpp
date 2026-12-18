@@ -521,7 +521,7 @@ bool PullTightAlgo::smoothen_end_corners_at_trace(PolylineTrace* p_trace)
         return false;
     }
     // Java: if (onlyNetNoArr.length > 0 && !trace.netsEqual(onlyNetNoArr)) return false;
-    if (!only_net_no_arr_.empty() && p_trace->get_net_nos() != only_net_no_arr_)
+    if (!only_net_no_arr_.empty() && !p_trace->nets_equal(only_net_no_arr_))
     {
         return false;
     }

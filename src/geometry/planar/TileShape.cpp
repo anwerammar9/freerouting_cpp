@@ -221,12 +221,31 @@ int TileShape::contains_on_border_line_no(const Point& p_point) const
     return containing_line_no;
 }
 
-int TileShape::equals_corner(const IntPoint& p_point) const
+std::unique_ptr<Point> TileShape::corner_exact(int p_no) const
+{
+    if (dynamic_cast<const Simplex*>(this) != nullptr)
+    {
+        const int line_count = border_line_count();
+        if (line_count > 0)
+        {
+            const int no = std::clamp(p_no, 0, line_count - 1);
+            std::unique_ptr<Point> result =
+                border_line(no).intersection(border_line(no == 0 ? line_count - 1 : no - 1));
+            if (result != nullptr)
+            {
+                return result;
+            }
+        }
+    }
+    return std::make_unique<IntPoint>(corner(p_no));
+}
+
+int TileShape::equals_corner(const Point& p_point) const
 {
     int line_count = border_line_count();
     for (int i = 0; i < line_count; i++)
     {
-        if (corner(i) == p_point)
+        if (p_point.equals(corner_exact(i).get()))
         {
             return i;
         }
@@ -503,7 +522,7 @@ std::optional<FloatPoint> TileShape::nearest_point_approx(const FloatPoint& p_fr
     return nearest_border_point_approx(p_from_point);
 }
 
-std::unique_ptr<Point> TileShape::nearest_border_point(const IntPoint& p_from_point) const
+std::unique_ptr<Point> TileShape::nearest_border_point(const Point& p_from_point) const
 {
     int line_count = border_line_count();
     if (line_count == 0)
@@ -795,7 +814,7 @@ double TileShape::distance_to_the_left(const Line& p_line) const
         Side line_side = p_line.side_of(curr_corner, 1);
         if (line_side == Side::COLLINEAR)
         {
-            line_side = p_line.side_of(this->corner(i));
+            line_side = p_line.side_of(*this->corner_exact(i));
         }
         if (line_side == Side::ON_THE_RIGHT)
         {
@@ -814,7 +833,7 @@ Side TileShape::side_of(const Line& p_line) const
     bool on_the_right = false;
     for (int i = 0; i < this->border_line_count(); i++)
     {
-        Side curr_side = p_line.side_of(this->corner(i));
+        Side curr_side = p_line.side_of(*this->corner_exact(i));
         if (curr_side == Side::ON_THE_LEFT)
         {
             on_the_right = true;
@@ -929,13 +948,13 @@ bool TileShape::is_intersected_interior_by(const Point& p_start_point, const Poi
             Side prev_corner_side = segment_line.side_of(this->corner_approx(i), 1);
             if (prev_corner_side == Side::COLLINEAR)
             {
-                prev_corner_side = segment_line.side_of(this->corner(i));
+                prev_corner_side = segment_line.side_of(*this->corner_exact(i));
             }
             int next_corner_index = (i == line_count - 1) ? 0 : i + 1;
             Side next_corner_side = segment_line.side_of(this->corner_approx(next_corner_index), 1);
             if (next_corner_side == Side::COLLINEAR)
             {
-                next_corner_side = segment_line.side_of(this->corner(next_corner_index));
+                next_corner_side = segment_line.side_of(*this->corner_exact(next_corner_index));
             }
             if ((prev_corner_side == Side::ON_THE_LEFT && next_corner_side == Side::ON_THE_RIGHT)
                 || (prev_corner_side == Side::ON_THE_RIGHT && next_corner_side == Side::ON_THE_LEFT))
@@ -1413,14 +1432,8 @@ bool TileShape::is_contained_in(const IntBox& p_box) const
         {
             return true;
         }
-        for (int i = 0; i < s->border_line_count(); ++i)
-        {
-            if (!p_box.contains(s->corner(i)))
-            {
-                return false;
-            }
-        }
-        return true;
+        // Java PolylineShape.isContainedIn(IntBox)
+        return p_box.contains(s->bounding_box());
     }
     logger::FRLogger::instance().warn("TileShape.is_contained_in: unsupported shape type");
     return false;

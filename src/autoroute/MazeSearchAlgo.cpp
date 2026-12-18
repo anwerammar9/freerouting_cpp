@@ -1212,9 +1212,6 @@ bool MazeSearchAlgo::door_is_small(ExpansionDoor* p_door, double p_trace_width) 
         }
         else if (angle_restriction == rules::AngleRestriction::FORTY_FIVE)
         {
-            // Divergence: the C++ TileShape has no bounding_octagon(), so the
-            // octagon is derived from the bounding box, which is identical for
-            // the IntBox based C++ doors.
             geometry::planar::IntOctagon door_oct = door_shape.bounding_octagon();
             door_length = door_oct.max_width();
         }

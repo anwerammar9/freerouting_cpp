@@ -1131,6 +1131,17 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     Issue555-CNH, Issue145-smoothieboard, Issue178-KeebMaker_Sofle_Choc, Issue214-freerouting, Issue269-z10_module,
     Natural_Tone_Preamp; followed up in T610e). Not compared: Java takes 900 s or more on Issue289-VGA, Issue219,
     Issue420 and Issue179; on Issue289-8086 the C++ takes 905 s against Java's 541 s.
+- [x] T610d | deps: T610a | Java/C++ audit of the router: compare method bodies instead of waiting for a board to differ
+  - result (2026-12-17): method names, calls and every `sideOf` / corner use of the router compared with Java. Fixed:
+    rounded corners in `TileShape`, `LineSegment::border_intersections`, `SortedRoomNeighbours`, `ShapeTraceEntries` (trace
+    ends, cutout pieces) and `ExpansionDoor::calc_door_line_segment`; `Point.sideOf(Line)` ported with the sign of
+    `Line.sideOf(Point)` in the 4 `smoothen_*_corner_at_trace`; area contacts of rational points and on hole borders
+    (`Area::contains_point`); `Item::nets_equal` depended on the net order; the via/trace width check of
+    `ShapeTraceEntries` was skipped with clearance compensation; the board outline as shove failing obstacle. 6 new
+    gtests, each fails on the old code; the sign and the compensation fixes have no own test. Known difference left: a
+    rectangular hole of a copper area is a `PolygonShape` (Java `IntBox`), so its border is not part of the area.
+    ctest 1454, parity 5/5, run_tests pass. T610 sweep: 52 of 54 identical; the two bm11 copies hit the 60 s limit
+    (T610b) and are identical without it.
 - [x] T621 | deps: - | PolygonShape::convex_hull: port Java's algorithm (C++ uses Andrew's monotone chain)
   - java: java/app/freerouting/geometry/planar/PolygonShape.java (convexHull, lines 367-395)
   - cpp: src/geometry/planar/PolygonShape.{cpp,_test.cpp}

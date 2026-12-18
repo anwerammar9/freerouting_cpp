@@ -331,7 +331,7 @@ bool PolylineTrace::pull_tight(PullTightAlgo* p_pull_tight_algo)
         return false;
     }
     const std::vector<int>& only_nets = p_pull_tight_algo->only_net_nos();
-    if (!only_nets.empty() && get_net_nos() != only_nets)
+    if (!only_nets.empty() && !nets_equal(only_nets))
     {
         return false;
     }

@@ -266,9 +266,7 @@ bool ShoveTraceAlgo::check(const geometry::planar::TileShape& p_trace_shape,
     }
     if (!p_trace_shape.is_contained_in(board_->get_bounding_box()))
     {
-        // Java board.setShoveFailingObstacle(board.getOutline()); the C++
-        // BoardOutline is not a board::Item, so no obstacle can be reported.
-        board_->set_shove_failing_obstacle(nullptr);
+        board_->set_shove_failing_obstacle(board_->get_outline());
         return false;
     }
     ShapeTraceEntries entries(p_trace_shape, p_layer, p_net_no_arr, p_cl_type, p_from_side, board_);
@@ -420,9 +418,7 @@ bool ShoveTraceAlgo::insert(const geometry::planar::TileShape& p_trace_shape,
     }
     if (!p_trace_shape.is_contained_in(board_->get_bounding_box()))
     {
-        // Java board.setShoveFailingObstacle(board.getOutline()); the C++
-        // BoardOutline is not a board::Item, so no obstacle can be reported.
-        board_->set_shove_failing_obstacle(nullptr);
+        board_->set_shove_failing_obstacle(board_->get_outline());
         return false;
     }
     if (!MoveDrillItemAlgo::shove_vias(p_trace_shape, p_from_side, p_layer, p_net_no_arr, p_cl_type,
@@ -711,9 +707,7 @@ ShoveTraceAlgo::SpringOverResult ShoveTraceAlgo::spring_over(const geometry::pla
         return result;
     }
 
-    // Java additionally rejects the board outline here. The C++ BoardOutline is
-    // not a board::Item and therefore can never be the found obstacle.
-    if (p_recursion_depth <= 0 ||
+    if (p_recursion_depth <= 0 || dynamic_cast<const BoardOutline*>(found_obstacle) != nullptr ||
         (dynamic_cast<const Trace*>(found_obstacle) != nullptr && !found_obstacle->is_shove_fixed()))
     {
         board_->set_shove_failing_obstacle(found_obstacle);
