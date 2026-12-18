@@ -1125,6 +1125,12 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
   - note (2026-12-16, after T610a): Issue575 finishes in 15 s. Only the two bm11 copies are left (C++ 57-60 s vs Java
     52-54 s at the 60 s limit, with the same SES as Java).
 - [ ] T610c | deps: T610 | Compare the 61 boards Java does not finish in 60 s (longer limit, or a fixed pass count)
+  - method: fixed work instead of a time limit: `tools/e2e_sweep.py run --max-passes 1 --no-optimizer --java-timeout 900`.
+  - progress (2026-12-18): `tools/e2e_sweep.py` got `--max-passes` and `--no-optimizer` (both routers get the same
+    flags). Sweep of the 61 boards with the T610d binary: 49 byte-identical to Java, 7 differ (CNH_Functional_Tester_1,
+    Issue555-CNH, Issue145-smoothieboard, Issue178-KeebMaker_Sofle_Choc, Issue214-freerouting, Issue269-z10_module,
+    Natural_Tone_Preamp; followed up in T610e). Not compared: Java takes 900 s or more on Issue289-VGA, Issue219,
+    Issue420 and Issue179; on Issue289-8086 the C++ takes 905 s against Java's 541 s.
 - [x] T621 | deps: - | PolygonShape::convex_hull: port Java's algorithm (C++ uses Andrew's monotone chain)
   - java: java/app/freerouting/geometry/planar/PolygonShape.java (convexHull, lines 367-395)
   - cpp: src/geometry/planar/PolygonShape.{cpp,_test.cpp}

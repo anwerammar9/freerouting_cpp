@@ -176,12 +176,20 @@ def board_id(p_dsn):
     return "__".join(p_dsn.relative_to(ROOT / "tests/data").with_suffix("").parts)
 
 
+def route_flags(p_args):
+    """The flags both routers get; --no-optimizer and --max-passes give a fixed amount of work (T610c)."""
+    flags = ["-mt", "1", "-mp", str(p_args.max_passes), "--router.job_timeout=%s" % hhmmss(p_args.java_timeout),
+             "--router.optimizer.timeout=%s" % hhmmss(p_args.java_timeout)]
+    if p_args.no_optimizer:
+        flags.append("--router.optimizer.enabled=false")
+    return flags
+
+
 def sweep_board(p_args, p_dsn):
     name = board_id(p_dsn)
     work = p_args.out / "work" / name
     work.mkdir(parents=True, exist_ok=True)
-    flags = ["-mt", "1", "-mp", "100", "--router.job_timeout=%s" % hhmmss(p_args.java_timeout),
-             "--router.optimizer.timeout=%s" % hhmmss(p_args.java_timeout)]
+    flags = route_flags(p_args)
     rec = {"board": name, "dsn": str(p_dsn.relative_to(ROOT)), "java_timeout": p_args.java_timeout,
            "cpp_cap": p_args.cpp_cap, "date": datetime.datetime.now().isoformat(timespec="seconds")}
 
@@ -207,8 +215,7 @@ def run_cpp_side(p_args, p_dsn, p_rec):
     rec = p_rec
     name = board_id(p_dsn)
     work = p_args.out / "work" / name
-    flags = ["-mt", "1", "-mp", "100", "--router.job_timeout=%s" % hhmmss(p_args.java_timeout),
-             "--router.optimizer.timeout=%s" % hhmmss(p_args.java_timeout)]
+    flags = route_flags(p_args)
     cpp_ses = work / "cpp.ses"
     cmd = [str(p_args.cpp), "-de", str(p_dsn), "-do", str(cpp_ses), "--user_data_path=%s" % (work / "ud_cpp")] + flags
     code, wall, killed, rss = run_capped(cmd, work / "cpp.log", p_args.cpp_cap)
@@ -334,6 +341,8 @@ def main():
     parser.add_argument("--out", type=pathlib.Path, default=ROOT / "e2e_sweep_out")
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--java-timeout", type=int, default=60)
+    parser.add_argument("--max-passes", type=int, default=100, help="autorouter passes of both routers (-mp)")
+    parser.add_argument("--no-optimizer", action="store_true", help="switch the route optimizer of both routers off")
     parser.add_argument("--drc-cap", type=int, default=120, help="outer kill for one Java -drc run")
     parser.add_argument("--cpp-cap", type=int, default=0, help="outer kill for the C++ (default: job timeout + 120)")
     parser.add_argument("--cpp", type=pathlib.Path, default=ROOT / "build/freerouting")
