@@ -515,7 +515,7 @@ bool MazeSearchAlgo::occupy_next_element()
         {
             const std::string values = "sv=" + java_format_one_decimal(list_element->sorting_value)
                 + ", ev=" + java_format_one_decimal(list_element->expansion_value);
-            FRLogger::instance().trace("MAZE_POP net=" + std::to_string(control_.net_no) + ", " + values
+            FR_TRACE("MAZE_POP net=" + std::to_string(control_.net_no) + ", " + values
                                        + ", sec=" + std::to_string(current_section_no) + ", occ="
                                        + (current_door_section->is_occupied ? "true" : "false") + ", door="
                                        + describe_expandable(list_element->door) + ", back="
@@ -687,7 +687,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
         autoroute_engine_->complete_neighbour_rooms(next_room);
     }
     int door_count_after_completion = static_cast<int>(next_room->get_doors().size());
-    FRLogger::instance().trace("ROOM_COMPLETE_SYNC"
+    FR_TRACE("ROOM_COMPLETE_SYNC"
                                + std::string(", net=") + std::to_string(control_.net_no) + ", layer="
                                + std::to_string(layer_index) + ", from_section="
                                + std::to_string(p_list_element.section_no_of_door) + ", backtrack_section="
@@ -847,14 +847,14 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
     // Java iterates over a snapshot of the doors, so that the door list may
     // change while expanding.
     std::vector<ExpansionDoor*> room_doors_snapshot = next_room->get_doors();
-    FRLogger::instance().trace("ROOM_DOOR context from_section="
+    FR_TRACE("ROOM_DOOR context from_section="
                                + std::to_string(p_list_element.section_no_of_door) + ", backtrack_section="
                                + std::to_string(p_list_element.section_no_of_backtrack_door) + ", from_door="
                                + describe_expandable(p_list_element.door) + ", nextRoom="
                                + describe_room(next_room) + ", net=" + std::to_string(control_.net_no));
     for (size_t door_index = 0; door_index < room_doors_snapshot.size(); door_index++)
     {
-        FRLogger::instance().trace("ROOM_DOOR candidate index=" + std::to_string(door_index) + ", from_section="
+        FR_TRACE("ROOM_DOOR candidate index=" + std::to_string(door_index) + ", from_section="
                                    + std::to_string(p_list_element.section_no_of_door)
                                    + ", backtrack_section="
                                    + std::to_string(p_list_element.section_no_of_backtrack_door) + ", from_door="
@@ -1105,7 +1105,7 @@ bool MazeSearchAlgo::expand_to_door_section(ExpandableObject* p_door,
     bool door_section_occupied = door_section->is_occupied;
     if (door_section_occupied)
     {
-        FRLogger::instance().trace("RAW_SECTION skip selected_section="
+        FR_TRACE("RAW_SECTION skip selected_section="
                                    + std::to_string(p_section_index) + ", from_section="
                                    + std::to_string(p_from_element.section_no_of_door) + ", backtrack_section="
                                    + std::to_string(p_from_element.section_no_of_backtrack_door) + ", occupied="
@@ -1170,7 +1170,7 @@ bool MazeSearchAlgo::expand_to_door_section(ExpandableObject* p_door,
     {
         new_element.ripup_cost = p_add_costs;
     }
-    FRLogger::instance().trace("RAW_SECTION assign selected_section=" + std::to_string(p_section_index)
+    FR_TRACE("RAW_SECTION assign selected_section=" + std::to_string(p_section_index)
                                + ", from_section=" + std::to_string(p_from_element.section_no_of_door)
                                + ", backtrack_section=" + std::to_string(p_from_element.section_no_of_backtrack_door)
                                + ", add_costs=" + std::to_string(p_add_costs) + ", adjustment="
@@ -1198,7 +1198,7 @@ bool MazeSearchAlgo::door_is_small(ExpansionDoor* p_door, double p_trace_width) 
         const TileShape& door_shape = *door_shape_ptr;
         if (door_shape.is_empty())
         {
-            FRLogger::instance().trace("MazeSearchAlgo:door_is_small doorShape is empty");
+            FR_TRACE("MazeSearchAlgo:door_is_small doorShape is empty");
             return true;
         }
 

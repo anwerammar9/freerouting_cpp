@@ -61,7 +61,7 @@ std::vector<FoundConnectionLocator::NextCorner> FoundConnectionLocator45Degree::
     {
         if (is_trace_net(ctrl_->net_no))
         {
-            logger::FRLogger::instance().trace("compare_trace_next_corners_raw net=" + std::to_string(ctrl_->net_no)
+            FR_TRACE("compare_trace_next_corners_raw net=" + std::to_string(ctrl_->net_no)
                                                + ", mode=45, branch=NO_MORE_DOORS, layer="
                                                + std::to_string(current_trace_layer_) + ", from_door="
                                                + std::to_string(current_from_door_index_) + ", to_door="
@@ -108,7 +108,7 @@ std::vector<FoundConnectionLocator::NextCorner> FoundConnectionLocator45Degree::
     }
     if (is_trace_net(ctrl_->net_no))
     {
-        logger::FRLogger::instance().trace("compare_trace_room_shrink_raw net=" + std::to_string(ctrl_->net_no)
+        FR_TRACE("compare_trace_room_shrink_raw net=" + std::to_string(ctrl_->net_no)
                                            + ", mode=45, layer=" + std::to_string(current_trace_layer_)
                                            + ", from_door=" + std::to_string(current_from_door_index_)
                                            + ", to_door=" + std::to_string(current_to_door_index_) + ", target_door="
@@ -173,7 +173,7 @@ std::vector<FoundConnectionLocator::NextCorner> FoundConnectionLocator45Degree::
         ++current_to_door_index_;
         if (is_trace_net(ctrl_->net_no))
         {
-            logger::FRLogger::instance().trace("compare_trace_next_corners_raw net=" + std::to_string(ctrl_->net_no)
+            FR_TRACE("compare_trace_next_corners_raw net=" + std::to_string(ctrl_->net_no)
                                                + ", mode=45, branch=TARGET_DOOR, layer="
                                                + std::to_string(current_trace_layer_) + ", from_door="
                                                + std::to_string(current_from_door_index_) + ", to_door="
@@ -262,7 +262,7 @@ std::vector<FoundConnectionLocator::NextCorner> FoundConnectionLocator45Degree::
     ++current_to_door_index_;
     if (is_trace_net(ctrl_->net_no))
     {
-        logger::FRLogger::instance().trace("compare_trace_next_corners_raw net=" + std::to_string(ctrl_->net_no)
+        FR_TRACE("compare_trace_next_corners_raw net=" + std::to_string(ctrl_->net_no)
                                            + ", mode=45, branch=EXPANSION_DOOR, layer="
                                            + std::to_string(current_trace_layer_) + ", from_door="
                                            + std::to_string(current_from_door_index_) + ", to_door="

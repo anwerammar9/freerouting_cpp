@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -79,7 +80,14 @@ public:
     bool contains(const FloatPoint& p_point) const override;
     bool is_contained_in(const IntBox& p_box) const override;
     bool is_contained_in(const IntOctagon& p_other) const override;
-    bool intersects(const IntOctagon& p_other) const;
+    // Inline: the search trees call it some 10^8 times per board (T610b).
+    bool intersects(const IntOctagon& p_other) const
+    {
+        if (std::max(p_other.left, left) > std::min(p_other.right, right)) return false;
+        if (std::max(p_other.bottom, bottom) > std::min(p_other.top, top)) return false;
+        if (std::max(p_other.left_bottom, left_bottom) > std::min(p_other.right_top, right_top)) return false;
+        return std::max(p_other.left_top, left_top) <= std::min(p_other.right_bottom, right_bottom);
+    }
     bool intersects(const IntBox& p_other) const;
     bool overlaps(const IntOctagon& p_other) const;
 

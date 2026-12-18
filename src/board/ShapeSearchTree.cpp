@@ -1,4 +1,7 @@
 #include "board/ShapeSearchTree.h"
+
+#include <typeinfo>
+
 #include "board/BasicBoard.h"
 #include "board/BoardOutline.h"
 #include "board/ObstacleArea.h"
@@ -1425,12 +1428,20 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree45Degree::comple
     {
         TreeNode* curr_node = stack.back();
         stack.pop_back();
-        if (curr_node == nullptr || curr_node->bounding_shape == nullptr
-            || !curr_node->bounding_shape->intersects(bounding_shape))
+        if (curr_node == nullptr || curr_node->bounding_shape == nullptr)
         {
             continue;
         }
-        auto* curr_leaf = dynamic_cast<Leaf*>(curr_node);
+        // Same test as bounding_shape->intersects(bounding_shape) without the double dispatch for an octagon node
+        // (T610b).
+        const fp::RegularTileShape& node_shape = *curr_node->bounding_shape;
+        if (typeid(node_shape) == typeid(fp::IntOctagon)
+                ? !static_cast<const fp::IntOctagon&>(node_shape).intersects(bounding_shape)
+                : !node_shape.intersects(bounding_shape))
+        {
+            continue;
+        }
+        auto* curr_leaf = curr_node->is_leaf ? static_cast<Leaf*>(curr_node) : nullptr;
         if (curr_leaf == nullptr)
         {
             auto* inner = static_cast<InnerNode*>(curr_node);
@@ -1854,7 +1865,7 @@ void ShapeSearchTree90Degree::restrain_shape_90(
     // Port of Java ShapeSearchTree90Degree.restrainShape.
     if (p_room.contained_shape == nullptr || p_room.contained_shape->is_empty())
     {
-        logger::FRLogger::instance().trace("BoxShapeSearchTree.restrain_shape: shapeToBeContained is empty");
+        FR_TRACE("BoxShapeSearchTree.restrain_shape: shapeToBeContained is empty");
         return;
     }
     const fp::IntBox room_shape = p_room.shape->bounding_box();

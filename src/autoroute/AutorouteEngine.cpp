@@ -804,7 +804,7 @@ std::vector<CompleteFreeSpaceExpansionRoom*> AutorouteEngine::complete_expansion
     input.net_no = net_no_;
     input.ignore_object = ignore_object;
     input.ignore_shape = from_door_shape.get();
-    logger::FRLogger::instance().trace("COMPLETE_ROOM input, net=" + std::to_string(net_no_)
+    FR_TRACE("COMPLETE_ROOM input, net=" + std::to_string(net_no_)
         + ", layer=" + std::to_string(layer)
         + ", room_bounds=" + (input.shape != nullptr ? describe_shape_bounds(input.shape) : std::string("null"))
         + ", contained_bounds=" + describe_shape_bounds(input.contained_shape)
@@ -815,7 +815,7 @@ std::vector<CompleteFreeSpaceExpansionRoom*> AutorouteEngine::complete_expansion
     int initial_candidate_index = 0;
     for (const board::ShapeSearchTree::CompleteShapePiece& initial_candidate : completed_shapes)
     {
-        logger::FRLogger::instance().trace("COMPLETE_ROOM initial_candidate, net=" + std::to_string(net_no_)
+        FR_TRACE("COMPLETE_ROOM initial_candidate, net=" + std::to_string(net_no_)
             + ", layer=" + std::to_string(layer) + ", index=" + std::to_string(initial_candidate_index)
             + ", dimension=" + std::to_string(initial_candidate.shape ? initial_candidate.shape->dimension() : -1)
             + ", incomplete_bounds=" + describe_shape_bounds(initial_candidate.shape.get())
@@ -837,7 +837,7 @@ std::vector<CompleteFreeSpaceExpansionRoom*> AutorouteEngine::complete_expansion
         if (is_first_completed_room)
         {
             is_first_completed_room = false;
-            logger::FRLogger::instance().trace("COMPLETE_ROOM first_candidate, net=" + std::to_string(net_no_)
+            FR_TRACE("COMPLETE_ROOM first_candidate, net=" + std::to_string(net_no_)
                 + ", layer=" + std::to_string(layer)
                 + ", incomplete_bounds=" + describe_shape_bounds(piece.shape.get())
                 + ", from_door_bounds=" + describe_shape_bounds(from_door_shape.get()));
@@ -859,7 +859,7 @@ std::vector<CompleteFreeSpaceExpansionRoom*> AutorouteEngine::complete_expansion
                 search_tree->complete_shape(recalc_input);
             for (const board::ShapeSearchTree::CompleteShapePiece& recalc_piece : recalc_shapes)
             {
-                logger::FRLogger::instance().trace("COMPLETE_ROOM recalc_candidate, net=" + std::to_string(net_no_)
+                FR_TRACE("COMPLETE_ROOM recalc_candidate, net=" + std::to_string(net_no_)
                     + ", layer=" + std::to_string(layer)
                     + ", incomplete_bounds=" + describe_shape_bounds(recalc_piece.shape.get())
                     + ", from_door_bounds=" + describe_shape_bounds(from_door_shape.get()));
@@ -912,7 +912,7 @@ CompleteFreeSpaceExpansionRoom* AutorouteEngine::add_complete_room(int p_layer,
         search_tree->insert(*room_ptr);
     }
     p_result.push_back(room_ptr);
-    logger::FRLogger::instance().trace("COMPLETE_ROOM added, net=" + std::to_string(net_no_)
+    FR_TRACE("COMPLETE_ROOM added, net=" + std::to_string(net_no_)
         + ", layer=" + std::to_string(p_layer)
         + ", room_id=" + std::to_string(room_ptr->get_room_id())
         + ", bounds=" + describe_shape_bounds(&room_ptr->get_shape_tile()));

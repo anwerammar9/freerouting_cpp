@@ -61,6 +61,13 @@ public:
     bool is_enabled() const;
     LogLevel current_level() const;
 
+    /** True when a trace() message would be written (logging on and level TRACE). Cheap: two relaxed loads. */
+    bool is_trace_enabled() const
+    {
+        return enabled_.load(std::memory_order_relaxed)
+            && log_level_.load(std::memory_order_relaxed) == LogLevel::Trace;
+    }
+
     const std::vector<LogEntry>& entries() const;
     void clear_entries();
 
@@ -91,6 +98,18 @@ private:
 
 // Convenience macros
 #define FR_LOG_TRACE(msg) freerouting::logger::FRLogger::instance().trace(msg)
+
+// trace() whose arguments are only evaluated when TRACE logging is on (T610b: the maze search built ~100 million
+// message strings per board that nobody wrote). The arguments must not have side effects.
+#define FR_TRACE(...)                                                                                                  \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        auto& fr_trace_logger_ = freerouting::logger::FRLogger::instance();                                           \
+        if (fr_trace_logger_.is_trace_enabled())                                                                       \
+        {                                                                                                              \
+            fr_trace_logger_.trace(__VA_ARGS__);                                                                       \
+        }                                                                                                              \
+    } while (0)
 #define FR_LOG_DEBUG(msg) freerouting::logger::FRLogger::instance().debug(msg)
 #define FR_LOG_INFO(msg) freerouting::logger::FRLogger::instance().info(msg)
 #define FR_LOG_WARN(msg) freerouting::logger::FRLogger::instance().warn(msg)

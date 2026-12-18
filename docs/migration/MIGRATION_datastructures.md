@@ -58,3 +58,8 @@
   NaN/Inf/`-0.0` handling. This is required for DSN/SES output to be token-equal to the Java writers (which use
   `String.valueOf(double)`); `std::to_chars` alone differs. Tests in `JavaFormat_test.cpp` verify golden strings from
   Java (JDK 25).
+
+T610b: `ShapeTree::TreeNode::is_leaf` (set by the `Leaf` constructor) replaces `dynamic_cast<Leaf*>` in
+`MinAreaTree::overlaps`, which also tests octagon nodes against an octagon query directly (`typeid`, same result as
+`RegularTileShape::intersects`). New `MinAreaTree_test.cpp`: overlaps vs a brute-force scan, octagon and box queries,
+result in Leaf.compareTo order.

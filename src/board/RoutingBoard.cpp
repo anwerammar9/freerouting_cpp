@@ -1425,7 +1425,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
     const std::string trace_net = trace_ids ? std::to_string(p_net_no_arr.front()) : std::string();
     if (trace_ids)
     {
-        logger::FRLogger::instance().trace("compare_trace_insert_forced_sub net=" + trace_net
+        FR_TRACE("compare_trace_insert_forced_sub net=" + trace_net
             + ", step=start, pickedSize=" + std::to_string(picked_items.size()) + ", from="
             + from_corner.to_string() + ", to=" + to_corner.to_string()
             + ", idMax=" + std::to_string(get_max_generated_id()));
@@ -1529,7 +1529,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
         if (trace_ids)
         {
             const int id_after_shove = get_max_generated_id();
-            logger::FRLogger::instance().trace("compare_trace_shove_shape net=" + trace_net
+            FR_TRACE("compare_trace_shove_shape net=" + trace_net
                 + ", shapeIdx=" + std::to_string(i) + ", idBefore=" + std::to_string(id_before_shove)
                 + ", idAfter=" + std::to_string(id_after_shove)
                 + ", delta=" + std::to_string(id_after_shove - id_before_shove));
@@ -1542,7 +1542,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
     geometry::planar::IntPoint new_corner = to_corner;
     if (trace_ids)
     {
-        logger::FRLogger::instance().trace("compare_trace_insert_forced_sub net=" + trace_net
+        FR_TRACE("compare_trace_insert_forced_sub net=" + trace_net
             + ", step=after_shove_loop, shoveLoopDelta="
             + std::to_string(get_max_generated_id() - id_before_shove_loop)
             + ", lastShapeNo=" + std::to_string(last_shape_no)
@@ -1577,7 +1577,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
                 static_cast<double>(sample_width));
             if (!new_polyline.corner_is_int_point(new_polyline.corner_count() - 1))
             {
-                logger::FRLogger::instance().trace(
+                FR_TRACE(
                     "RoutingBoard.insert_forced_trace_polyline: IntPoint expected");
                 return from_corner;
             }
@@ -1632,7 +1632,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
             p_max_spring_over_recursion_depth);
         if (!insert_ok)
         {
-            logger::FRLogger::instance().trace("RoutingBoard.insert_forced_trace_polyline: shove trace failed");
+            FR_TRACE("RoutingBoard.insert_forced_trace_polyline: shove trace failed");
             return std::nullopt;
         }
     }
@@ -1655,7 +1655,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
     if (trace_ids)
     {
         const int id_after_combine = get_max_generated_id();
-        logger::FRLogger::instance().trace("compare_trace_insert_forced_sub net=" + trace_net
+        FR_TRACE("compare_trace_insert_forced_sub net=" + trace_net
             + ", step=insert_and_combine, insertDelta=" + std::to_string(id_after_insert - id_before_insert)
             + ", combineDelta=" + std::to_string(id_after_combine - id_after_insert)
             + ", combined=" + (combine_result ? "true" : "false")
@@ -1684,7 +1684,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
     if (trace_ids)
     {
         const int id_after_norm = get_max_generated_id();
-        logger::FRLogger::instance().trace("compare_trace_insert_forced_sub net=" + trace_net
+        FR_TRACE("compare_trace_insert_forced_sub net=" + trace_net
             + ", step=normalize, result=" + (normalize_result ? "true" : "false")
             + ", idBefore=" + std::to_string(id_before_norm) + ", idAfter=" + std::to_string(id_after_norm)
             + ", delta=" + std::to_string(id_after_norm - id_before_norm));
@@ -1696,7 +1696,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
         if (trace_ids)
         {
             const int id_after_split = get_max_generated_id();
-            logger::FRLogger::instance().trace("compare_trace_insert_forced_sub net=" + trace_net
+            FR_TRACE("compare_trace_insert_forced_sub net=" + trace_net
                 + ", step=split_at_keep, idBefore=" + std::to_string(id_before_split)
                 + ", idAfter=" + std::to_string(id_after_split)
                 + ", delta=" + std::to_string(id_after_split - id_before_split));
@@ -1714,7 +1714,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
     // line becomes necessary, pull tight is called here.
     if (trace_ids)
     {
-        logger::FRLogger::instance().trace("compare_trace_insert_forced_sub net=" + trace_net
+        FR_TRACE("compare_trace_insert_forced_sub net=" + trace_net
             + ", step=before_pull_tight, pickedAtEndCorner="
             + std::to_string(pick_items(new_corner, p_layer, &trace_filter).size())
             + ", new_trace_null=" + (new_trace == nullptr ? "true" : "false")
@@ -1726,7 +1726,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
     }
     if (trace_ids)
     {
-        logger::FRLogger::instance().trace("compare_trace_insert_forced_sub net=" + trace_net
+        FR_TRACE("compare_trace_insert_forced_sub net=" + trace_net
             + ", step=after_pull_tight, pickedAtEndCorner="
             + std::to_string(pick_items(new_corner, p_layer, &trace_filter).size())
             + ", newCorner=" + new_corner.to_string());

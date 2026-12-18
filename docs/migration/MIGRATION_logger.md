@@ -31,3 +31,7 @@ TSan on Issue558 (default optimizer threads): `FRLogger::get_timestamp` used `st
 (`localtime_s` on Windows); the same fix in `TextManager`, `RoutingJob` (`localtime`) and `DrcReport` (`gmtime`).
 Test: `FRLoggerTest.ConcurrentLinesKeepTheirTimestamp` (8 threads; its build-tsan run reports the race with the old
 code).
+
+T610b: `FR_TRACE(...)` and `FRLogger::is_trace_enabled()` (two relaxed atomic loads). The macro evaluates its arguments
+only when a trace line would be written; the router's trace calls use it (they built ~10^8 unused strings per board).
+Test: `FRLoggerTest.FrTraceEvaluatesItsMessageOnlyWhenTraceIsOn`.

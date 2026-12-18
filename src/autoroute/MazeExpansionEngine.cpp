@@ -128,6 +128,7 @@ void MazeExpansionEngine::expand_to_drill(ExpansionDrill* p_drill,
         && (p_from_element.backtrack_door == nullptr
             || !shapes_intersect(p_drill->get_shape_tile(), *expandable_shape(p_from_element.backtrack_door))))
     {
+        if (search_->fanout_diagnostics().enabled())
         search_->fanout_diagnostics().trace("drill_rejected_thin_room_no_backtrack_intersection",
             "drill=" + MazeSearchAlgo::describe_expandable(p_drill) + ", from_door="
                 + MazeSearchAlgo::describe_expandable(p_from_element.door) + ", backtrack="
@@ -199,6 +200,7 @@ void MazeExpansionEngine::expand_to_drill(ExpansionDrill* p_drill,
         new_section_no_of_backtrack_door, expansion_value, sorting_value, nullptr, shape_entry,
         p_from_element.room_ripped, MazeSearchElement::Adjustment::NONE, false);
     search_->add_to_maze_expansion_list(new_element);
+    if (search_->fanout_diagnostics().enabled())
     search_->fanout_diagnostics().trace("drill_accepted",
         "drill=" + MazeSearchAlgo::describe_expandable(p_drill) + ", room="
             + MazeSearchAlgo::describe_room(p_from_element.next_room) + ", nearestPoint="
@@ -296,7 +298,7 @@ void MazeExpansionEngine::expand_to_drills_of_page(const MazeListElement& p_from
                 first_mismatch_logged = true;
                 // Java logs System.identityHashCode of both rooms; the C++ port
                 // logs the addresses of the rooms instead.
-                logger::FRLogger::instance().trace(std::string("FANOUT_DIAG event=first_room_mismatch_detail")
+                FR_TRACE(std::string("FANOUT_DIAG event=first_room_mismatch_detail")
                     + ", pin=" + fanout_diagnostics.label_for_log() + ", net="
                     + std::to_string(ctrl.net_no) + ", drillLocation=" + current_drill->location.to_string()
                     + ", expansion_room_id="

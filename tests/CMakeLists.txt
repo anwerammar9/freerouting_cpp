@@ -570,6 +570,19 @@ if(BUILD_TESTS)
     )
     gtest_discover_tests(TimeLimit_test)
 
+    add_executable(MinAreaTree_test
+        ${CMAKE_SOURCE_DIR}/src/datastructures/MinAreaTree_test.cpp
+    )
+    target_include_directories(MinAreaTree_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/src
+    )
+    target_link_libraries(MinAreaTree_test PRIVATE
+        $<LINK_GROUP:RESCAN,freerouting_datastructures,freerouting_geometry,freerouting_logger,freerouting_core,freerouting_constants>
+        GTest::gtest_main
+    )
+    gtest_discover_tests(MinAreaTree_test)
+
     # ---- management (HeadlessBoardManager) ----
     add_executable(HeadlessBoardManager_test ${CMAKE_SOURCE_DIR}/src/management/HeadlessBoardManager_test.cpp)
     target_include_directories(HeadlessBoardManager_test PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)

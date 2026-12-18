@@ -332,14 +332,6 @@ IntOctagon IntOctagon::union_with(const IntBox& p_other) const
     return union_with(p_other.to_IntOctagon());
 }
 
-bool IntOctagon::intersects(const IntOctagon& p_other) const
-{
-    if (std::max(p_other.left, left) > std::min(p_other.right, right)) return false;
-    if (std::max(p_other.bottom, bottom) > std::min(p_other.top, top)) return false;
-    if (std::max(p_other.left_bottom, left_bottom) > std::min(p_other.right_top, right_top)) return false;
-    return std::max(p_other.left_top, left_top) <= std::min(p_other.right_bottom, right_bottom);
-}
-
 bool IntOctagon::intersects(const IntBox& p_other) const
 {
     return intersects(p_other.to_IntOctagon());

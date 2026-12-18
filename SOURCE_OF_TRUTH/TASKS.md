@@ -1120,10 +1120,23 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     `BasicBoard::check_trace_shape` (Issue433). Notes: MIGRATION_{geometry,board,autoroute}.md. The boards that still
     "fail" gate Q do so in Java with the same SES (violations or unconnected items). ctest, parity, run_tests pass.
     ASan/UBSan/LSan: 6 of the changed boards routed (2 passes each) without a finding.
-- [ ] T610b | deps: T610 | C++ slower than Java: reaches 60 s where Java finishes
+- [x] T610b | deps: T610 | C++ slower than Java: reaches 60 s where Java finishes
   - Issue575-drc_dev-board_4_hole_clearance_violations (Java 26 s), DAC2020_bm11 in two copies (Java 52-54 s, borderline).
   - note (2026-12-16, after T610a): Issue575 finishes in 15 s. Only the two bm11 copies are left (C++ 57-60 s vs Java
     52-54 s at the 60 s limit, with the same SES as Java).
+  - result (2026-12-18): profiled bm11 with gprof (`-pg` build, `-mt 1 -mp 100`). Three output-neutral changes, SES
+    byte-identical to the HEAD binary on both bm11 copies: (1) ~90 unguarded `FRLogger::instance().trace(...)` calls in
+    the router (maze search, room neighbours, locators, inserter, RoutingBoard, DRC) built ~10^8 message strings per
+    board that nobody wrote; they are now `FR_TRACE(...)` (FRLogger.h: arguments evaluated only when
+    `is_trace_enabled()`), plus 2 fanout diagnostics guarded by `enabled()`. (2) `MinAreaTree::overlaps` and
+    `ShapeSearchTree45Degree::complete_shape` test an octagon node against an octagon without the double dispatch
+    (`typeid` + inline `IntOctagon::intersects(IntOctagon)`) and find leaves with `TreeNode::is_leaf` instead of a
+    dynamic_cast. bm11 on a quiet machine: 71 s -> 56 s (1) -> 40 s (1+2); A/B against the HEAD binary under the same
+    (heavy) load: 90/112 s -> 68/72 s CPU. Not re-run in the sweep: other sessions kept the load at 5-11 (both copies
+    hit the cap then, but so did the HEAD binary). New tests: `FRLoggerTest.FrTraceEvaluatesItsMessageOnlyWhenTraceIsOn`,
+    `MinAreaTreeTest` (the class had no test; brute force vs octagon and box queries). ctest 1465, run_tests pass. Next
+    hot spots for T809: the `std::set` result of `MinAreaTree::overlaps` (15M inserts on bm11; a sorted vector keeps the
+    Java TreeSet order), `MazeListElement` set ordering, `Simplex::remove_redundant_lines`.
 - [ ] T610c | deps: T610 | Compare the 61 boards Java does not finish in 60 s (longer limit, or a fixed pass count)
   - method: fixed work instead of a time limit: `tools/e2e_sweep.py run --max-passes 1 --no-optimizer --java-timeout 900`.
   - progress (2026-12-18): `tools/e2e_sweep.py` got `--max-passes` and `--no-optimizer` (both routers get the same

@@ -415,7 +415,7 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
             }
             else
             {
-                logger::FRLogger::instance().trace("SortedRoomNeighbours::calculate_neighbours: "
+                FR_TRACE("SortedRoomNeighbours::calculate_neighbours: "
                                                    "unexpected area overlap of free space expansion room");
             }
             continue;
@@ -641,7 +641,7 @@ CompleteExpansionRoom* SortedRoomNeighbours::calculate(ExpansionRoom* p_room, Au
         room_neighbours->calculate_new_incomplete_rooms(p_autoroute_engine);
         if (result != nullptr && result->get_shape().dimension() < 2)
         {
-            logger::FRLogger::instance().trace("AutorouteEngine.calculate_new_incomplete_rooms_with_more"
+            FR_TRACE("AutorouteEngine.calculate_new_incomplete_rooms_with_more"
                                                "_than_1_neighbour: unexpected dimension for smoothened_shape");
         }
     }
@@ -713,7 +713,7 @@ bool SortedRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeSearchTree*
 
     // Touching neighbour missing at the edge side with index remove_edge_no.
     // Remove the edge line and restart the algorithm.
-    logger::FRLogger::instance().trace("ROOM_EDGE_REMOVE start, net=" + std::to_string(p_net_no)
+    FR_TRACE("ROOM_EDGE_REMOVE start, net=" + std::to_string(p_net_no)
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", removeEdge=" + std::to_string(remove_edge_no)
         + ", room_bounds=" + room_simplex.bounding_box().to_string());
@@ -725,7 +725,7 @@ bool SortedRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeSearchTree*
     // the Java room enlargement.
     if (p_autoroute_search_tree == nullptr || p_autoroute_search_tree->size() == 0)
     {
-        logger::FRLogger::instance().trace("AutorouteEngine.calculate_doors: 1 completed shape expected");
+        FR_TRACE("AutorouteEngine.calculate_doors: 1 completed shape expected");
         return false;
     }
 
@@ -739,19 +739,19 @@ bool SortedRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeSearchTree*
     input.ignore_shape = nullptr;
     std::vector<board::ShapeSearchTree::CompleteShapePiece> new_rooms =
         p_autoroute_search_tree->complete_shape(input);
-    logger::FRLogger::instance().trace("ROOM_EDGE_REMOVE complete_shape, net=" + std::to_string(p_net_no)
+    FR_TRACE("ROOM_EDGE_REMOVE complete_shape, net=" + std::to_string(p_net_no)
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", removeEdge=" + std::to_string(remove_edge_no)
         + ", candidate_count=" + std::to_string(new_rooms.size()));
     if (new_rooms.size() != 1)
     {
-        logger::FRLogger::instance().trace("AutorouteEngine.calculate_doors: 1 completed shape expected");
+        FR_TRACE("AutorouteEngine.calculate_doors: 1 completed shape expected");
         return false;
     }
     const board::ShapeSearchTree::CompleteShapePiece& new_room = new_rooms.front();
     if (new_room.shape == nullptr || new_room.contained_shape == nullptr)
     {
-        logger::FRLogger::instance().trace("AutorouteEngine.calculate_doors: 1 completed shape expected");
+        FR_TRACE("AutorouteEngine.calculate_doors: 1 completed shape expected");
         return false;
     }
     // Check, that the area increases to prevent endless loop.
@@ -759,7 +759,7 @@ bool SortedRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeSearchTree*
     {
         return false;
     }
-    logger::FRLogger::instance().trace("ROOM_EDGE_REMOVE applied, net=" + std::to_string(p_net_no)
+    FR_TRACE("ROOM_EDGE_REMOVE applied, net=" + std::to_string(p_net_no)
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", removeEdge=" + std::to_string(remove_edge_no)
         + ", old_bounds=" + room_simplex.bounding_box().to_string()

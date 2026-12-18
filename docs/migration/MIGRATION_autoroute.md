@@ -1301,3 +1301,15 @@ room and door created for an `AutorouteEngine` is freed with that engine, never 
   turn helpers set `turn_result_is_from_corner_`. Test:
   `FoundConnectionLocatorTest.NextCornersAreSkippedOnlyWhenTheyAreTheCurrentFromPointItself`. The any angle path is
   tested by this test only, not on a board.
+
+## T610b: router speed on DAC2020_bm11 (2026-12-18)
+- gprof (`-DCMAKE_CXX_FLAGS="-pg -g"`, own build dir) showed ~10^8 trace message strings per board: most router
+  `trace(...)` calls built their message (`describe_expandable`, `describe_room`, shape strings) with TRACE logging off.
+  Use `FR_TRACE(...)` (logger/FRLogger.h) for any trace message that costs more than a literal; its arguments must have
+  no side effects. Guard `MazeFanoutDiagnostics::trace` calls with `enabled()`.
+- The search-tree walks (`MinAreaTree::overlaps`, `ShapeSearchTree45Degree::complete_shape`) are the hottest loops:
+  octagon/octagon node tests skip the virtual double dispatch, leaves are found by `TreeNode::is_leaf`.
+- gprof names the `std::sort` comparator of `Simplex::intersection`/`get_instance` `Simplex::to_string` (folded code):
+  that is not string building.
+- bm11: 71 s -> 40 s on a quiet machine, SES byte-identical. Timing on this machine depends heavily on other jobs; compare
+  binaries A/B in the same minute, not against an older log.

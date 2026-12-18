@@ -88,6 +88,9 @@ public:
 
         std::unique_ptr<geometry::planar::RegularTileShape> bounding_shape;
         InnerNode* parent = nullptr;
+
+        /** True for a Leaf (Java `instanceof Leaf`), without a dynamic_cast on the search paths (T610b). */
+        bool is_leaf = false;
     };
 
     /**

@@ -52,5 +52,40 @@ TEST(FRLoggerTest, ConcurrentLinesKeepTheirTimestamp)
     EXPECT_EQ(count, kThreads * kLinesPerThread);
 }
 
+// T610b: FR_TRACE builds its message only when TRACE logging is on (the maze search built ~10^8 unused
+// strings per board); with TRACE on it writes like trace().
+TEST(FRLoggerTest, FrTraceEvaluatesItsMessageOnlyWhenTraceIsOn)
+{
+    FRLogger& logger = FRLogger::instance();
+    logger.enable_logging();
+    int built = 0;
+    auto message = [&built] {
+        ++built;
+        return std::string("maze step");
+    };
+
+    logger.set_log_level(LogLevel::Info);
+    EXPECT_FALSE(logger.is_trace_enabled());
+    FR_TRACE(message());
+    EXPECT_EQ(built, 0);
+
+    logger.set_log_level(LogLevel::Trace);
+    EXPECT_TRUE(logger.is_trace_enabled());
+    testing::internal::CaptureStdout();
+    FR_TRACE(message());
+    const std::string output = testing::internal::GetCapturedStdout();
+    EXPECT_EQ(built, 1);
+    EXPECT_NE(output.find("maze step"), std::string::npos) << output;
+
+    logger.disable_logging();
+    EXPECT_FALSE(logger.is_trace_enabled());
+    FR_TRACE(message());
+    EXPECT_EQ(built, 1);
+
+    logger.enable_logging();
+    logger.set_log_level(LogLevel::Info);
+    logger.clear_entries();
+}
+
 } // namespace
 } // namespace freerouting::logger

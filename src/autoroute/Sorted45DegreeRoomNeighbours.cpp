@@ -692,15 +692,15 @@ bool Sorted45DegreeRoomNeighbours::try_remove_edge_line(int p_net_no, board::Sha
 
     // Touching neighbour missing at the border line without obstacle contact.
     // Remove the border line and restart the algorithm.
-    logger::FRLogger::instance().trace("ROOM_EDGE_REMOVE start, net=" + std::to_string(p_net_no)
+    FR_TRACE("ROOM_EDGE_REMOVE start, net=" + std::to_string(p_net_no)
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", room_bounds=" + describe_bounds(room_oct.bounding_box()));
 
     const fp::IntOctagon enlarged_oct = remove_not_touching_border_lines(room_oct, edge_interior_touches_obstacle_);
-    logger::FRLogger::instance().trace("ROOM_EDGE_REMOVE enlarged, net=" + std::to_string(p_net_no)
+    FR_TRACE("ROOM_EDGE_REMOVE enlarged, net=" + std::to_string(p_net_no)
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", enlarged_bounds=" + describe_bounds(enlarged_oct.bounding_box()));
-    logger::FRLogger::instance().trace("ROOM_EDGE_REMOVE contained, net=" + std::to_string(p_net_no)
+    FR_TRACE("ROOM_EDGE_REMOVE contained, net=" + std::to_string(p_net_no)
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", type=" + describe_shape_type(current_incomplete_room->get_contained_shape_tile())
         + ", bounds=" + describe_bounds(current_incomplete_room->get_contained_shape_tile().bounding_box()));
@@ -740,7 +740,7 @@ bool Sorted45DegreeRoomNeighbours::try_remove_edge_line(int p_net_no, board::Sha
     // the Java room enlargement.
     if (p_autoroute_search_tree == nullptr || p_autoroute_search_tree->size() == 0)
     {
-        logger::FRLogger::instance().trace("AutorouteEngine.calculate_doors: 1 completed shape expected");
+        FR_TRACE("AutorouteEngine.calculate_doors: 1 completed shape expected");
         return false;
     }
 
@@ -753,18 +753,18 @@ bool Sorted45DegreeRoomNeighbours::try_remove_edge_line(int p_net_no, board::Sha
     input.ignore_object = ignore_object;
     input.ignore_shape = ignore_shape;
     std::vector<board::ShapeSearchTree::CompleteShapePiece> new_rooms = p_autoroute_search_tree->complete_shape(input);
-    logger::FRLogger::instance().trace("ROOM_EDGE_REMOVE complete_shape, net=" + std::to_string(p_net_no)
+    FR_TRACE("ROOM_EDGE_REMOVE complete_shape, net=" + std::to_string(p_net_no)
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", candidate_count=" + std::to_string(new_rooms.size()));
     if (new_rooms.size() != 1)
     {
-        logger::FRLogger::instance().trace("AutorouteEngine.calculate_doors: 1 completed shape expected");
+        FR_TRACE("AutorouteEngine.calculate_doors: 1 completed shape expected");
         return false;
     }
     const board::ShapeSearchTree::CompleteShapePiece& new_room = new_rooms.front();
     if (new_room.shape == nullptr || new_room.contained_shape == nullptr)
     {
-        logger::FRLogger::instance().trace("AutorouteEngine.calculate_doors: 1 completed shape expected");
+        FR_TRACE("AutorouteEngine.calculate_doors: 1 completed shape expected");
         return false;
     }
     // Check, that the area increases to prevent endless loop.
@@ -772,7 +772,7 @@ bool Sorted45DegreeRoomNeighbours::try_remove_edge_line(int p_net_no, board::Sha
     {
         return false;
     }
-    logger::FRLogger::instance().trace("ROOM_EDGE_REMOVE applied, net=" + std::to_string(p_net_no)
+    FR_TRACE("ROOM_EDGE_REMOVE applied, net=" + std::to_string(p_net_no)
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", old_bounds=" + describe_bounds(room_oct.bounding_box())
         + ", newBounds=" + describe_bounds(new_room.shape->bounding_box()));

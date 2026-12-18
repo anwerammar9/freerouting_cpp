@@ -52,7 +52,7 @@ void log_insert_segment(int p_net_no, int p_layer, int p_i, int p_from_corner_no
     message += ", okPoint=" + (p_ok_point.has_value() ? format_point(*p_ok_point) : std::string("null"))
                + ", first=" + p_polyline.first_corner().to_string()
                + ", last=" + p_polyline.last_corner().to_string();
-    logger::FRLogger::instance().trace("FoundConnectionInserter.insert_trace", "compare_trace_insert_segment",
+    FR_TRACE("FoundConnectionInserter.insert_trace", "compare_trace_insert_segment",
                                        message, "Net #" + std::to_string(p_net_no));
 }
 
@@ -148,7 +148,7 @@ std::unique_ptr<FoundConnectionInserter> FoundConnectionInserter::get_instance(
                 "FoundConnectionInserter: connection item without corners");
             return nullptr;
         }
-        logger::FRLogger::instance().trace(
+        FR_TRACE(
             "FoundConnectionInserter: inserting trace item on layer " +
             std::to_string(current_new_item.layer) + " with " +
             std::to_string(current_new_item.corners.size()) + " corners, start " +
@@ -340,7 +340,7 @@ bool FoundConnectionInserter::insert_trace(const FoundConnectionLocator::ResultI
                     --from_corner_no;
                 }
             }
-            logger::FRLogger::instance().trace(
+            FR_TRACE(
                 "FoundConnectionInserter: violation corrected");
             log_insert_segment(ctrl_->net_no, p_trace.layer, i, from_corner_no, "VIOLATION_CORRECTED",
                                neckdown_inserted, nullptr, ok_point, insert_polyline);
@@ -389,7 +389,7 @@ bool FoundConnectionInserter::insert_trace(const FoundConnectionLocator::ResultI
 
     // Java: FRLogger.trace(..., "compare_trace_stub_cleanup", ...). trace_enabled is
     // FRLogger.isTraceEnabled(), true whenever this record can be written at all.
-    logger::FRLogger::instance().trace(
+    FR_TRACE(
         "FoundConnectionInserter.insert_trace", "compare_trace_stub_cleanup",
         "net=" + std::to_string(ctrl_->net_no) + ", layer=" + std::to_string(p_trace.layer)
             + ", removed_stubs=" + std::to_string(removed_trace_stubs) + ", trace_enabled=true",
@@ -711,7 +711,7 @@ void FoundConnectionInserter::trace_fanout_diagnostic(const std::string& p_event
     {
         return;
     }
-    logger::FRLogger::instance().trace("FANOUT_DIG event=" + p_event + ", pin="
+    FR_TRACE("FANOUT_DIG event=" + p_event + ", pin="
                                         + ctrl_->fanout_start_pin_name + ", net="
                                         + std::to_string(ctrl_->net_no) + ", " + p_message);
 }

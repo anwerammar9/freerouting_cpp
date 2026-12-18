@@ -492,7 +492,7 @@ bool OptViaAlgo::reposition_via(RoutingBoard* p_board,
     const geometry::planar::IntPoint from_location = p_via->get_center();
     if (from_location == p_to_location)
     {
-        logger::FRLogger::instance().trace("OptViaAlgo.reposition_via: from_location equal p_to_location");
+        FR_TRACE("OptViaAlgo.reposition_via: from_location equal p_to_location");
         return false;
     }
     std::unique_ptr<geometry::planar::Vector> delta = p_to_location.difference_by(from_location);

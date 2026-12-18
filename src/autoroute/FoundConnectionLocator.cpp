@@ -182,12 +182,12 @@ bool FoundConnectionLocator::initialize(const MazeSearchAlgo::Result& p_maze_res
 
     if (is_trace_net(ctrl_->net_no))
     {
-        logger::FRLogger::instance().trace("compare_trace_backtrack_raw net=" + std::to_string(ctrl_->net_no)
+        FR_TRACE("compare_trace_backtrack_raw net=" + std::to_string(ctrl_->net_no)
                                            + ", size=" + std::to_string(backtrack_array_.size()));
         for (size_t i = 0; i < backtrack_array_.size(); i++)
         {
             const BacktrackElement& element = backtrack_array_[i];
-            logger::FRLogger::instance().trace(
+            FR_TRACE(
                 "compare_trace_backtrack_raw net=" + std::to_string(ctrl_->net_no) + ", idx=" + std::to_string(i)
                 + ", door_type=" + MazeSearchAlgo::describe_expandable(element.door) + ", section="
                 + std::to_string(element.section_no_of_door) + ", next_room="
@@ -454,7 +454,7 @@ std::vector<FoundConnectionLocator::BacktrackElement> FoundConnectionLocator::ba
             {
                 obstacle_id = obst->get_item() != nullptr ? obst->get_item()->get_id() : -1;
             }
-            logger::FRLogger::instance().trace(
+            FR_TRACE(
                 "BACKTRACK_STEP net=" + std::to_string(p_net_no) + ", door_type="
                 + MazeSearchAlgo::describe_expandable(current_backtrack_door) + ", section="
                 + std::to_string(current_section_no) + ", roomRipped="
@@ -626,7 +626,7 @@ FoundConnectionLocator::ResultItem FoundConnectionLocator::calculate_next_trace(
 
     if (is_trace_net(ctrl_->net_no))
     {
-        logger::FRLogger::instance().trace(
+        FR_TRACE(
             "compare_trace_next_trace_raw net=" + std::to_string(ctrl_->net_no) + ", traceLayer="
             + std::to_string(current_trace_layer_) + ", nextLayer=" + std::to_string(next_layer)
             + ", cornerCount=" + std::to_string(result.corners.size()) + ", from_door="
