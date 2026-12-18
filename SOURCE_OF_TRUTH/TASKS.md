@@ -1137,13 +1137,15 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     `MinAreaTreeTest` (the class had no test; brute force vs octagon and box queries). ctest 1465, run_tests pass. Next
     hot spots for T809: the `std::set` result of `MinAreaTree::overlaps` (15M inserts on bm11; a sorted vector keeps the
     Java TreeSet order), `MazeListElement` set ordering, `Simplex::remove_redundant_lines`.
-- [ ] T610c | deps: T610 | Compare the 61 boards Java does not finish in 60 s (longer limit, or a fixed pass count)
+- [x] T610c | deps: T610 | Compare the 61 boards Java does not finish in 60 s (longer limit, or a fixed pass count)
   - method: fixed work instead of a time limit: `tools/e2e_sweep.py run --max-passes 1 --no-optimizer --java-timeout 900`.
-  - progress (2026-12-18): `tools/e2e_sweep.py` got `--max-passes` and `--no-optimizer` (both routers get the same
-    flags). Sweep of the 61 boards with the T610d binary: 49 byte-identical to Java, 7 differ (CNH_Functional_Tester_1,
-    Issue555-CNH, Issue145-smoothieboard, Issue178-KeebMaker_Sofle_Choc, Issue214-freerouting, Issue269-z10_module,
-    Natural_Tone_Preamp; followed up in T610e). Not compared: Java takes 900 s or more on Issue289-VGA, Issue219,
-    Issue420 and Issue179; on Issue289-8086 the C++ takes 905 s against Java's 541 s.
+  - result (2026-12-18): `tools/e2e_sweep.py` got `--max-passes` and `--no-optimizer` (both routers get the same
+    flags). Fixed-work sweep of the 61 boards Java did not finish in 60 s (T610d binary, `--max-passes 1 --no-optimizer --java-timeout 900`):
+    49 byte-identical to Java, 7 differ (CNH_Functional_Tester_1, Issue555-CNH, Issue145-smoothieboard,
+    Issue178-KeebMaker_Sofle_Choc, Issue214-freerouting, Issue269-z10_module, Natural_Tone_Preamp; followed up in T610e).
+    Not compared (Java itself >= 900 s): Issue289-Autorouter_PCB_FHT-VGA_2024-03-25, Issue219-LogicBoard_smt,
+    Issue420-contribution-board, Issue179-Autorouter_PCB1_2023-3-24. C++ slower than Java at fixed work:
+    Issue289-Autorouter_PCB_FHT-8086_2024-03-08 (C++ 905 s vs Java 541 s). ctest 1465/1465, run_tests pass (no code change).
 - [x] T610d | deps: T610a | Java/C++ audit of the router: compare method bodies instead of waiting for a board to differ
   - result (2026-12-17): method names, calls and every `sideOf` / corner use of the router compared with Java. Fixed:
     rounded corners in `TileShape`, `LineSegment::border_intersections`, `SortedRoomNeighbours`, `ShapeTraceEntries` (trace

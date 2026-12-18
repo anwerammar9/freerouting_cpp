@@ -1313,3 +1313,11 @@ room and door created for an `AutorouteEngine` is freed with that engine, never 
   that is not string building.
 - bm11: 71 s -> 40 s on a quiet machine, SES byte-identical. Timing on this machine depends heavily on other jobs; compare
   binaries A/B in the same minute, not against an older log.
+
+## T610c: fixed-work comparison of the 61 slow boards (2026-12-18)
+- `tools/e2e_sweep.py` supports `--max-passes` and `--no-optimizer` so both routers do the same fixed work.
+- Sweep (T610d binary, `--max-passes 1 --no-optimizer --java-timeout 900`) over the 61 boards Java did not finish in 60 s:
+  49 byte-identical to Java; 7 differ (CNH_Functional_Tester_1, Issue555-CNH, Issue145-smoothieboard,
+  Issue178-KeebMaker_Sofle_Choc, Issue214-freerouting, Issue269-z10_module, Natural_Tone_Preamp; T610e). Not compared
+  because Java >= 900 s: Issue289-VGA, Issue219-LogicBoard_smt, Issue420-contribution-board, Issue179-Autorouter_PCB1_2023-3-24.
+  C++ slower at fixed work: Issue289-8086 (C++ 905 s vs Java 541 s). No router code changed.
