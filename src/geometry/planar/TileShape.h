@@ -41,6 +41,11 @@ public:
     virtual int border_line_count() const = 0;
     virtual bool corner_is_bounded(int p_no) const = 0;
     virtual IntPoint corner(int p_no) const = 0;
+    /**
+     * Java corner(no): exact, i.e. a RationalPoint where the border lines of a Simplex intersect in a non-integral
+     * point. corner() rounds there (01_MEMORY gotcha 41).
+     */
+    std::unique_ptr<Point> corner_exact(int p_no) const;
     virtual FloatPoint corner_approx(int p_no) const = 0;
     virtual std::vector<FloatPoint> corner_approx_arr() const = 0;
     virtual Line border_line(int p_no) const = 0;
@@ -72,16 +77,32 @@ public:
 
     bool is_outside(const IntPoint& p_point) const;
     bool contains_inside(const IntPoint& p_point) const;
-    bool contains(const FloatPoint& p_point) const;
+    /** Java isOutside(Point) / containsInside(Point): exact for a RationalPoint too. */
+    bool is_outside(const Point& p_point) const;
+    bool contains_inside(const Point& p_point) const;
+    // Virtual like Java TileShape.contains(FloatPoint): IntOctagon overrides it with a
+    // border-inclusive test, while the generic version excludes points on a border line.
+    virtual bool contains(const FloatPoint& p_point) const;
     bool contains(const FloatPoint& p_point, double p_tolerance) const;
+    /**
+     * Java TileShape.contains(TileShape): every corner of p_other is not outside this shape (border
+     * included). A Simplex corner is the border line intersection (Line::intersection: an IntPoint
+     * or a RationalPoint), not the rounded Simplex::corner.
+     */
+    bool contains(const TileShape& p_other) const;
+
+    /** Returns true, if the approximated corners of p_other are all contained in this shape. */
+    bool contains_approx(const TileShape& p_other) const;
     Side side_of_border(const FloatPoint& p_point, double p_tolerance) const;
     int contains_on_border_line_no(const IntPoint& p_point) const;
+    /** Java containsOnBorderLineNo(Point): exact for a RationalPoint too. */
+    int contains_on_border_line_no(const Point& p_point) const;
 
     /**
      * If p_point is equal to a corner of this shape, the number of that corner
      * is returned; -1 otherwise. Port of Java PolylineShape.equalsCorner().
      */
-    int equals_corner(const IntPoint& p_point) const;
+    int equals_corner(const Point& p_point) const;
 
     /** Returns the previous border line or corner number of this shape. */
     int prev_no(int p_no) const;
@@ -109,11 +130,20 @@ public:
     double distance(const FloatPoint& p_point) const;
     double border_distance(const FloatPoint& p_point) const;
     double smallest_radius() const;
-    std::optional<IntPoint> nearest_point(const IntPoint& p_from_point) const;
+    /** Java nearestPoint(Point): exact (a RationalPoint for a non-integral projection), null if no border. */
+    std::unique_ptr<Point> nearest_point(const IntPoint& p_from_point) const;
     std::optional<FloatPoint> nearest_point_approx(const FloatPoint& p_from_point) const;
-    std::optional<IntPoint> nearest_border_point(const IntPoint& p_from_point) const;
+    /** Java nearestBorderPoint(Point): exact (a RationalPoint for a non-integral projection), null if no border. */
+    std::unique_ptr<Point> nearest_border_point(const Point& p_from_point) const;
     std::optional<FloatPoint> nearest_border_point_approx(const FloatPoint& p_from_point) const;
     std::vector<FloatPoint> nearest_border_points_approx(const FloatPoint& p_from_point, int p_count) const;
+
+    /**
+     * Port of Java TileShape.nearestRelativeOutsideLocations: approximations of the p_count
+     * shortest translations (relative coordinates) that move p_shape outside this shape across one
+     * of its border lines, shortest first. Empty if the shapes do not intersect.
+     */
+    std::vector<FloatPoint> nearest_relative_outside_locations(const TileShape& p_shape, int p_count) const;
     int index_of_nearest_corner(const IntPoint& p_from_point) const;
 
     /**
@@ -144,7 +174,18 @@ public:
     double length() const;
     Side side_of(const Line& p_line) const;
     double distance_to_the_left(const Line& p_line) const;
-    std::vector<std::unique_ptr<TileShape>> split_to_convex() const;
+
+    /**
+     * Java TileShape.splitToConvex() is a default implementation living on the
+     * TileShape base class: it returns this shape as the only convex piece, but
+     * the concrete Java types override it (RegularTileShape via IntBox/IntOctagon
+     * and Simplex). Dispatching to the concrete override here is behaviour, not
+     * an optimization: Java PolylineArea.splitToConvex() splits its border shape
+     * into convex pieces *before* cutting the holes out, so a non-convex border
+     * polygon yields several page pieces where this base method yields one.
+     * Port of Java TileShape.splitToConvex().
+     */
+    virtual std::vector<std::unique_ptr<TileShape>> split_to_convex() const;
 
     /**
      * Checks, if p_line_segment has a common point with the interior of this
@@ -266,6 +307,14 @@ public:
      */
     bool is_contained_in(const IntBox& p_box) const;
 
+    /**
+     * Returns true, if this shape and p_other have a common point (touching
+     * shapes count as intersecting). Port of Java Shape.intersects(Shape), which
+     * TileShape inherits: the double dispatch reduces to the regular-shape test
+     * for two IntBox/IntOctagon operands and to the Simplex test otherwise.
+     */
+    bool intersects(const TileShape& p_other) const;
+
     // ---- static factories ----------------------------------------------------
 
     /**
@@ -275,12 +324,10 @@ public:
     static std::unique_ptr<TileShape> get_instance(const std::vector<Line>& p_line_arr);
 
     /**
-     * Returns the intersection of p_first and p_second, simplified to the
-     * simplest physical representation. The C++ port of the Java
-     * TileShape.intersection(TileShape) family, which dispatches on the
-     * runtime types of both operands; the Simplex based computation produces
-     * the same geometry for all concrete tile types and the result is
-     * simplified to the concrete type afterwards.
+     * The port of Java TileShape.intersection(TileShape), with the result type of its double
+     * dispatch, not simplified: IntBox x IntBox is an IntBox, any other IntBox/IntOctagon pair an
+     * IntOctagon, and a pair with a Simplex a Simplex. The type matters wherever Java dispatches on
+     * it again (cutout, contains) and for degenerate results (integer octagon corners).
      */
     static std::unique_ptr<TileShape> intersection_of(const TileShape& p_first, const TileShape& p_second);
 

@@ -156,6 +156,17 @@ containing "help" printing help.
 **Tests.** `GlobalSettingsCli_test.cpp`: one test per table row (feed the args, assert the settings), plus
 `Integer.decode` hex (`-mp 0x10` → 16), clamping, order dependence (`-drc` vs `-dr`), unknown flag warning.
 
+**Verified against the Java source while doing T304 (2026-10-14).** Corrections to the table above:
+`-de`/`-do` only enter their branch when the next argument exists and does not start with `-`, and `-de` takes an
+argument that names an *existing* file as-is (no `+` splitting) before falling back to `isMultiFileConcatenation`;
+neither flag switches the autorouter on (the TASKS.md note claiming `-de`+`-do` forces the router on was wrong —
+`autorouter.enabled` stays null and `getRunRouter()` reads null as true). `Freerouting.main` picks the DRC path from
+`drcReportFile != null`, not from `drcSettings.enabled`, so `-drc` without a report file runs the normal CLI path with
+the router off. A malformed `-mp`/`-mt` value throws out of `Integer.decode` before `i++`, so the value is re-read as
+the next (unknown) argument, while `-oit` catches its own parse failure and still consumes the value. Java has no
+`-hr` flag. The `command_line_help` resource bundle is not part of the pruned Java tree, so the help text cannot be
+matched verbatim.
+
 ---
 
 ## T305 — `fallbackToBoardVias` fanout via-rule combination  (S)
@@ -200,3 +211,8 @@ preferred directions, …) — routing results depend on it.
 **Tests.** Synthetic boards with 2, 4 and 6 signal layers (+ one with a power plane): settings after the call equal
 values printed by a throwaway Java program running the same method on the same boards (loaded from small DSN files so
 both sides see identical input).
+
+**Done (2026-10-14).** The "throwaway Java program" is kept as `tools/java_ref/RouterSettingsOracle.java` (compile
+with the jar on the classpath like BoardCounts; usage `java RouterSettingsOracle <dsn> <out.json>`), its output lives in
+`tests/data/expected/router_settings/`. The method reads only the bounding box and the per-layer `isSignal` flags — no
+net count.

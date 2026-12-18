@@ -20,9 +20,9 @@ namespace
 {
 
 /**
- * Returns the number of the border line of p_simplex equal or opposite to
- * p_line, or -1 if no such border line exists. Mirrors Java Line.equals which
- * is direction insensitive after normalization.
+ * Returns the number of the border line of p_simplex equal to p_line, or -1 if
+ * no such border line exists. Mirrors Java Line.equals: collinear AND the same
+ * direction (positive projection), so the opposite line does NOT match.
  */
 int border_line_index_eq_or_opposite(const geometry::planar::Simplex& p_simplex,
                                      const geometry::planar::Line& p_line)
@@ -30,7 +30,11 @@ int border_line_index_eq_or_opposite(const geometry::planar::Simplex& p_simplex,
     const int border_count = p_simplex.border_line_count();
     for (int i = 0; i < border_count; ++i)
     {
-        if (p_simplex.border_line(i).is_equal_or_opposite(p_line))
+        const geometry::planar::Line& curr = p_simplex.border_line(i);
+        const geometry::planar::IntVector d1 = p_line.direction();
+        const geometry::planar::IntVector d2 = curr.direction();
+        const double dot = static_cast<double>(d1.x) * d2.x + static_cast<double>(d1.y) * d2.y;
+        if (p_line.is_equal_or_opposite(curr) && dot > 0)
         {
             return i;
         }

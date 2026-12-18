@@ -94,9 +94,11 @@ ForcedPadAlgo::CheckDrillResult ForcedViaAlgo::check_layer(double p_via_radius,
     }
     geometry::planar::Circle via_shape(*location_int, static_cast<int64_t>(std::ceil(p_via_radius)));
 
+    // Java board.getMinTraceHalfWidth(): the smallest half width of all traces inserted on the
+    // board (BasicBoard), not the rules' value.
     double check_radius = p_via_radius
         + 0.5 * p_board->clearance_value(p_cl_class, p_cl_class, p_layer)
-        + p_board->get_rules().get_min_trace_half_width();
+        + p_board->get_min_trace_half_width();
 
     const bool is_90_degree = is_90_degree_mode(p_board);
     std::unique_ptr<geometry::planar::TileShape> tile_shape;
@@ -176,7 +178,7 @@ bool ForcedViaAlgo::check(const std::shared_ptr<rules::ViaInfo>& p_via_info,
         p_location.difference_by(origin);
     const auto* translate_offset =
         dynamic_cast<const geometry::planar::IntVector*>(translate_vector.get());
-    const int calc_from_side_offset = p_board->get_rules().get_min_trace_half_width();
+    const int calc_from_side_offset = p_board->get_min_trace_half_width(); // Java board.getMinTraceHalfWidth()
     ForcedPadAlgo forced_pad_algo(p_board);
 
     auto via_padstack = p_via_info->get_padstack();
@@ -295,7 +297,7 @@ bool ForcedViaAlgo::insert(const std::shared_ptr<rules::ViaInfo>& p_via_info,
         p_location.difference_by(origin);
     const auto* translate_offset =
         dynamic_cast<const geometry::planar::IntVector*>(translate_vector.get());
-    const int calc_from_side_offset = p_board->get_rules().get_min_trace_half_width();
+    const int calc_from_side_offset = p_board->get_min_trace_half_width(); // Java board.getMinTraceHalfWidth()
     ForcedPadAlgo forced_pad_algo(p_board);
 
     auto via_padstack = p_via_info->get_padstack();

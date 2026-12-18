@@ -2,6 +2,7 @@
 #include <memory>
 #include <vector>
 
+#include "board/ItemSelectionFilter.h"
 #include "board/Layer.h"
 #include "board/OptViaAlgo.h"
 #include "board/Padstack.h"
@@ -58,6 +59,24 @@ TEST(OptViaAlgoTest, ZeroRecursionDepthReturnsFalse)
     Via via(&padstack, geometry::planar::IntPoint(50, 50), {1}, 1, 1, 0,
             FixedState::NOT_FIXED, true, board.get());
     EXPECT_FALSE(OptViaAlgo::opt_via_location(board.get(), &via, nullptr, 100, 0));
+}
+
+// T611i: Via/Trace/Pin/BoardOutline must honour the item type of an ItemSelectionFilter (the base
+// Item selected everything, so OptViaAlgo's recursion picked a trace instead of the via).
+TEST(OptViaAlgoTest, ViaIsSelectedOnlyByTheViasFilter)
+{
+    auto board = make_routing_board();
+    Padstack padstack("v1");
+    padstack.set_from_layer(0);
+    padstack.set_to_layer(1);
+    Via via(&padstack, geometry::planar::IntPoint(50, 50), {1}, 1, 1, 0,
+            FixedState::NOT_FIXED, true, board.get());
+    EXPECT_TRUE(via.is_selected_by_filter(ItemSelectionFilter(ItemSelectionFilter::SelectableChoices::VIAS)));
+    EXPECT_FALSE(via.is_selected_by_filter(ItemSelectionFilter(ItemSelectionFilter::SelectableChoices::TRACES)));
+    EXPECT_FALSE(via.is_selected_by_filter(ItemSelectionFilter(ItemSelectionFilter::SelectableChoices::PINS)));
+    ItemSelectionFilter only_fixed(ItemSelectionFilter::SelectableChoices::VIAS);
+    only_fixed.set_selected(ItemSelectionFilter::SelectableChoices::UNFIXED, false);
+    EXPECT_FALSE(via.is_selected_by_filter(only_fixed));
 }
 
 TEST(RoutingBoardTest, CheckTraceSegmentConflictFreeOnEmptyBoard)

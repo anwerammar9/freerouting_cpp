@@ -1,0 +1,11 @@
+{
+  "file": "Issue034-Green14SegLED.dsn",
+  "smd_pins": 130,
+  "vias_before": 0,
+  "traces_before": 0,
+  "completed_passes": 7,
+  "total_smd_pins": 113,
+  "escaped": 109,
+  "vias_after": 69,
+  "traces_after": 176
+}

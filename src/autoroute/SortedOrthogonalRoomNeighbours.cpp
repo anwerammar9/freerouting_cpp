@@ -225,7 +225,8 @@ CompleteExpansionRoom* SortedOrthogonalRoomNeighbours::calculate(ExpansionRoom* 
     }
 
     std::unique_ptr<SortedOrthogonalRoomNeighbours> room_neighbours =
-        calculate_neighbours(p_room, net_no, autoroute_search_tree, p_autoroute_engine->generate_room_id_no());
+        calculate_neighbours(
+        p_room, net_no, autoroute_search_tree, p_autoroute_engine->generate_room_id_no(), p_autoroute_engine);
     if (room_neighbours == nullptr)
     {
         // Unexpected expansion room type or room shape (already reported).
@@ -264,13 +265,15 @@ CompleteExpansionRoom* SortedOrthogonalRoomNeighbours::calculate(ExpansionRoom* 
 }
 
 std::unique_ptr<SortedOrthogonalRoomNeighbours> SortedOrthogonalRoomNeighbours::calculate_neighbours(
-    ExpansionRoom* p_room, int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree, int p_room_id_no)
+    ExpansionRoom* p_room, int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree, int p_room_id_no,
+    AutorouteEngine* p_autoroute_engine)
 {
-    if (p_room == nullptr || p_autoroute_search_tree == nullptr)
+    // The engine owns the doors created here (T618a).
+    if (p_room == nullptr || p_autoroute_search_tree == nullptr || p_autoroute_engine == nullptr)
     {
         return nullptr;
     }
-    const fp::Simplex room_shape_simplex = p_room->get_shape_tile();
+    const fp::TileShape& room_shape_simplex = p_room->get_shape_tile();
     if (!room_shape_simplex.is_IntBox())
     {
         logger::FRLogger::instance().warn(
@@ -333,7 +336,7 @@ std::unique_ptr<SortedOrthogonalRoomNeighbours> SortedOrthogonalRoomNeighbours::
         {
             if (!current_object->is_trace_obstacle(p_net_no))
             {
-                free_room->calculate_target_doors(current_entry, p_net_no, p_autoroute_search_tree);
+                free_room->calculate_target_doors(current_entry, p_net_no, p_autoroute_search_tree, p_autoroute_engine);
                 continue;
             }
         }
@@ -363,7 +366,7 @@ std::unique_ptr<SortedOrthogonalRoomNeighbours> SortedOrthogonalRoomNeighbours::
                     auto item_info = current_item->get_autoroute_info();
                     ObstacleExpansionRoom* current_overlap_room =
                         item_info->get_expansion_room(current_entry.shape_index_in_object, p_autoroute_search_tree);
-                    obstacle_room->create_overlap_door(current_overlap_room);
+                    obstacle_room->create_overlap_door(current_overlap_room, p_autoroute_engine);
                 }
             }
             continue;
@@ -396,7 +399,8 @@ std::unique_ptr<SortedOrthogonalRoomNeighbours> SortedOrthogonalRoomNeighbours::
             {
                 if (SortedRoomNeighbours::insert_door_ok(completed_room, neighbour_room, intersection))
                 {
-                    auto* new_door = new ExpansionDoor(completed_room, neighbour_room);
+                    ExpansionDoor* new_door =
+                        p_autoroute_engine->own_door(std::make_unique<ExpansionDoor>(completed_room, neighbour_room));
                     neighbour_room->add_door(new_door);
                     completed_room->add_door(new_door);
                 }
@@ -446,7 +450,7 @@ void SortedOrthogonalRoomNeighbours::calculate_incomplete_rooms_with_empty_neigh
     {
         return;
     }
-    const fp::Simplex room_shape_simplex = p_room->get_shape_tile();
+    const fp::TileShape& room_shape_simplex = p_room->get_shape_tile();
     if (!room_shape_simplex.is_IntBox())
     {
         logger::FRLogger::instance().warn("SortedOrthogonalRoomNeighbours"
@@ -477,12 +481,12 @@ void SortedOrthogonalRoomNeighbours::calculate_incomplete_rooms_with_empty_neigh
         }
         const fp::IntBox new_contained_box = room_box.intersection(new_room_box);
         IncompleteFreeSpaceExpansionRoom* new_room = p_autoroute_engine->add_incomplete_expansion_room(
-            new_room_box.to_Simplex(), p_room->get_layer(), new_contained_box.to_Simplex());
+            new_room_box, p_room->get_layer(), new_contained_box);
         if (new_room == nullptr)
         {
             continue;
         }
-        auto* new_door = new ExpansionDoor(p_room, new_room, 1);
+        ExpansionDoor* new_door = p_autoroute_engine->own_door(std::make_unique<ExpansionDoor>(p_room, new_room, 1));
         p_room->add_door(new_door);
         new_room->add_door(new_door);
     }
@@ -530,12 +534,13 @@ void SortedOrthogonalRoomNeighbours::insert_incomplete_room(
         return;
     }
     IncompleteFreeSpaceExpansionRoom* new_room = p_autoroute_engine->add_incomplete_expansion_room(
-        new_incomplete_room_shape.to_Simplex(), from_room_->get_layer(), new_contained_shape.to_Simplex());
+        new_incomplete_room_shape, from_room_->get_layer(), new_contained_shape);
     if (new_room == nullptr)
     {
         return;
     }
-    auto* new_door = new ExpansionDoor(completed_room_, new_room, door_dimension);
+    ExpansionDoor* new_door =
+        p_autoroute_engine->own_door(std::make_unique<ExpansionDoor>(completed_room_, new_room, door_dimension));
     completed_room_->add_door(new_door);
     new_room->add_door(new_door);
 }
@@ -549,7 +554,7 @@ bool SortedOrthogonalRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeS
         // Only the shape of an incomplete free space room may be enlarged.
         return false;
     }
-    const fp::Simplex room_shape_simplex = current_incomplete_room->get_shape_tile();
+    const fp::TileShape& room_shape_simplex = current_incomplete_room->get_shape_tile();
     if (!room_shape_simplex.is_IntBox())
     {
         logger::FRLogger::instance().warn(
@@ -575,7 +580,7 @@ bool SortedOrthogonalRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeS
 
     // Touching neighbour missing at the edge side with index remove_edge_no.
     // Remove the edge line and restart the algorithm.
-    logger::FRLogger::instance().trace("ROOM_EDGE_REMOVE start, net=" + std::to_string(p_net_no)
+    FR_TRACE("ROOM_EDGE_REMOVE start, net=" + std::to_string(p_net_no)
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", removeEdge=" + std::to_string(remove_edge_no)
         + ", room_bounds=" + describe_bounds(room_box));
@@ -618,11 +623,11 @@ bool SortedOrthogonalRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeS
     // the Java room enlargement.
     if (p_autoroute_search_tree == nullptr || p_autoroute_search_tree->size() == 0)
     {
-        logger::FRLogger::instance().trace("AutorouteEngine.calculate_doors: 1 completed shape expected");
+        FR_TRACE("AutorouteEngine.calculate_doors: 1 completed shape expected");
         return false;
     }
 
-    const fp::Simplex contained_shape = current_incomplete_room->get_contained_shape_tile();
+    const fp::TileShape& contained_shape = current_incomplete_room->get_contained_shape_tile();
     board::ShapeSearchTree::CompleteShapeInput input;
     input.shape = &enlarged_box;
     input.contained_shape = &contained_shape;
@@ -631,20 +636,20 @@ bool SortedOrthogonalRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeS
     input.ignore_object = ignore_object;
     input.ignore_shape = ignore_shape;
     std::vector<board::ShapeSearchTree::CompleteShapePiece> new_rooms = p_autoroute_search_tree->complete_shape(input);
-    logger::FRLogger::instance().trace("ROOM_EDGE_REMOVE complete_shape, net=" + std::to_string(p_net_no)
+    FR_TRACE("ROOM_EDGE_REMOVE complete_shape, net=" + std::to_string(p_net_no)
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", removeEdge=" + std::to_string(remove_edge_no)
         + ", enlarged_bounds=" + describe_bounds(enlarged_box)
         + ", candidate_count=" + std::to_string(new_rooms.size()));
     if (new_rooms.size() != 1)
     {
-        logger::FRLogger::instance().trace("AutorouteEngine.calculate_doors: 1 completed shape expected");
+        FR_TRACE("AutorouteEngine.calculate_doors: 1 completed shape expected");
         return false;
     }
     const board::ShapeSearchTree::CompleteShapePiece& new_room = new_rooms.front();
     if (new_room.shape == nullptr || new_room.contained_shape == nullptr)
     {
-        logger::FRLogger::instance().trace("AutorouteEngine.calculate_doors: 1 completed shape expected");
+        FR_TRACE("AutorouteEngine.calculate_doors: 1 completed shape expected");
         return false;
     }
     // Check, that the area increases to prevent endless loop.
@@ -652,13 +657,13 @@ bool SortedOrthogonalRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeS
     {
         return false;
     }
-    logger::FRLogger::instance().trace("ROOM_EDGE_REMOVE applied, net=" + std::to_string(p_net_no)
+    FR_TRACE("ROOM_EDGE_REMOVE applied, net=" + std::to_string(p_net_no)
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", removeEdge=" + std::to_string(remove_edge_no)
         + ", old_bounds=" + describe_bounds(room_box)
         + ", newBounds=" + describe_bounds(new_room.shape->bounding_box()));
-    current_incomplete_room->set_shape_tile(new_room.shape->to_Simplex());
-    current_incomplete_room->set_contained_shape_tile(new_room.contained_shape->to_Simplex());
+    current_incomplete_room->set_shape_tile(*new_room.shape);
+    current_incomplete_room->set_contained_shape_tile(*new_room.contained_shape);
     return true;
 }
 

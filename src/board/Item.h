@@ -49,7 +49,8 @@ public:
     int get_component_no() const { return component_no_; }
     void set_component_no(int p_no) { component_no_ = p_no; }
 
-    ::freerouting::geometry::planar::IntBox get_bounding_box() const { return bounding_box_; }
+    /** Java Item.boundingBox(); DrillItem computes it from its shapes like Java. */
+    virtual ::freerouting::geometry::planar::IntBox get_bounding_box() const { return bounding_box_; }
     void set_bounding_box(const ::freerouting::geometry::planar::IntBox& p_box) { bounding_box_ = p_box; }
 
     bool is_on_board() const { return on_board_; }
@@ -62,13 +63,29 @@ public:
     virtual int first_layer() const { return get_layer(); }
     virtual int last_layer() const { return get_layer(); }
     virtual bool shares_layer(const Item* p_other) const;
-    virtual bool is_routable() const { return true; }
+    /**
+     * Returns true, if this item is an unfixed trace or via, so it can be routed
+     * by the auto-router. Port of Java Item.isRoutable(), which returns false in
+     * the base class; only Trace and Via override it.
+     */
+    virtual bool is_routable() const { return false; }
     virtual bool is_trace() const { return false; }
     virtual bool is_via() const { return false; }
     virtual bool is_pin() const { return false; }
 
+    /**
+     * Returns an owned copy of this item with the given id.
+     * Port of Java Item.copy(int). Returns nullptr for item types without a copy implementation.
+     */
+    virtual std::unique_ptr<Item> copy(int p_id_no) const { (void)p_id_no; return nullptr; }
+
     virtual int tile_shape_count() const { return 0; }
-    virtual ::freerouting::geometry::planar::IntOctagon get_tile_shape(int p_index) const;
+    /**
+     * Java Item.getTileShape: the exact shape p_index of this item in the default search tree
+     * (nullptr, with a warning, when the item has no board). The pointer is owned by the item's
+     * search-tree cache and stays valid until clear_derived_data().
+     */
+    virtual const ::freerouting::geometry::planar::TileShape* get_tile_shape(int p_index) const;
     virtual int shape_layer(int p_index) const override { (void)p_index; return get_layer(); }
 
     virtual std::shared_ptr<autoroute::ItemAutorouteInfo> get_autoroute_info();
@@ -148,6 +165,12 @@ public:
     int get_net_no(int p_no) const { return net_nos_[p_no]; }
 
     /**
+     * Java Item.removeFromNet: removes the (last) occurrence of p_net_no from the nets of this
+     * item; false if the item is not in that net. Like Java, no derived data is touched.
+     */
+    bool remove_from_net(int p_net_no);
+
+    /**
      * Makes p_net_no the (first) net of this item; ignored for net numbers that are not normal or
      * exceed the board's nets. Mirrors Java Item.assignNetNo (the undo snapshot is not ported).
      */
@@ -223,6 +246,17 @@ public:
                        const Item* p_come_from_item,
                        bool p_ignore_areas) const;
 
+    /**
+     * The shape a trace has to reach to make contact with this item.
+     * Java Connectable.getTraceConnectionShape — per item type, and for DrillItem
+     * explicitly NOT the tree shape: the tree shape is enlarged by clearance
+     * compensation, so its centre of gravity sits off the pin centre and a trace
+     * ending there never registers as a contact (Trace::get_normal_contacts compares
+     * exactly against get_center()).
+     */
+    virtual std::shared_ptr<::freerouting::geometry::planar::TileShape>
+    get_trace_connection_shape(const datastructures::ShapeTree& p_tree, int p_index) const;
+
     // ================= ShapeTree::Storable =================
     int tree_shape_count(const datastructures::ShapeTree& p_tree) const override;
     const ::freerouting::geometry::planar::TileShape* get_tree_shape(const datastructures::ShapeTree& p_tree, int p_index) const override;
@@ -257,7 +291,13 @@ public:
         const datastructures::ShapeTree& p_tree);
 
     virtual ::freerouting::geometry::planar::IntBox surrounding_octagon() const;
+    /**
+     * Java Item.toString(): the lower-case simple class name, plus " of component #<n>" for a
+     * component item. Pin overrides it like Java.
+     */
     virtual std::string to_string() const;
+    /** Java getClass().getSimpleName() of the dynamic type (the C++ item classes carry Java's names). */
+    std::string simple_class_name() const;
 
 protected:
     Item(const std::vector<int>& p_net_nos, int p_clearance_class, int p_id_no,

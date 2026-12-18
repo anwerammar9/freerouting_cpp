@@ -226,11 +226,11 @@ TEST(RoutingBoardConnectToTraceTest, NonPolylineTraceIsRejected)
     auto* padstack = new Padstack("via_padstack");
     padstack->set_from_layer(0);
     padstack->set_to_layer(1);
-    padstack->add_shape(0, new PolygonShape(std::vector<IntPoint>{{-200, -200},
+    padstack->add_shape(0, std::make_unique<PolygonShape>(std::vector<IntPoint>{{-200, -200},
                                                                  {200, -200},
                                                                  {200, 200},
                                                                  {-200, 200}}));
-    padstack->add_shape(1, new PolygonShape(std::vector<IntPoint>{{-200, -200},
+    padstack->add_shape(1, std::make_unique<PolygonShape>(std::vector<IntPoint>{{-200, -200},
                                                                  {200, -200},
                                                                  {200, 200},
                                                                  {-200, 200}}));

@@ -82,3 +82,120 @@
 - **2026-10-10 (T109c)**: `Polygon(std::vector<IntPoint>)` collinear removal fixed to Java semantics (interior points only,
   one per pass). The old cyclic removal turned closed corner lists (last == first) into triangles. Golden tests in
   `PolygonShape_test.cpp` (`PolygonJavaParityTest`).
+
+## T611 shakedown, 3rd divergence — the two `Polyline` constructors (2026-10-13)
+
+Both halves of the `offset_shapes: shape is empty` flood (2643x per Issue026 run, 1458x per Issue107 run, never in
+Java) were missing pieces of the Java `Polyline` constructors.
+
+- **`Polyline::from_corners` skipped `Polygon`.** Java `new Polyline(Point[] points)` is
+  `this(new Polygon(points))`, and the `Polygon` constructor removes duplicate points and points collinear with
+  their previous and next point, looping until nothing changes. The C++ built one `Line` per consecutive point pair
+  plus the two 45 degree stubs, with no filtering, so a corner list with a collinear run (routed traces produce them
+  constantly: Issue026 had `(325091,0)`, `(1095301,-770210)`, `(1095303,-770212)`, `(1109195,-784104)`, all on one
+  45 degree line) yielded two **parallel** consecutive lines. The "corner" between parallel lines is not a point:
+  `corner_approx()` returned NaN, `Polyline::bounding_octagon()` kept its `numeric_limits` sentinels
+  (`std::min(x, NaN)` returns `x`) and came out as `(2147483647, 2147483647, ...)`, and the offset shape of that
+  segment was empty. The same NaN corners are behind `LineSegment.start_point/end_point: lines are parallel` and
+  `LineSegment from Polyline: p_no out of range`.
+- **`Polyline(std::vector<Line>)` skipped the direction normalization.** Java `Polyline(Line[])` ends with a loop
+  that turns each line so that it points from the previous corner to the next corner. `offset_shapes()` translates
+  every line to its **right hand side**, so a line pointing the other way puts its offset half plane on the wrong
+  side and the four half planes of the segment no longer bound a shape — the simplex comes out empty with perfectly
+  good (non-NaN) corners.
+- **Deliberately not ported:** Java also sets `lines = new Line[0]` when fewer than 3 lines survive filtering. The
+  C++ has an extra points constructor (no Java counterpart, see 01_MEMORY gotcha 22) that legitimately produces 1
+  and 2 line polylines, and `translate_by` / `TileShape::cutout` round-trip through the lines constructor, so
+  emptying them breaks `TileShapeCutoutTest.CutoutOfASingleLinePolylineNeverSplitsIt` and
+  `run_tests test_polyline_core_ops`. The divergence is commented at `normalize_line_directions()`.
+
+Effect: every `offset_shapes` / `lines are parallel` warning gone on Issue026; Issue107 incomplete 127 -> 114 and
+42 -> 55 wires. Guarded by 3 gtests in `Polyline_test.cpp`.
+
+## `LineSegment::to_simplex` was inverted (T611a — 2026-10-18)
+
+- Java `LineSegment.toSimplex` chooses each end line with `endPoint().sideOf(start)` / `startPoint().sideOf(end)` —
+  the side of the **point** relative to the line. Java `Line.sideOf(Point)` is the **negation** of that, and the C++
+  `Line::side_of(point)` ports `Line.sideOf`. The port called the line form, so both end lines came out turned
+  around and the four half planes never enclosed anything: the simplex of **every** segment was empty. That is what
+  made the Java-faithful `PolylineTrace::get_trace_connection_shape` look like a "degenerate shape" problem.
+- Fixed with a local `point_side_of(point, line)` in LineSegment.cpp. It does not use `Point::side_of(Line)`
+  virtually because the C++ overloads are inconsistent: `FloatPoint::side_of(Line)` has the line form's sign and
+  `Line::side_of(const Point&)` hands a RationalPoint to the point form (T611d).
+- Every other `sideOf` in LineSegment.java either compares two sides with each other or uses the line form, so it is
+  sign-safe. `TileShape::rotate_approx` builds `LineSegment(polyline, 0)` (out of range) exactly like Java
+  TileShape.java:694 — Java parity, left alone.
+- Guarded by `LineSegmentToSimplexTest` (8 directions, orthogonal / 45 degree / any angle, both ways); 13 related tests
+  fail without the fix.
+
+## `side_of` forms made consistent (T611d — 2026-10-18)
+
+- `FloatPoint::side_of(Line)` (C++ only; Java FloatPoint is not a Point) now returns the point form like
+  `IntPoint`/`RationalPoint::side_of(Line)`, and `Line::side_of(const Point&)` returns the line form for every point
+  type (it delegated to the point form for a RationalPoint). Verified against the 2.1.0 jar; no production caller
+  changed behaviour (non-integral line intersections are FloatPoints in C++). See 01_MEMORY gotcha 43.
+
+## Exact perpendicular projection (T611 — 2026-10-18)
+
+- `IntPoint::perpendicular_projection` is now Java's: BigInt arithmetic, an `IntPoint` for an integral foot, else a
+  `RationalPoint` on the line (it truncated with int64 division and could overflow for board coordinates).
+- `TileShape::nearest_border_point` / `nearest_point` return `std::unique_ptr<Point>` like Java (they returned
+  `std::optional<IntPoint>` and `static_cast` the projection to `IntPoint&`, which would have been UB for a
+  RationalPoint); the initial nearest corner is the exact line intersection (Java `corner(i)`), not the rounded
+  `corner()`. New `contains_on_border_line_no(const Point&)`.
+- Removed the source of the `CalcFromSide: this.no >= 0 expected` flood (0 on all shakedown boards, Java 0).
+
+## T611e
+`IntOctagon::is_empty()` now follows Java (`== EMPTY`); degenerate octagons are non-empty and `dimension()` returns 0/1 for them. Removed the PolylineTrace Simplex fallback. See 01_MEMORY gotcha 15.
+
+## T611i: Line identity and normalized directions (2026-11-01)
+- `Line::identity()` stands in for the Java object identity of a line: every constructed line gets a new value
+  (thread-local blocks, so `-mt` threads do not contend), copies keep it. Java `PolylineTrace.change` and
+  `pullTight` compare lines / polylines with `==`, see MIGRATION_board.md.
+- Java `Line.direction()` is the gcd-normalized `Direction`; C++ `Line::direction()` is the raw `b - a`. Two places
+  built a new line from the raw vector, which is the same infinite line through other points, and later
+  point-dependent arithmetic (`signed_distance`, rounding) diverged by 1 unit: `Polyline::shorten` (closing stub,
+  Java `turn45Degree(6)` of the normalized direction) and `MazeTraceShover` (perpendicular closing line).
+- `Line::translate(0)` returned `*this`; Java has no shortcut and always returns a new line through `a` with the
+  normalized direction.
+- Tests: `PolylineTest.LineCopiesKeepTheIdentityAndConstructedLinesGetANewOne`,
+  `LineTranslateByZeroIsANewLineWithTheNormalizedDirectionLikeJava`, `ShortenEndsWithAStubOfTheNormalizedDirectionLikeJava`.
+
+## T618: sanitizer findings in geometry (2026-11-21)
+- `PolygonShape::is_convex` dropped Java's third branch (`ind == length - 1` wraps to `corners[1]`) and read
+  `corners[n + 1]` on the last iteration: an ASan heap-buffer-overflow on every DSN load (padstack polygons via
+  `Library::to_convex_pad_shape`). The value was never used, so results were unchanged. Test:
+  `PolygonShapeTest.IsConvexStaysInsideTheCornerList` (its build-asan run guards the read).
+- `Line::intersection` (general case) computed Java's BigInteger `isX = det1 * delta2.x - det2 * delta1.x` in int64,
+  which overflows once coordinates reach ~2^21 (UBSan: Issue208 load, `2116542 * 4917208197300`); the garbage usually
+  fell back to the approximation, but could also return a wrong exact point. Now int64 when
+  `__builtin_mul_overflow` / `__builtin_sub_overflow` prove it fits, else `datastructures::BigInt` (always BigInt on
+  compilers without the builtins). Test: `LineIntersectionTest.ExactWhenTheProductsOverflowInt64` (fails with the old
+  code in a normal build: the result is the approximate FloatPoint). The other Java BigInteger sites
+  (`IntPoint::perpendicular_projection`, `RationalPoint`, `RationalVector`, `BigIntDirection`) already use BigInt.
+- Parity SES unchanged (no overflow on those boards).
+- Open (T621): `PolygonShape::convex_hull` uses Andrew's monotone chain instead of Java's vertex removal.
+
+## T610a: exact corners (2026-12-16)
+- `Line::intersection` returns a `RationalPoint` for non-integral intersections, like Java. `Polyline::corner(i)` still
+  rounds: use `corner_exact(i)`, `corner_equals` and `corner_is_int_point` wherever Java compares corners, tests a side
+  or has an `instanceof IntPoint` branch. `TileShape::is_outside` / `contains_inside` take exact points.
+- `PolygonShape::split_to_convex` keeps degenerate pieces instead of failing the whole split; `bounding_octagon` is
+  exact. `Simplex::get_instance` sorts its lines with a stable sort, like Java.
+- New `TileShape::contains_approx`.
+
+## T610d: exact corners, area contains (2026-12-17)
+- `TileShape::corner_exact` is Java `corner()`; `corner()` rounds (gotcha 41). Used by `side_of(Line)`,
+  `distance_to_the_left`, `equals_corner` and the segment intersections. `nearest_border_point` takes any `Point`.
+- `Area::contains_point(Point)` is Java `contains(Point)`: border included, rational points exact.
+  `contains(FloatPoint)` excludes the border. The border of a polygon hole is not part of the area. Difference left: a
+  rectangular hole is a `PolygonShape` here (Java: `IntBox`, whose border is part of the area).
+## T610e: intersection result type (2026-12-18)
+- `TileShape::intersection_of` keeps the result type of Java's double dispatch and does not simplify it: box ∩ box is
+  an `IntBox`, any other box/octagon pair is an `IntOctagon`, and a pair with a `Simplex` is a `Simplex`. The old code
+  simplified the result, so a degenerate octagon ∩ box became a `Simplex`, whose nearest point is a non-integer end
+  instead of the integer octagon corner (Natural_Tone_Preamp net 54). The duplicate `intersection_by_type` was removed
+  and its callers use `intersection_of`.
+- `Polyline::contains`, `projection_line` and `offset_box` use the exact lines (`LineSegment(*this, i)`,
+  `corner_exact`) like Java, not the rounded corners. Otherwise a rational end corner rounds onto other integer
+  points (Issue214: `connect_to_trace` saw the from point on the stub and skipped the connection line).

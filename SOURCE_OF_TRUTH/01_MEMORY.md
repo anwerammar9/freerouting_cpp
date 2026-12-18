@@ -29,8 +29,7 @@ freerouting_cpp/
 └── build/                        # Build output
 ```
 
-The Java reference files are no longer co-located in `src/`; read them from
-`java/app/freerouting/<module>/ClassName.java`.
+The Java reference is the `.md` next to the C++ file (`src/<module>/ClassName.md`); for any other Java path grep `src/**/*.md` for it or look it up in `SOURCE_OF_TRUTH/JAVA_SOURCE_MAP.tsv`.
 
 ## Build System
 
@@ -84,7 +83,7 @@ ctest --test-dir build --output-on-failure
 13. **dynamic_cast branch order matters (BoardStatistics item counting)**: `Pin` derives from `DrillItem`, so a `dynamic_cast<DrillItem*>` branch placed BEFORE the `Pin` branch silently swallows all pins (`pinCount` stays 0, which cascades into difficulty/fanout stats). Check `is-a` relationships before trusting an if/else-if chain — test classes before registering them. (Also: mirror Java's `RatsNest.max_connections = total_item_count - max_net_no`, which goes NEGATIVE on boards with empty registered nets — do not "fix" it, and make sure normalisation guards `maxScore <= 0`.)
 14. **Same class name in two headers = landmine (RouterScoringSettings)**: `settings/RouterSettings.h` historically defined its OWN ad-hoc `RouterScoringSettings` (via_cost/corner_cost/length_cost) while `settings/RouterScoringSettings.h` defines the real Java-mirror struct — both in `freerouting::settings`. They only collide when a single TU includes both (e.g. a file using RoutingJob + BoardStatistics). Fixed by deleting the legacy struct and including the real header (legacy fields were never read). When migrating, always grep that a name isn't already defined elsewhere before reusing it. **Layering:** BoardFileDetails (needs scoring+board+RoutingJob) CANNOT live in the leaf `freerouting_core` — it lives in `freerouting_scoring`. `freerouting_core` stays dependency-free.
 
-15. **C++ `IntOctagon::is_empty()` != Java `IntOctagon.isEmpty()` (45° port gotcha)**: Java tests identity against the `IntOctagon.EMPTY` singleton, while the C++ port treats every *degenerate* octagon (1-D segment or point, i.e. `right <= left` / `top <= bottom` after `normalize()`) as empty. So C++ `dimension()` returns -1 where Java returns 0/1, and any Java branch on `dimension` (door creation, skip of empty intersections) diverges. `Sorted45DegreeRoomNeighbours` contains this with local `java_is_empty()` / `java_dimension()` helpers instead of changing the shared geometry class — don't "fix" `IntOctagon` under a parity port. **Verified in the 90-degree port (WP-10 Inc G):** `SortedOrthogonalRoomNeighbours` needs NO such helpers, because that Java variant only ever handles `IntBox` shapes (a non-box room shape or a non-box neighbour tree shape aborts the calculation exactly like in Java) — apply the `java_is_empty`/`java_dimension` workaround only to variants that really walk octagon geometry.
+15. **[RESOLVED by T611e: `IntOctagon::is_empty()` now `== EMPTY` like Java; ctest 1354/1354 + DsnReaderJavaOracle unchanged-green, only 2 tests' preconditions flipped; PolylineTrace Simplex fallback removed; `java_is_empty`/`java_dimension` kept, now equivalent.]** Historic: C++ `IntOctagon::is_empty()` != Java `IntOctagon.isEmpty()` (45° port gotcha)**: Java tests identity against the `IntOctagon.EMPTY` singleton, while the C++ port treats every *degenerate* octagon (1-D segment or point, i.e. `right <= left` / `top <= bottom` after `normalize()`) as empty. So C++ `dimension()` returns -1 where Java returns 0/1, and any Java branch on `dimension` (door creation, skip of empty intersections) diverges. `Sorted45DegreeRoomNeighbours`, `IntOctagon::cutout_from`, `TileShape::diagonal_corner_segment`, `PullTightAlgo::opt_changed_area` and `RoutingBoard::opt_changed_area` (all T611f) use `geometry::planar::java_is_empty()` / `java_dimension()` (IntOctagon.h, Java semantics) instead of changing the shared member functions — don't "fix" `IntOctagon` under a parity port. **Verified in the 90-degree port (WP-10 Inc G):** `SortedOrthogonalRoomNeighbours` needs NO such helpers, because that Java variant only ever handles `IntBox` shapes (a non-box room shape or a non-box neighbour tree shape aborts the calculation exactly like in Java) — apply the `java_is_empty`/`java_dimension` workaround only to variants that really walk octagon geometry.
 16. **Search-tree room lifetime**: `ShapeSearchTree::insert(SearchTreeObject&)` stores raw pointers to the object, so a room created as a temporary (or a `unique_ptr` that dies first) leaves dangling leaves → `MinAreaTree::overlaps()` segfaults, far from the real cause. In tests, hand the tree rooms that outlive it (e.g. `make_unique` results held in the test body, declared *after* the tree); in production code the engine owns its rooms. Also declare the room after the tree so destruction order never outlives it either.
 17. **`ExpansionDoor::other_room()` overload trap**: `ExpansionDoor` has two overloads — `other_room(ExpansionRoom*)` and `other_room(CompleteExpansionRoom*)`. The second one **nulls the result when the other room is not complete** (a faithful port of Java `ExpansionDoor.otherRoom(CompleteExpansionRoom)`, which does the same `instanceof CompleteExpansionRoom` check). So `door->other_room(complete_room)` returns `nullptr` for a door to an `IncompleteFreeSpaceExpansionRoom` and the code silently does nothing. When walking the doors of a complete room, always go through a base `ExpansionRoom*` (e.g. `static_cast<ExpansionRoom*>(p_room)`), mirroring the explicit `(ExpansionRoom) room` cast in Java `AutorouteEngine.completeNeighbourRooms()`.
 19. **`java.util.Random` LCG parity (maze ripup randomization)**: the JDK `next(bits)` returns the top `bits` of the state **after** the `seed = seed * 0x5DEECE66D + 0xB` step (verified: `new Random(1000).next(32) == -1244746321`), and `nextDouble()` is `((next(26) << 27) + next(27)) * 2^-53`. `MazeRandom` in `src/autoroute/MazeRandom.h` reproduces this bit for bit — do not "simplify" it to `std::mt19937`/`std::uniform_real_distribution`, the ripup costs of pass >= 4 would stop matching Java. Verify new ports against the workspace JDK (`/home/anwer/.local/jdk-25.0.4.1+1`) with a throwaway `java.util.Random` program, not against hand-computed constants.
@@ -112,8 +111,66 @@ ctest --test-dir build --output-on-failure
 38. **Components are 1-based ids** (Java `Components.get(id)`), owned by `board::Components`; `Pin(component_no=...)` takes the id. `board::Package` (in `board/Package.h`) replaced the old `core::Package`.
 39. **RouterSettings fields are nullable like Java (T301)**: `RouterSettings()` has every field null and the accessors return Java's fallbacks (via/plane/ripup costs 1, neckdown off, layer count 0). Anything that should behave like a real job must start from `settings::sources::DefaultSettings::create_settings()` and `apply_new_values_from` the other sources (Java SettingsMerger), then `set_layer_count`. `RoutingCostSettings` is the old C++ `RouterScoringSettings`; it carries no defaults. Field names/JSON names/CLI paths go through `settings_fields<X>()` in `settings/SettingsFieldTable.h` - extend that table, never hand-roll a second name map.
 40. **Item contacts are exact, never tolerance-based (T116)**: Java `Trace.getNormalContacts(point)` and `DrillItem.getNormalContacts()` match only items whose end corner / drill center *equals* the point (the Java source even comments that tolerance matching causes false cycles). The C++ once used `half_width + 1` tolerances; on Issue103 that turned 150 traces into "cycles" and normalization deleted 400 items. When the C++ MinAreaTree needs a non-degenerate query box, grow it by 1 and filter with exact equality. Also: compare trace corners with Java through `corner_approx_arr()` + `floor(x + 0.5)` - Java keeps `RationalPoint` corners.
-41. **Java points can be rational; C++ geometry often rounds (T117)**: Java `Line.intersection` returns a `RationalPoint` for non-integral intersections and compares exactly. The C++ returns a `FloatPoint` there, and `Polyline::corner(i)` / `LineSegment::start_point()` give *rounded* IntPoints. Any equality / ordering / side test that Java does on corners or segment end points must use the exact point (`LineSegment::start_point_exact()`, `arr[i].intersection(arr[i+1])` + `Point::equals`), otherwise split/normalize oscillate between p and round(p) forever. The DSN reader is guarded by ctest `DsnReaderJavaOracle` (117 boards vs the Java oracle, ~20 s) - run it after any geometry/board change.
+41. **Java points can be rational; C++ geometry often rounds (T117)**: Java `Line.intersection` returns a `RationalPoint` for non-integral intersections and compares exactly. Since T610a the C++ does too, but `Polyline::corner(i)` / `LineSegment::start_point()` still give *rounded* IntPoints. Any equality / ordering / side test that Java does on corners or segment end points must use the exact point (`Polyline::corner_exact(i)` / `corner_equals` / `corner_is_int_point`, `LineSegment::start_point_exact()`, `Point::equals`), otherwise split/normalize oscillate between p and round(p) forever. The DSN reader is guarded by ctest `DsnReaderJavaOracle` (117 boards vs the Java oracle, ~20 s) - run it after any geometry/board change.
 42. **Expansion room lifetime = Java GC (T611)**: items' ObstacleExpansionRooms (ItemAutorouteInfo) outlive an AutorouteEngine and hold doors to its free-space rooms. Whenever an engine frees rooms (clear(), destructor) it must also drop the item autoroute infos (`clear_all_item_temporary_autoroute_data`) and the cached drills (`DrillPageArray::reset`); rooms removed during a search are retired, not freed, until the next reset. Violations show up as `__dynamic_cast` crashes in `AutorouteEngine::complete_neighbour_rooms`.
+
+43. **Java has two opposite `sideOf`s (T611a)**: `Point.sideOf(Line)` is the side of the point relative to the line,
+    `Line.sideOf(Point)` is its **negation**. C++ `Line::side_of(point)` ports the line form; when the Java code says
+    `point.sideOf(line)` you must negate it (or use the point form), never swap the receiver silently - that bug
+    made `LineSegment::to_simplex` empty for every segment. Since T611d every `Point::side_of(Line)` override is the
+    point form and every `Line::side_of(point)` overload the line form, for Int/Float/RationalPoint alike
+    (`PointSideOfTest` pins it).
+
+44. **Shape type is behaviour in Java (T611, 2026-10-21)**: Java dispatches on the dynamic `TileShape` type
+    (`IntOctagon.cutoutFrom(IntBox)` makes 8 pieces, `IntBox.cutoutFrom(IntBox)` 4; `contains`, `diagonalCornerSegment`,
+    `isEmpty` differ by type). Keep the Java result type: `TileShape::intersection_by_type` (box x box = IntBox,
+    other box/octagon pairs = IntOctagon, anything with a Simplex = unsimplified Simplex) where Java calls
+    `intersection`, `simplify()` where Java calls `intersectionWithSimplify`, and never "simplify for safety" or convert
+    to Simplex in between. Expansion rooms, doors and drills carry their exact shapes (`get_shape_tile()`); their
+    `get_shape()` IntBox is only a bounding box for the `ExpandableObject` interface.
+45. **C++ `IntBox::EMPTY` is `(0,0,-1,-1)`, Java's is `(CRIT_INT, CRIT_INT, -CRIT_INT, -CRIT_INT)`**: Java code that
+    starts a union from `IntBox.EMPTY` or measures distances to an unjoined `EMPTY` box (DestinationDistance,
+    DrillItem.boundingBox) must spell out the Java value (`union_with` does not special-case empty boxes, so a union
+    from the C++ EMPTY contains (0,0)).
+46. **Debug a routing divergence with the trace diff, not by reading code**: `tools/java_ref/maze_trace.sh` +
+    `tools/route_trace_diff.py` (MIGRATION_autoroute.md, "Fanout / maze parity pass"). Add a record with the same text
+    on both sides (patch the copied Java class the script compiles) when the existing records are not fine enough;
+    `--router.enabled=false --router.fanout.max_items=N` compares the SES after N fanout pins.
+    `tools/first_divergence.py` needs `--ops` with the full names of the `compare_trace_*` types both sides write
+    (Java writes several the C++ does not, which stops it at record 0; recipe in MIGRATION_autoroute.md, T602).
+47. **Java `Line` objects have identity; `Line::direction()` is not Java's `direction()` (T611i)**: Java
+    `PolylineTrace.change`/`pullTight` compare lines and polylines with `==`; use `Line::identity()` (new per
+    constructed line, kept by copies), never `equals`, or the reused tree leaves and hence the tree search order
+    change. Java `Line.direction()` is gcd-normalized, C++ `Line::direction()` is the raw `b - a`: wherever Java
+    builds a line from a direction (`Line.getInstance(p, l.direction())`, `new Line(p, dir)`), go through
+    `Direction::get_instance(l.direction())` - the raw vector gives the same line through other points and later
+    rounding drifts by 1 unit.
+48. **The optimizer is multi-threaded even with `-mt 1` (T613)**: `-mt` sets only `router.max_threads`;
+    `router.optimizer.max_threads` stays at cores - 1 on both sides, and the candidates run concurrently on
+    `RoutingBoard::deep_copy` copies. Java's copy is a full serialization; whatever a C++ copy still shares with its
+    source (components, library, communication; the `BoardRules` until T613) must never be written during routing,
+    or workers see each other's state. If a C++ result changes with `--router.optimizer.max_threads=1` vs `2`, look
+    for shared mutable state (shared objects, function `static`s) before reading routing records. The C++ copies
+    the board per candidate, which equals Java only when each candidate gets its own pool thread (T614): if an SES
+    differs only after the optimizer, compare against Java `--router.optimizer.max_threads=1024` first.
+49. **C++-only shortcuts are parity bugs, and Java has two "min trace half widths" (T616)**: comments like
+    "conservative fallback" / "not yet ported" mark places where the port approximates Java (e.g.
+    `ShapeSearchTree::shapes_intersect` compared bounding octagons for a Simplex); they change obstacle sets and item
+    ids without changing most SES files, so look there when ids drift (T617 removed the rest on the routing path). Java
+    `board.getMinTraceHalfWidth()` is `BasicBoard`'s (smallest inserted trace, 10000 on an empty board), not
+    `BoardRules.getMinTraceHalfWidth()`; check which one a Java call site uses.
+50. **Sanitizer bugs leave the SES byte-identical (T618)**: an out-of-bounds read or an int64 overflow did not change a
+    single parity route, so only build-asan / build-tsan find them (commands in CLAUDE.md). Port Java `BigInteger`
+    arithmetic with `datastructures::BigInt` (int64 only where `__builtin_*_overflow` proves it fits, see
+    `Line::intersection`); never call static-buffer libc functions (`std::localtime`, `gmtime`, `strtok`): the optimizer
+    runs on several threads; and give every object Java leaves to the GC a C++ owner (raw `new` leaks, T618a/b).
+    Owner of the autoroute room graph (T618a): the `AutorouteEngine`; rooms and doors die with it, never in
+    `remove_all_doors()`/`clear()` (maze list, backtrack pointers and cached drills still point at them). LSan keeps only
+    5000 leak groups and then drops the rest, SUMMARY included: on long routes add `malloc_context_size=12`.
+    Owner of board items (T618b): the `RoutingBoard` (`insert_item`/`add_item` take a `unique_ptr`); `remove_item` keeps
+    the item alive in `removed_items_` until `release_removed_items()` (only between batch passes, no engine alive).
+    Never `delete` an item that was on a board. Clang's UBSan also checks float -> int casts (GCC's does not): use
+    `java_double_to_int` (Point.h) wherever Java casts a double to int.
 
 ## Dependency Graph (What to Migrate Next)
 

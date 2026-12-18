@@ -70,7 +70,8 @@ public:
     bool is_obstacle(const Item* p_other) const override;
 
     int tile_shape_count() const override;
-    geometry::planar::IntOctagon get_tile_shape(int p_index) const override;
+    /** Java ObstacleArea.getTileShape: the tree shape, or the convex piece when there is no board. */
+    const geometry::planar::TileShape* get_tile_shape(int p_index) const override;
     int shape_layer(int p_index) const override;
 
     void translate_by(const geometry::planar::Vector& p_vector);
@@ -86,8 +87,6 @@ public:
     const std::shared_ptr<geometry::planar::Vector> get_translation() const { return translation_; }
     double get_rotation_in_degree() const { return rotation_in_degree_; }
     bool get_side_changed() const { return side_changed_; }
-
-    std::string to_string() const override;
 
     /** The convex pieces of the absolute area. Java ObstacleArea.splitToConvex. */
     const std::vector<std::unique_ptr<geometry::planar::TileShape>>& split_to_convex() const { return get_split_to_convex(); }

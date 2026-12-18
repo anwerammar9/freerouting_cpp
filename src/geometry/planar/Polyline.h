@@ -52,6 +52,21 @@ public:
     FloatPoint corner_approx(int p_no) const;
     IntPoint corner(int p_no) const;
 
+    /**
+     * The exact corner p_no like Java Polyline.corner(int): the intersection of the lines p_no and
+     * p_no + 1, an IntPoint if it is integral, else a RationalPoint. corner() rounds it (T611h).
+     */
+    std::unique_ptr<Point> corner_exact(int p_no) const;
+
+    /** True, if Java Polyline.corner(p_no) is an IntPoint (the lines meet at an integer point). */
+    bool corner_is_int_point(int p_no) const;
+
+    /**
+     * Java corner(p_no).equals(p_other.corner(p_other_no)): exact also where a corner is a Java RationalPoint.
+     * corner() rounds, so comparing its results makes different corners of short segments equal.
+     */
+    bool corner_equals(int p_no, const Polyline& p_other, int p_other_no) const;
+
     Polyline reverse() const;
     
     double length_approx(int p_from_corner, int p_to_corner) const;
@@ -106,6 +121,12 @@ private:
 
     static std::vector<Line> remove_consecutive_parallel_lines(const std::vector<Line>& p_line_arr);
     static std::vector<Line> remove_overlaps(const std::vector<Line>& p_line_arr);
+    /**
+     * Turns the direction of the lines so that they always point from the previous
+     * corner to the next corner. Port of the normalization loop of the Java
+     * Polyline(Line[]) constructor.
+     */
+    void normalize_line_directions();
 };
 
 } // namespace planar

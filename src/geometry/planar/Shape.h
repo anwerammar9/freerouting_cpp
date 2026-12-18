@@ -131,6 +131,11 @@ public:
     virtual IntOctagon bounding_octagon() const = 0;
     virtual bool contains(const IntPoint& point) const override = 0;
     virtual bool contains(const FloatPoint& p_point) const = 0;
+    /**
+     * Java Area.contains(Point): the border belongs to the area, and a RationalPoint is tested
+     * exactly. contains(FloatPoint) excludes the border like Java contains(FloatPoint).
+     */
+    virtual bool contains_point(const Point& p_point) const;
     virtual bool is_empty() const = 0;
     virtual bool is_bounded() const = 0;
     virtual int dimension() const = 0;
@@ -138,6 +143,12 @@ public:
     virtual std::optional<FloatPoint> nearest_point_approx(const FloatPoint& p_from_point) const = 0;
     virtual std::vector<FloatPoint> corner_approx_arr() const = 0;
     virtual const std::vector<std::unique_ptr<TileShape>>& split_to_convex() const = 0;
+    /**
+     * Java Area.splitToConvex() may return null when the split of a hole fails
+     * (`PolylineArea.splitToConvex`: a hole is not convex and cannot be split).
+     * Mirrors that null result so callers can bail out like Java.
+     */
+    virtual std::vector<std::unique_ptr<TileShape>>* split_to_convex_or_null() const = 0;
     virtual std::unique_ptr<Area> clone() const = 0;
 
     virtual std::unique_ptr<Area> turn_90_degree(int p_factor, const IntPoint& p_pole) const = 0;
@@ -154,6 +165,11 @@ public:
 
     explicit PolygonArea(const std::vector<IntPoint>& p_corners);
     PolygonArea() = default;
+    PolygonArea(const PolygonArea& p_other);
+    PolygonArea& operator=(const PolygonArea& p_other);
+    PolygonArea(PolygonArea&&) = default;
+    PolygonArea& operator=(PolygonArea&&) = default;
+    ~PolygonArea() override = default;
 
     IntBox bounding_box() const override;
     IntOctagon bounding_octagon() const override;
@@ -166,6 +182,7 @@ public:
     std::optional<FloatPoint> nearest_point_approx(const FloatPoint& p_from_point) const override;
     std::vector<FloatPoint> corner_approx_arr() const override;
     const std::vector<std::unique_ptr<TileShape>>& split_to_convex() const override;
+    std::vector<std::unique_ptr<TileShape>>* split_to_convex_or_null() const override;
     std::unique_ptr<Area> clone() const override;
 
     std::unique_ptr<Area> turn_90_degree(int p_factor, const IntPoint& p_pole) const override;
@@ -178,7 +195,9 @@ public:
     std::string to_string() const override;
 
 private:
-    mutable std::shared_ptr<std::vector<std::unique_ptr<TileShape>>> precalculated_convex_pieces_;
+    mutable std::unique_ptr<std::vector<std::unique_ptr<TileShape>>> precalculated_convex_pieces_;
+    /** Java `splitToConvex()` returned null (the polygon split failed). */
+    mutable bool split_failed_ = false;
 };
 
 class Circle : public Shape

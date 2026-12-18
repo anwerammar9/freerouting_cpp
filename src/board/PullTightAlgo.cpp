@@ -108,7 +108,7 @@ PullTightAlgo::PullTightAlgo(RoutingBoard* p_board,
     }
     if (p_keep_point != nullptr)
     {
-        keep_point_ = p_keep_point->to_float();
+        keep_point_ = p_keep_point->translate_by(geometry::planar::IntVector::ZERO);
     }
 }
 
@@ -167,7 +167,9 @@ void PullTightAlgo::opt_changed_area(
         for (int i = 0; i < board_->get_layer_count(); ++i)
         {
             geometry::planar::IntOctagon changed_region = changed_area->get_area(i);
-            if (changed_region.is_empty())
+            // Java parity (gotcha 15): Java IntOctagon.isEmpty() is `== EMPTY`, so the
+            // 1-dimensional area of a straight horizontal or vertical trace is optimized too.
+            if (changed_region == geometry::planar::IntOctagon::EMPTY)
             {
                 continue;
             }
@@ -199,7 +201,9 @@ void PullTightAlgo::opt_changed_area(
                             break;
                         }
                     }
-                    else if (smoothen_end_corners_at_trace_1(curr_trace))
+                    // Java calls the public smoothenEndCornersAtTrace, which filters by the nets to
+                    // optimize and sets the layer, width, nets and clearance class of the trace (T611f).
+                    else if (smoothen_end_corners_at_trace(curr_trace))
                     {
                         something_changed = true;
                         break; // because items may be removed
@@ -294,7 +298,7 @@ std::optional<geometry::planar::Line> PullTightAlgo::reposition_line(
             std::unique_ptr<geometry::planar::Point> curr_corner =
                 p_line_arr[p_no + i].intersection(p_line_arr[p_no + i + 1]);
             if (curr_corner == nullptr
-                || curr_clip_shape_->is_outside(to_int_point(*curr_corner)))
+                || curr_clip_shape_->is_outside(*curr_corner))
             {
                 return std::nullopt;
             }
@@ -346,12 +350,14 @@ std::optional<geometry::planar::Line> PullTightAlgo::reposition_line(
         {
             if (const auto* nearest_int = dynamic_cast<const geometry::planar::IntPoint*>(nearest_point))
             {
-                // geometry::planar::Line through nearest_point parallel to translate_line.
-                std::unique_ptr<geometry::planar::Point> dir_vec =
-                    translate_line.direction().add_to(*nearest_int);
-                if (const auto* second_int = dynamic_cast<const geometry::planar::IntPoint*>(dir_vec.get()))
+                // Java: Line.getInstance(nearestPoint, translateLine.direction()). Java direction()
+                // is normalized; the raw b - a defines the same line through other points, which
+                // changes later rounding (T611i).
+                std::unique_ptr<geometry::planar::Direction> translate_dir =
+                    geometry::planar::Direction::get_instance(translate_line.direction());
+                if (const auto* int_dir = dynamic_cast<const geometry::planar::IntDirection*>(translate_dir.get()))
                 {
-                    middle_check = geometry::planar::Line(*nearest_int, *second_int);
+                    middle_check = geometry::planar::Line::get_instance(*nearest_int, *int_dir);
                     have_middle = true;
                 }
             }
@@ -432,9 +438,7 @@ geometry::planar::Polyline PullTightAlgo::skip_segments_of_length_0(
         // the position of the first corner and the last corner
         // must be retained exactly
         {
-            const geometry::planar::IntPoint prev_corner = curr_polyline.corner(i - 1);
-            const geometry::planar::IntPoint curr_corner = curr_polyline.corner(i);
-            try_skip = curr_corner == prev_corner;
+            try_skip = curr_polyline.corner_equals(i, curr_polyline, i - 1);
         }
         else
         {
@@ -516,6 +520,11 @@ bool PullTightAlgo::smoothen_end_corners_at_trace(PolylineTrace* p_trace)
     {
         return false;
     }
+    // Java: if (onlyNetNoArr.length > 0 && !trace.netsEqual(onlyNetNoArr)) return false;
+    if (!only_net_no_arr_.empty() && !p_trace->nets_equal(only_net_no_arr_))
+    {
+        return false;
+    }
     curr_layer_ = p_trace->get_layer();
     curr_half_width_ = p_trace->get_half_width();
     curr_net_no_arr_ = p_trace->get_net_nos();
@@ -530,10 +539,10 @@ bool PullTightAlgo::smoothen_end_corners_at_trace_1(PolylineTrace* p_trace)
     {
         return false;
     }
-    std::set<Pin*> saved_contact_pins = contact_pins_;
+    std::optional<std::set<Pin*>> saved_contact_pins = contact_pins_;
     // to allow the trace to slide to the end point of a contact trace, if the contact trace ends at
     // a pin.
-    contact_pins_.clear();
+    contact_pins_.reset(); // Java: this.contactPins = null
     bool result = false;
     bool connection_to_trace_improved = true;
     PolylineTrace* curr_trace = p_trace;
@@ -559,9 +568,11 @@ bool PullTightAlgo::smoothen_end_corners_at_trace_1(PolylineTrace* p_trace)
                 curr_trace = adj_ins_trace;
                 for (int curr_net_no : curr_trace->get_net_nos())
                 {
-                    board_->split_traces(adjusted_polyline->first_corner(), trace_layer,
+                    board_->split_traces(*adjusted_polyline->corner_exact(0), trace_layer,
                                          curr_net_no);
-                    board_->split_traces(adjusted_polyline->last_corner(), trace_layer,
+                    board_->split_traces(*adjusted_polyline->corner_exact(
+                                             adjusted_polyline->corner_count() - 1),
+                                         trace_layer,
                                          curr_net_no);
                     board_->normalize_traces(curr_net_no);
                     if (split_traces_at_keep_point())
@@ -578,7 +589,7 @@ bool PullTightAlgo::smoothen_end_corners_at_trace_1(PolylineTrace* p_trace)
 
 bool PullTightAlgo::split_traces_at_keep_point()
 {
-    if (!keep_point_.has_value())
+    if (keep_point_ == nullptr)
     {
         return false;
     }

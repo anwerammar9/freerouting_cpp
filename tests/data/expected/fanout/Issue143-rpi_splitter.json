@@ -1,0 +1,11 @@
+{
+  "file": "Issue143-rpi_splitter.dsn",
+  "smd_pins": 22,
+  "vias_before": 0,
+  "traces_before": 0,
+  "completed_passes": 2,
+  "total_smd_pins": 10,
+  "escaped": 9,
+  "vias_after": 9,
+  "traces_after": 11
+}

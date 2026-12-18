@@ -1,4 +1,6 @@
 #include "board/ObstacleArea.h"
+#include "board/BasicBoard.h"
+#include "board/SearchTreeManager.h"
 #include "board/ShapeSearchTree.h"
 
 #include "board/ItemSelectionFilter.h"
@@ -162,18 +164,30 @@ const std::vector<std::unique_ptr<geometry::planar::TileShape>>& ObstacleArea::g
 
 int ObstacleArea::tile_shape_count() const
 {
+    // Java: on a board the shapes of the default search tree, which divides large areas into sections;
+    // get_tile_shape() returns these shapes too.
+    if (board_ != nullptr && board_->get_search_tree_manager() != nullptr
+        && board_->get_search_tree_manager()->get_default_tree() != nullptr)
+    {
+        return tree_shape_count(*board_->get_search_tree_manager()->get_default_tree());
+    }
     return static_cast<int>(get_split_to_convex().size());
 }
 
-geometry::planar::IntOctagon ObstacleArea::get_tile_shape(int p_index) const
+const geometry::planar::TileShape* ObstacleArea::get_tile_shape(int p_index) const
 {
+    if (board_ != nullptr)
+    {
+        return Item::get_tile_shape(p_index);
+    }
     const std::vector<std::unique_ptr<geometry::planar::TileShape>>& tile_shapes = get_split_to_convex();
     if (p_index < 0 || static_cast<size_t>(p_index) >= tile_shapes.size())
     {
-        logger::FRLogger::instance().warn("ObstacleArea.get_tile_shape: p_index out of range");
-        return geometry::planar::IntOctagon();
+        logger::FRLogger::instance().warn("ConvexObstacle.get_tile_shape: requested index "
+            + std::to_string(p_index) + " out of range");
+        return nullptr;
     }
-    return tile_shapes[static_cast<size_t>(p_index)]->bounding_box().bounding_octagon();
+    return tile_shapes[static_cast<size_t>(p_index)].get();
 }
 
 int ObstacleArea::shape_layer(int p_index) const
@@ -265,13 +279,6 @@ bool ObstacleArea::is_selected_by_filter(const ItemSelectionFilter& p_filter) co
 void ObstacleArea::clear_derived_data()
 {
     precalculated_absolute_area_.reset();
-}
-
-std::string ObstacleArea::to_string() const
-{
-    std::string result = name_.empty() ? "ObstacleArea" : name_;
-    result += "[layer=" + std::to_string(layer_) + ", rotation=" + std::to_string(rotation_in_degree_) + "]";
-    return result;
 }
 
 std::vector<std::shared_ptr<geometry::planar::TileShape>> ObstacleArea::calculate_tree_shapes(

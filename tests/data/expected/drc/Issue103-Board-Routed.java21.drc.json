@@ -1,0 +1,29 @@
+{
+  "$schema": "https://schemas.kicad.org/drc.v1.json",
+  "coordinateUnits": "mm",
+  "date": "2026-12-15T22:54:00.108614462+01:00",
+  "kicadVersion": "N/A",
+  "freeroutingVersion": "Freerouting 2.1.0",
+  "source": "Issue103-Board-Routed.dsn",
+  "unconnectedItems": [],
+  "violations": [
+    {
+      "description": "Track has unconnected end",
+      "items": [
+        {
+          "description": "Track [/adrEx14] on B.Cu, length 1.1253 mm",
+          "pos": {
+            "x": 111.48,
+            "y": -85.30
+          },
+          "uuid": "3217"
+        }
+      ],
+      "severity": "warning",
+      "type": "track_dangling"
+    }
+  ],
+  "schematicParity": [],
+  "qualityScore": 1000.00,
+  "optimizerScore": 0.00
+}

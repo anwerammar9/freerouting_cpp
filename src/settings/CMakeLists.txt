@@ -1,15 +1,23 @@
 # Settings package CMakeLists
 
 add_library(freerouting_settings STATIC
+    AppPaths.cpp
     AutorouterSettings.cpp
+    DebugSettings.cpp
     FanoutSettings.cpp
+    Json.cpp
     LayerSettings.cpp
+    LoggingSettings.cpp
     OptimizerScoreSettings.cpp
     OptimizerSettings.cpp
+    ProfileSettings.cpp
     RouterScoreSettings.cpp
     RouterSettings.cpp
     RoutingCostSettings.cpp
+    SettingsMerger.cpp
     sources/DefaultSettings.cpp
+    sources/SettingsSources.cpp
+    LegacyRouterSettingsBridge.cpp
     RuntimeEnvironment.cpp
     GlobalSettings.cpp
 )

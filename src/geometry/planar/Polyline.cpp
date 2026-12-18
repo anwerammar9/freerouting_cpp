@@ -1,5 +1,6 @@
 #include "geometry/planar/Polyline.h"
 #include "geometry/planar/IntBox.h"
+#include "geometry/planar/Polygon.h"
 #include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/LineSegment.h"
 #include "geometry/planar/Direction.h"
@@ -18,6 +19,36 @@ namespace planar {
 Polyline::Polyline(const std::vector<Line>& p_line_arr)
     : arr(remove_overlaps(remove_consecutive_parallel_lines(p_line_arr)))
 {
+    normalize_line_directions();
+}
+
+void Polyline::normalize_line_directions()
+{
+    // Divergence: Java additionally empties the line array when fewer than 3
+    // lines are left. The C++ has an extra points constructor that legitimately
+    // produces 1 and 2 line polylines (and translate_by / cutout round-trip
+    // through this constructor), so they are kept; the loop below is a no-op for
+    // them anyway.
+    // Port of the normalization loop of Java Polyline(Line[]): turn the direction
+    // of the lines so that they always point from the previous corner to the next
+    // corner. offset_shapes() translates every line to its right hand side, so a
+    // line pointing the other way puts the offset half plane on the wrong side and
+    // the four half planes of a segment no longer bound a shape ("offset_shapes:
+    // shape is empty").
+    for (size_t i = 1; i + 1 < arr.size(); ++i)
+    {
+        const FloatPoint corner = arr[i].intersection_approx(arr[i + 1]);
+        const Side side_of_line = arr[i - 1].side_of(corner);
+        if (side_of_line != Side::COLLINEAR)
+        {
+            const IntVector prev_direction = arr[i - 1].direction();
+            const IntVector curr_direction = arr[i].direction();
+            if (prev_direction.side_of(curr_direction) != side_of_line)
+            {
+                arr[i] = arr[i].opposite();
+            }
+        }
+    }
 }
 
 Polyline::Polyline(const std::vector<IntPoint>& p_points)
@@ -74,9 +105,22 @@ Polyline& Polyline::operator=(const Polyline& p_other)
 
 Polyline Polyline::from_corners(const std::vector<IntPoint>& p_points)
 {
+    // Java new Polyline(Point[] points) is new Polyline(new Polygon(points)), and
+    // the Polygon constructor removes multiple points and points that are
+    // collinear with their previous and next point. Without that filtering two
+    // consecutive lines of the polyline can be parallel, so their intersection -
+    // a corner of the polyline - is not a point: corner_approx() comes out NaN
+    // and everything derived from it (bounding boxes and octagons, offset shapes,
+    // LineSegment end points) silently degenerates.
+    const std::vector<IntPoint> corners = Polygon(p_points).corner_array();
     Polyline result;
-    if (p_points.size() < 2)
+    if (corners.size() < 2)
     {
+        // Java Polyline(Polygon) warns and leaves an empty line array.
+        if (!p_points.empty())
+        {
+            logger::FRLogger::instance().warn("Polyline: must contain at least 2 different points");
+        }
         return result;
     }
     auto normalized_direction = [](const IntPoint& p_from, const IntPoint& p_to)
@@ -90,17 +134,19 @@ Polyline Polyline::from_corners(const std::vector<IntPoint>& p_points)
         }
         return IntVector(dx / divisor, dy / divisor);
     };
-    const IntVector first_direction = normalized_direction(p_points[0], p_points[1]);
-    result.arr.emplace_back(p_points[0], IntPoint(p_points[0].x - first_direction.y,
-                                                 p_points[0].y + first_direction.x));
-    for (size_t i = 1; i < p_points.size(); ++i)
+    const IntVector first_direction = normalized_direction(corners[0], corners[1]);
+    result.arr.emplace_back(corners[0],
+        IntPoint(corners[0].x - first_direction.y, corners[0].y + first_direction.x));
+    for (size_t i = 1; i < corners.size(); ++i)
     {
-        result.arr.emplace_back(p_points[i - 1], p_points[i]);
+        result.arr.emplace_back(corners[i - 1], corners[i]);
     }
+    // Java parity: the end line turns the direction from the last to the previous corner, so
+    // it points the other way than a turn of the direction of the last segment would.
     const IntVector last_direction =
-        normalized_direction(p_points[p_points.size() - 2], p_points.back());
-    result.arr.emplace_back(p_points.back(), IntPoint(p_points.back().x - last_direction.y,
-                                                      p_points.back().y + last_direction.x));
+        normalized_direction(corners.back(), corners[corners.size() - 2]);
+    result.arr.emplace_back(corners.back(),
+        IntPoint(corners.back().x - last_direction.y, corners.back().y + last_direction.x));
     return result;
 }
 
@@ -118,9 +164,8 @@ bool Polyline::is_empty() const
 bool Polyline::is_point() const
 {
     if (arr.size() < 2) return true;
-    const IntPoint first = corner(0);
     for (int i = 1; i < corner_count(); ++i) {
-        if (!(corner(i) == first)) return false;
+        if (!corner_equals(i, *this, 0)) return false;
     }
     return true;
 }
@@ -189,9 +234,45 @@ IntPoint Polyline::corner(int p_no) const
         return IntPoint(0, 0);
     }
     int no = std::clamp(p_no, 0, static_cast<int>(arr.size()) - 2);
-    const FloatPoint approx = arr[no].intersection_approx(arr[no + 1]);
-    return IntPoint(static_cast<int64_t>(std::llround(approx.x)),
-                    static_cast<int64_t>(std::llround(approx.y)));
+    // Java parity: callers round the exact corner with `corner(no).toFloat().round()`, i.e.
+    // Math.round of the rational coordinates (halves go towards +infinity, not away from zero).
+    const std::unique_ptr<Point> exact = arr[no].intersection(arr[no + 1]);
+    if (const auto* int_point = dynamic_cast<const IntPoint*>(exact.get()))
+    {
+        return *int_point;
+    }
+    if (exact != nullptr)
+    {
+        return exact->to_float().round();
+    }
+    return arr[no].intersection_approx(arr[no + 1]).round();
+}
+
+std::unique_ptr<Point> Polyline::corner_exact(int p_no) const
+{
+    if (arr.size() < 2)
+    {
+        return nullptr;
+    }
+    const int no = std::clamp(p_no, 0, static_cast<int>(arr.size()) - 2);
+    return arr[no].intersection(arr[no + 1]);
+}
+
+bool Polyline::corner_is_int_point(int p_no) const
+{
+    const std::unique_ptr<Point> exact = corner_exact(p_no);
+    return exact != nullptr && dynamic_cast<const IntPoint*>(exact.get()) != nullptr;
+}
+
+bool Polyline::corner_equals(int p_no, const Polyline& p_other, int p_other_no) const
+{
+    if (arr.size() < 2 || p_other.arr.size() < 2)
+    {
+        return false;
+    }
+    const std::unique_ptr<Point> own_corner = corner_exact(p_no);
+    const std::unique_ptr<Point> other_corner = p_other.corner_exact(p_other_no);
+    return own_corner != nullptr && own_corner->equals(other_corner.get());
 }
 
 Polyline Polyline::reverse() const
@@ -294,10 +375,10 @@ std::optional<LineSegment> Polyline::projection_line(const IntPoint& p_from_poin
                 continue;
             }
             const Line curr_result_line = Line::get_instance(p_from_point, *direction_towards_line);
-            const IntPoint prev_corner = corner(i - 1);
-            const IntPoint next_corner = corner(i);
-            const Side prev_corner_side = curr_result_line.side_of(prev_corner);
-            const Side next_corner_side = curr_result_line.side_of(next_corner);
+            // Java corner(i) is the exact corner (a RationalPoint where the lines do not meet at an
+            // integer point); corner() rounds.
+            const Side prev_corner_side = curr_result_line.side_of(*corner_exact(i - 1));
+            const Side next_corner_side = curr_result_line.side_of(*corner_exact(i));
             if (prev_corner_side == next_corner_side && prev_corner_side != Side::COLLINEAR)
             {
                 // the projection point is outside the line segment
@@ -319,14 +400,19 @@ std::optional<LineSegment> Polyline::projection_line(const IntPoint& p_from_poin
 
 Polyline Polyline::shorten(int p_new_line_count, double p_last_segment_length) const
 {
-    if (p_new_line_count < 3 || p_new_line_count > corner_count())
+    // Java Polyline.shorten() has no explicit guard; it copies p_new_line_count - 2
+    // lines and appends two closing lines, so the largest valid value is the line
+    // count itself (arr.size()), NOT corner_count() = line count - 1. The caller
+    // RoutingBoard.insertForcedTracePolyline passes exactly arr.size() for a
+    // polyline shortened at its single segment.
+    if (p_new_line_count < 3 || p_new_line_count > static_cast<int>(arr.size()))
     {
         return Polyline(arr);
     }
     const FloatPoint last_corner = corner_approx(p_new_line_count - 2);
     const FloatPoint prev_last_corner = corner_approx(p_new_line_count - 3);
     const IntPoint new_last_corner = prev_last_corner.change_length(last_corner, p_last_segment_length).round();
-    if (new_last_corner == corner(corner_count() - 2))
+    if (corner_exact(corner_count() - 2)->equals(&new_last_corner))
     {
         // skip the last line
         return skip_lines(p_new_line_count - 1, p_new_line_count - 1);
@@ -345,9 +431,15 @@ Polyline Polyline::shorten(int p_new_line_count, double p_last_segment_length) c
     }
     const Line new_prev_last_line(first_line_point, new_last_corner);
     new_lines.push_back(new_prev_last_line);
-    const IntVector last_line_direction = new_prev_last_line.direction().turn_90_degree(3);
-    const IntPoint last_line_end(new_last_corner.x + last_line_direction.x, new_last_corner.y + last_line_direction.y);
-    new_lines.emplace_back(new_last_corner, last_line_end);
+    // Java: Line.getInstance(newLastCorner, newPrevLastLine.direction().turn45Degree(6)) with the
+    // normalized direction.
+    const std::unique_ptr<Direction> prev_last_direction = Direction::get_instance(new_prev_last_line.direction());
+    const auto* prev_last_int_direction = dynamic_cast<const IntDirection*>(prev_last_direction.get());
+    if (prev_last_int_direction == nullptr)
+    {
+        return *this;
+    }
+    new_lines.push_back(Line::get_instance(new_last_corner, prev_last_int_direction->turn_45_degree_int(6)));
     return Polyline(new_lines);
 }
 
@@ -391,18 +483,20 @@ std::unique_ptr<Polyline> Polyline::combine(const Polyline& p_other) const
         return std::make_unique<Polyline>(arr);
     }
 
+    const int last = corner_count() - 1;
+    const int other_last = p_other.corner_count() - 1;
     bool combine_at_start = false;
     bool combine_other_at_start = false;
-    if (first_corner() == p_other.first_corner()) {
+    if (corner_equals(0, p_other, 0)) {
         combine_at_start = true;
         combine_other_at_start = true;
-    } else if (first_corner() == p_other.last_corner()) {
+    } else if (corner_equals(0, p_other, other_last)) {
         combine_at_start = true;
         combine_other_at_start = false;
-    } else if (last_corner() == p_other.first_corner()) {
+    } else if (corner_equals(last, p_other, 0)) {
         combine_at_start = false;
         combine_other_at_start = true;
-    } else if (last_corner() == p_other.last_corner()) {
+    } else if (corner_equals(last, p_other, other_last)) {
         combine_at_start = false;
         combine_other_at_start = false;
     } else {
@@ -557,9 +651,11 @@ FloatPoint Polyline::nearest_point_approx(const FloatPoint& p_from_point) const
 bool Polyline::contains(const IntPoint& p_point) const
 {
     if (arr.size() < 2) return false;
-    for (size_t i = 1; i + 1 < arr.size(); ++i) {
-        LineSegment curr_segment = LineSegment::from_endpoints(corner(static_cast<int>(i - 1)), corner(static_cast<int>(i)));
-        if (curr_segment.contains(p_point)) return true;
+    // Java new LineSegment(this, i): the exact lines, not a segment between the rounded corners. A
+    // rational end corner rounds onto other integer points (Issue214 net 15: the stub end
+    // (1412622.5, 267497.5)), so connect_to_trace skipped the connection line Java inserts.
+    for (int i = 1; i + 1 < static_cast<int>(arr.size()); ++i) {
+        if (LineSegment(*this, i).contains(p_point)) return true;
     }
     return false;
 }
@@ -701,11 +797,11 @@ std::vector<std::unique_ptr<TileShape>> Polyline::offset_shapes(int p_half_width
                 const Line next_border_line = (tmp_next_dir_from_tmp_curr_dir == Side::ON_THE_LEFT)
                     ? arr[j].translate(-p_half_width)
                     : arr[j].opposite().translate(-p_half_width);
-                const IntPoint corner_i = corner(i);
-                const IntPoint corner_i_1 = corner(i - 1);
-                if (next_border_line.side_of(corner_to_check.round()) == Side::ON_THE_LEFT
-                    && next_border_line.side_of(corner_i) == Side::ON_THE_RIGHT
-                    && next_border_line.side_of(corner_i_1) == Side::ON_THE_RIGHT)
+                const std::unique_ptr<Point> corner_i = corner_exact(i);
+                const std::unique_ptr<Point> corner_i_1 = corner_exact(i - 1);
+                if (next_border_line.side_of(corner_to_check) == Side::ON_THE_LEFT
+                    && next_border_line.side_of(*corner_i) == Side::ON_THE_RIGHT
+                    && next_border_line.side_of(*corner_i_1) == Side::ON_THE_RIGHT)
                 {
                     cut_dog_ear_lines.push_back(next_border_line);
                 }
@@ -732,11 +828,11 @@ std::vector<std::unique_ptr<TileShape>> Polyline::offset_shapes(int p_half_width
                 const Line prev_border_line = (tmp_curr_dir->side_of(tmp_prev_dir) == Side::ON_THE_LEFT)
                     ? arr[j].translate(-p_half_width)
                     : arr[j].opposite().translate(-p_half_width);
-                const IntPoint corner_i = corner(i);
-                const IntPoint corner_i_1 = corner(i - 1);
-                if (prev_border_line.side_of(corner_to_check.round()) == Side::ON_THE_LEFT
-                    && prev_border_line.side_of(corner_i) == Side::ON_THE_RIGHT
-                    && prev_border_line.side_of(corner_i_1) == Side::ON_THE_RIGHT)
+                const std::unique_ptr<Point> corner_i = corner_exact(i);
+                const std::unique_ptr<Point> corner_i_1 = corner_exact(i - 1);
+                if (prev_border_line.side_of(corner_to_check) == Side::ON_THE_LEFT
+                    && prev_border_line.side_of(*corner_i) == Side::ON_THE_RIGHT
+                    && prev_border_line.side_of(*corner_i_1) == Side::ON_THE_RIGHT)
                 {
                     cut_dog_ear_lines.push_back(prev_border_line);
                 }
@@ -750,14 +846,15 @@ std::vector<std::unique_ptr<TileShape>> Polyline::offset_shapes(int p_half_width
             s1 = s1.intersection(Simplex::get_instance(cut_dog_ear_lines));
         }
         const int curr_shape_no = i - from_no - 1;
+        // Java boundingShape.intersectionWithSimplify(s1): the result is simplified, so a
+        // 45 degree segment gets an IntOctagon (or IntBox) like in Java.
         if (USE_BOUNDING_OCTAGON_FOR_OFFSET_SHAPES) {
             const IntOctagon surr_oct = bounding_octagon(i - 1, i);
-            shape_arr[static_cast<size_t>(curr_shape_no)] =
-                std::make_unique<Simplex>(s1.intersection(surr_oct.offset(p_half_width)));
+            shape_arr[static_cast<size_t>(curr_shape_no)] = s1.intersection(surr_oct.offset(p_half_width)).simplify();
         } else {
             const IntBox surr_box = bounding_box(i - 1, i);
             shape_arr[static_cast<size_t>(curr_shape_no)] =
-                std::make_unique<Simplex>(s1.intersection(surr_box.offset(p_half_width).to_Simplex()));
+                s1.intersection(surr_box.offset(p_half_width).to_Simplex()).simplify();
         }
         if (shape_arr[static_cast<size_t>(curr_shape_no)]->is_empty()) {
             logger::FRLogger::instance().warn("offset_shapes: shape is empty");
@@ -782,10 +879,8 @@ IntBox Polyline::offset_box(int p_half_width, int p_no) const
     if (p_no < 0 || p_no + 1 >= static_cast<int>(arr.size()) - 1) {
         return IntBox::EMPTY;
     }
-    const IntPoint start = corner(p_no);
-    const IntPoint end = corner(p_no + 1);
-    const LineSegment curr_line_segment = LineSegment::from_endpoints(start, end);
-    return curr_line_segment.bounding_box().offset(p_half_width);
+    // Java new LineSegment(this, no + 1): the exact lines, not the rounded corners.
+    return LineSegment(*this, p_no + 1).bounding_box().offset(p_half_width);
 }
 
 std::vector<Line> Polyline::remove_consecutive_parallel_lines(const std::vector<Line>& p_line_arr)
@@ -877,6 +972,8 @@ std::vector<Line> Polyline::remove_overlaps(const std::vector<Line>& p_line_arr)
     {
         return {};
     }
+    // set_line_at may have overwritten earlier entries; Java copies newLength lines.
+    tmp_arr.erase(tmp_arr.begin() + new_length, tmp_arr.end());
     return tmp_arr;
 }
 

@@ -42,3 +42,18 @@ Additional C++-only helpers: `DrcReport.{h,cpp}`, `DrcViolation.h`, `DrcViolatio
 - **Done**: 7 classes (100% of Java DRC files).
 - **Tests**: 7 gtest cases in `src/drc/DesignRulesChecker_test.cpp` — all deterministic and green.
 - **Known, unrelated**: 4 pre-existing failures in `RatsNestTest.*` (in-progress RatsNest/NetIncompletes logic); unrelated to DRC module.
+- **2026-10-24 (T501)**: verified hole-clearance paths (tree overrides, HeadlessBoardManager override, DRC `holeClearance` classification); added `ViaNearForeignTraceIsClassifiedAsHoleClearance` test.
+
+## T701 — CLI DRC mode and the Gson report format (2026-12-15)
+
+- `freerouting -de x.dsn [x.ses] [-dr x.rules] -drc out.json` runs `Freerouting::InitializeDRC`, a port of Java
+  `initializeDrc`. Without `-drc <file>` the report goes to stdout.
+- The report is written the way `GsonProvider.GSON` writes it:
+  - two-space pretty printing, `"name": value`, `[]` for empty lists (`detail::gson_pretty`);
+  - doubles as `new BigDecimal(String.format(Locale.ROOT, "%.2f", v))` (`detail::java_format_2f`). Java's Formatter
+    rounds the shortest decimal representation HALF_UP, so 103.505 becomes 103.51, where printf rounds the binary
+    value 103.50499… to 103.50. BigDecimal has no negative zero.
+  - DrcSummaryResponse keeps its compact format (no Java reference was checked).
+- Positions use Java's `coordinateTransform.boardToDsn(v)` = v / scale factor, then `Unit.scale`. The earlier
+  mm-per-unit product differed in the last bit and showed up as ±0.01 after rounding.
+- Remaining differences (T701a): zone island violations, unconnected item lists, and the qualityScore on some boards.

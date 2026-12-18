@@ -37,6 +37,7 @@ ShapeTree::Leaf::Leaf(Storable* p_object, int p_index, InnerNode* p_parent,
     std::unique_ptr<RegularTileShape> p_bounding_shape)
     : TreeNode(std::move(p_bounding_shape), p_parent), object(p_object), shape_index_in_object(p_index)
 {
+    is_leaf = true;
 }
 
 int ShapeTree::Leaf::compare_to(const Leaf& p_other) const

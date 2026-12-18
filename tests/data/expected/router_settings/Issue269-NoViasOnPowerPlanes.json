@@ -1,0 +1,8 @@
+{
+  "file": "Issue269-NoViasOnPowerPlanes.dsn",
+  "width": 865600,
+  "height": 687800,
+  "signal": [true, false, false, true],
+  "first": {"applied": true, "routable": [true, false, false, true], "horizontal": [true, true, true, false], "bend": [0.0, 0.0, 0.0, 0.0], "preferred": [1.0, 1.0, 1.0, 1.0], "undesired": [2.3, 2.3, 2.3, 1.8]},
+  "second_after_bump": {"applied": true, "routable": [true, false, false, true], "horizontal": [true, true, true, false], "bend": [0.0, 0.0, 0.0, 0.0], "preferred": [1.5, 1.0, 1.0, 1.0], "undesired": [2.3, 2.3, 2.3, 1.8]}
+}

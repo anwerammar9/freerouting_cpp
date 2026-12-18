@@ -15,11 +15,12 @@ here. TASKS.md stays the queue (status, deps, result lines); the spec is the *ho
 | [M5_e2e.md](M5_e2e.md) | T601–T610 |
 | [M7_stragglers.md](M7_stragglers.md) | T701–T703, T405, T406, T705 |
 | [M8_benchmark.md](M8_benchmark.md) | T801–T810 |
+| [M10_production.md](M10_production.md) | T618–T620, the order of T610 and Phases A–E; production gates, decisions D1–D4 |
 
 ## Spec layout (every task uses the same headings)
 
 - **Goal** — one or two sentences.
-- **Java** — the files and methods to port, with line ranges (Java 2.1.0 tree under `java/app/freerouting/`).
+- **Java** — the files and methods to port, with line ranges (Java 2.1.0 paths relative to `java/app/freerouting/`; the source is in the `.md` named in `SOURCE_OF_TRUTH/JAVA_SOURCE_MAP.tsv`).
   Line numbers were taken on 2026-10-10; if a range looks off, search for the method name.
 - **C++ target** — files to create or change; the classes and functions to add, with signatures.
 - **Reuse** — existing C++ code to call. Do not write a second version of something listed here.

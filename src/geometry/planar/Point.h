@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <cmath>
 #include <compare>
 #include <optional>
@@ -11,6 +12,38 @@
 namespace freerouting {
 namespace geometry {
 namespace planar {
+
+/**
+ * The value of p_value as a Java int: Java hashes like getId() are computed in 32-bit int arithmetic,
+ * which wraps around. Wrapping the exact 64-bit result once is equivalent, because + and * modulo
+ * 2^32 commute with the wrap. The ids are compared as tie-breakers, so the wrapped value matters.
+ */
+inline int64_t to_java_int(int64_t p_value)
+{
+    return static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint64_t>(p_value)));
+}
+
+/**
+ * Java `(int) p_value` for a double: NaN becomes 0 and values outside the int range saturate to
+ * Integer.MIN_VALUE / Integer.MAX_VALUE. A plain static_cast is undefined behaviour there (and gives
+ * INT_MIN on x86 for +infinity).
+ */
+inline int java_double_to_int(double p_value)
+{
+    if (std::isnan(p_value))
+    {
+        return 0;
+    }
+    if (p_value >= 2147483647.0)
+    {
+        return 2147483647;
+    }
+    if (p_value <= -2147483648.0)
+    {
+        return -2147483647 - 1;
+    }
+    return static_cast<int>(p_value);
+}
 
 class IntBox;
 class IntOctagon;
@@ -103,7 +136,7 @@ public:
      * Returns a unique identification number for this point to allow
      * deterministic sorting. Port of Java IntPoint.getId().
      */
-    int64_t get_id() const { return 31 * x + y; }
+    int64_t get_id() const { return to_java_int(31 * x + y); }
 };
 
 class FloatPoint : public Point

@@ -41,7 +41,10 @@ public:
     /**
      * Returns a division of this shape into convex pieces.
      * Port of the Java Area.split_to_convex contract. Concrete polyline
-     * shapes (e.g. PolygonShape) cache their decomposition.
+     * shapes (e.g. PolygonShape) cache their decomposition and therefore must
+     * cache only pieces of *their own* corners - a shape must never return its
+     * plain bounding tile without the internal splitting, otherwise the
+     * PolylineArea hole cutout silently destroys the holes (T611f).
      */
     virtual const std::vector<std::unique_ptr<TileShape>>& split_to_convex() const = 0;
 

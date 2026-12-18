@@ -26,7 +26,7 @@ void MazeFanoutDiagnostics::trace(const std::string& p_event, const std::string&
     {
         return;
     }
-    logger::FRLogger::instance().trace("FANOUT_DIAG event=" + p_event + ", pin=" + label()
+    FR_TRACE("FANOUT_DIAG event=" + p_event + ", pin=" + label()
         + ", net=" + std::to_string(ctrl_.net_no) + ", " + p_message);
 }
 

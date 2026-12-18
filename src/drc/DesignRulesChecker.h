@@ -128,13 +128,16 @@ public:
      */
     int max_connections = 0;
 
-private:
     /**
      * Calculates all clearance violations of p_item against other items on the
-     * board. Mirrors Java Item.clearanceViolations.
+     * board. Mirrors Java Item.clearanceViolations (an Item method in Java; the
+     * C++ board library cannot depend on drc, so it lives here and is public for
+     * the strict-DRC check of the autorouter).
      */
     static std::vector<std::shared_ptr<ClearanceViolation>> calculate_clearance_violations_for_item(
         board::Item* p_item, board::RoutingBoard& p_board);
+
+private:
 
     /**
      * Finds a representative item from a connected set, preferring Pins over

@@ -196,11 +196,6 @@ int MazeRipupResolver::check_ripup(const MazeListElement& p_list_element,
     std::string connection_item_ids = "[]";
     if (fanout_via_cost_factor <= 1 && !ctrl.is_fanout)
     {
-        // Divergence: Java Connection.get() crawls the contacts of the item to
-        // collect the whole connection. The C++ Connection::get() is a stub
-        // which returns the precalculated connection or nullptr, so a
-        // connection which was never precalculated contributes no detour
-        // (detour stays 1) here.
         Connection* obstacle_connection = Connection::get(p_obstacle_item);
         if (obstacle_connection != nullptr)
         {
@@ -237,7 +232,9 @@ int MazeRipupResolver::check_ripup(const MazeListElement& p_list_element,
     }
     ripup_cost /= detour;
     ripup_cost *= fanout_via_cost_factor;
-    int result = std::max(static_cast<int>(ripup_cost), 1);
+    // Java parity: `(int) ripupCost` saturates; a fanout via factor of a very short (or zero
+    // length) trace overflows the int range and must end at the cap below, not at 1.
+    int result = std::max(geometry::planar::java_double_to_int(ripup_cost), 1);
     constexpr int max_ripup_costs = INT_MAX / 100;
     result = std::min(result, max_ripup_costs);
 
@@ -253,7 +250,7 @@ int MazeRipupResolver::check_ripup(const MazeListElement& p_list_element,
     }
     nets += "]";
 
-    FRLogger::instance().trace("CHECK_RIPUP net=" + std::to_string(ctrl.net_no)
+    FR_TRACE("CHECK_RIPUP net=" + std::to_string(ctrl.net_no)
                                + ", obstacle_id=" + std::to_string(p_obstacle_item->get_id())
                                + ", obstacle_nets=" + nets
                                + ", connectionItems=" + connection_item_ids
@@ -273,7 +270,7 @@ bool MazeRipupResolver::check_leaving_ripped_item(const MazeListElement& p_list_
     {
         return false;
     }
-    auto* current_door = dynamic_cast<ExpansionDoor*>(p_list_element.door);
+    auto* current_door = as_expansion_door(p_list_element.door);
     if (current_door == nullptr)
     {
         return false;
@@ -303,10 +300,10 @@ bool MazeRipupResolver::enter_through_small_door(const MazeListElement& p_list_e
     {
         return false;
     }
-    // Divergence: Java uses the exact TileShape of the door. The C++ doors
-    // carry their bounding box only, so the check polyline is derived from
-    // that box.
-    const IntBox door_shape = p_list_element.door->get_shape();
+    // Java listElement.door.getShape(): the exact shape for an ExpansionDoor; other expandable
+    // objects keep only their bounding box in the C++ port.
+    std::unique_ptr<geometry::planar::TileShape> door_shape_storage = p_list_element.door->get_shape_exact();
+    const geometry::planar::TileShape& door_shape = *door_shape_storage;
     std::optional<Line> door_line;
     FloatPoint prev_corner = door_shape.corner_approx(0);
     int corner_count = door_shape.border_line_count();

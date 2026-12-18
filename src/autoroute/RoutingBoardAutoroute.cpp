@@ -99,7 +99,7 @@ autoroute::AutorouteAttemptResult RoutingBoard::autoroute(board::Item* p_item,
         constexpr int time_limit_to_prevent_endless_loop = 1000;
         opt_changed_area({ route_net_no }, nullptr,
             p_router_settings != nullptr ? p_router_settings->get_trace_pull_tight_accuracy() : 0,
-            p_stoppable, nullptr, time_limit_to_prevent_endless_loop);
+            &ctrl_settings.trace_costs, p_stoppable, nullptr, time_limit_to_prevent_endless_loop);
     }
     return result;
 }

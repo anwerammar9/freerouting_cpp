@@ -54,12 +54,12 @@ TEST_F(RoutingFailureLogTest, RecordFailure) {
     auto item = std::make_shared<MockItem>(1);
     
     // Record a failure
-    log->record_failure(item, 1, AutorouteAttemptState::FAILED, "Test failure");
+    log->record_failure(item.get(), 1, AutorouteAttemptState::FAILED, "Test failure");
     
     EXPECT_EQ(log->get_item_count(), 1);
-    EXPECT_EQ(log->get_failure_count(item), 1);
+    EXPECT_EQ(log->get_failure_count(item.get()), 1);
     EXPECT_FALSE(log->has_unroutable_items());
-    EXPECT_FALSE(log->should_skip(item));
+    EXPECT_FALSE(log->should_skip(item.get()));
 }
 
 // Test multiple failures
@@ -68,14 +68,14 @@ TEST_F(RoutingFailureLogTest, MultipleFailures) {
     
     // Record multiple failures
     for (int i = 0; i < 10; ++i) {
-        log->record_failure(item, i + 1, AutorouteAttemptState::FAILED, 
+        log->record_failure(item.get(), i + 1, AutorouteAttemptState::FAILED, 
                            "Failure " + std::to_string(i));
     }
     
     EXPECT_EQ(log->get_item_count(), 1);
-    EXPECT_EQ(log->get_failure_count(item), 10);
+    EXPECT_EQ(log->get_failure_count(item.get()), 10);
     EXPECT_FALSE(log->has_unroutable_items());
-    EXPECT_FALSE(log->should_skip(item));
+    EXPECT_FALSE(log->should_skip(item.get()));
 }
 
 // Test failure threshold
@@ -84,13 +84,13 @@ TEST_F(RoutingFailureLogTest, FailureThreshold) {
     
     // Record failures up to threshold
     for (int i = 0; i < RoutingFailureLog::FAILURE_THRESHOLD; ++i) {
-        log->record_failure(item, i + 1, AutorouteAttemptState::FAILED, 
+        log->record_failure(item.get(), i + 1, AutorouteAttemptState::FAILED, 
                            "Failure " + std::to_string(i));
     }
     
-    EXPECT_EQ(log->get_failure_count(item), RoutingFailureLog::FAILURE_THRESHOLD);
+    EXPECT_EQ(log->get_failure_count(item.get()), RoutingFailureLog::FAILURE_THRESHOLD);
     EXPECT_TRUE(log->has_unroutable_items());
-    EXPECT_TRUE(log->should_skip(item));
+    EXPECT_TRUE(log->should_skip(item.get()));
     
     auto unroutable = log->get_unroutable_items();
     EXPECT_EQ(unroutable.size(), 1);
@@ -104,14 +104,14 @@ TEST_F(RoutingFailureLogTest, MultipleItems) {
     auto item3 = std::make_shared<MockItem>(3);
     
     // Record failures for different items
-    log->record_failure(item1, 1, AutorouteAttemptState::FAILED, "Item 1 failure");
-    log->record_failure(item2, 1, AutorouteAttemptState::FAILED, "Item 2 failure");
-    log->record_failure(item3, 1, AutorouteAttemptState::FAILED, "Item 3 failure");
+    log->record_failure(item1.get(), 1, AutorouteAttemptState::FAILED, "Item 1 failure");
+    log->record_failure(item2.get(), 1, AutorouteAttemptState::FAILED, "Item 2 failure");
+    log->record_failure(item3.get(), 1, AutorouteAttemptState::FAILED, "Item 3 failure");
     
     EXPECT_EQ(log->get_item_count(), 3);
-    EXPECT_EQ(log->get_failure_count(item1), 1);
-    EXPECT_EQ(log->get_failure_count(item2), 1);
-    EXPECT_EQ(log->get_failure_count(item3), 1);
+    EXPECT_EQ(log->get_failure_count(item1.get()), 1);
+    EXPECT_EQ(log->get_failure_count(item2.get()), 1);
+    EXPECT_EQ(log->get_failure_count(item3.get()), 1);
     
     auto stats = log->get_statistics();
     EXPECT_EQ(stats.first, 3);  // total items
@@ -123,11 +123,11 @@ TEST_F(RoutingFailureLogTest, DifferentFailureStates) {
     auto item = std::make_shared<MockItem>(1);
     
     // Record failures with different states
-    log->record_failure(item, 1, AutorouteAttemptState::FAILED, "Failed");
-    log->record_failure(item, 2, AutorouteAttemptState::SKIPPED, "Skipped");
-    log->record_failure(item, 3, AutorouteAttemptState::NO_CONNECTIONS, "No connections");
+    log->record_failure(item.get(), 1, AutorouteAttemptState::FAILED, "Failed");
+    log->record_failure(item.get(), 2, AutorouteAttemptState::SKIPPED, "Skipped");
+    log->record_failure(item.get(), 3, AutorouteAttemptState::NO_CONNECTIONS, "No connections");
     
-    EXPECT_EQ(log->get_failure_count(item), 3);
+    EXPECT_EQ(log->get_failure_count(item.get()), 3);
     
     auto failure_info = log->get_unroutable_items();
     if (!failure_info.empty()) {
@@ -139,7 +139,8 @@ TEST_F(RoutingFailureLogTest, DifferentFailureStates) {
 
 // Test null item handling
 TEST_F(RoutingFailureLogTest, NullItemHandling) {
-    std::shared_ptr<Item> null_item = nullptr;
+    // The log takes the items by plain pointer (Java references; the board owns its items).
+    const Item* null_item = nullptr;
     
     // Should not crash with null item
     EXPECT_NO_THROW({
@@ -157,8 +158,8 @@ TEST_F(RoutingFailureLogTest, ClearFunctionality) {
     auto item2 = std::make_shared<MockItem>(2);
     
     // Record some failures
-    log->record_failure(item1, 1, AutorouteAttemptState::FAILED, "Item 1 failure");
-    log->record_failure(item2, 1, AutorouteAttemptState::FAILED, "Item 2 failure");
+    log->record_failure(item1.get(), 1, AutorouteAttemptState::FAILED, "Item 1 failure");
+    log->record_failure(item2.get(), 1, AutorouteAttemptState::FAILED, "Item 2 failure");
     
     EXPECT_EQ(log->get_item_count(), 2);
     
@@ -166,8 +167,8 @@ TEST_F(RoutingFailureLogTest, ClearFunctionality) {
     log->clear();
     
     EXPECT_EQ(log->get_item_count(), 0);
-    EXPECT_EQ(log->get_failure_count(item1), 0);
-    EXPECT_EQ(log->get_failure_count(item2), 0);
+    EXPECT_EQ(log->get_failure_count(item1.get()), 0);
+    EXPECT_EQ(log->get_failure_count(item2.get()), 0);
     EXPECT_FALSE(log->has_unroutable_items());
 }
 
@@ -183,7 +184,7 @@ TEST_F(RoutingFailureLogTest, ThreadSafety) {
     for (int i = 0; i < num_threads; ++i) {
         threads.emplace_back([this, item, i, failures_per_thread]() {
             for (int j = 0; j < failures_per_thread; ++j) {
-                log->record_failure(item, i * failures_per_thread + j, 
+                log->record_failure(item.get(), i * failures_per_thread + j, 
                                    AutorouteAttemptState::FAILED, 
                                    "Thread " + std::to_string(i) + " failure " + std::to_string(j));
             }
@@ -196,7 +197,7 @@ TEST_F(RoutingFailureLogTest, ThreadSafety) {
     }
     
     // Should have recorded all failures
-    EXPECT_EQ(log->get_failure_count(item), num_threads * failures_per_thread);
+    EXPECT_EQ(log->get_failure_count(item.get()), num_threads * failures_per_thread);
     
     auto stats = log->get_statistics();
     EXPECT_EQ(stats.first, 1);  // total items
@@ -208,9 +209,9 @@ TEST_F(RoutingFailureLogTest, ItemFailureInfoFunctionality) {
     auto item = std::make_shared<MockItem>(1, 2, 5); // item with net_count=2, net_no=5
     
     // Record failures
-    log->record_failure(item, 1, AutorouteAttemptState::FAILED, "First failure");
-    log->record_failure(item, 2, AutorouteAttemptState::SKIPPED, "Second failure");
-    log->record_failure(item, 3, AutorouteAttemptState::NO_CONNECTIONS, "Third failure");
+    log->record_failure(item.get(), 1, AutorouteAttemptState::FAILED, "First failure");
+    log->record_failure(item.get(), 2, AutorouteAttemptState::SKIPPED, "Second failure");
+    log->record_failure(item.get(), 3, AutorouteAttemptState::NO_CONNECTIONS, "Third failure");
     
     auto unroutable = log->get_unroutable_items();
     
@@ -234,10 +235,10 @@ TEST_F(RoutingFailureLogTest, ItemFailureInfoFunctionality) {
 TEST_F(RoutingFailureLogTest, ItemWithNoNetworks) {
     auto item = std::make_shared<MockItem>(1, 0, -1); // item with no networks
     
-    log->record_failure(item, 1, AutorouteAttemptState::FAILED, "No networks");
+    log->record_failure(item.get(), 1, AutorouteAttemptState::FAILED, "No networks");
     
     EXPECT_EQ(log->get_item_count(), 1);
-    EXPECT_EQ(log->get_failure_count(item), 1);
+    EXPECT_EQ(log->get_failure_count(item.get()), 1);
     
     auto unroutable = log->get_unroutable_items();
     if (!unroutable.empty()) {
@@ -254,17 +255,17 @@ TEST_F(RoutingFailureLogTest, UnroutableItemsFiltering) {
     
     // Make item1 unroutable
     for (int i = 0; i < RoutingFailureLog::FAILURE_THRESHOLD; ++i) {
-        log->record_failure(item1, i + 1, AutorouteAttemptState::FAILED, "Item 1 failure");
+        log->record_failure(item1.get(), i + 1, AutorouteAttemptState::FAILED, "Item 1 failure");
     }
     
     // Make item2 have some failures but not unroutable
     for (int i = 0; i < 10; ++i) {
-        log->record_failure(item2, i + 1, AutorouteAttemptState::FAILED, "Item 2 failure");
+        log->record_failure(item2.get(), i + 1, AutorouteAttemptState::FAILED, "Item 2 failure");
     }
     
     // Make item3 unroutable
     for (int i = 0; i < RoutingFailureLog::FAILURE_THRESHOLD; ++i) {
-        log->record_failure(item3, i + 1, AutorouteAttemptState::FAILED, "Item 3 failure");
+        log->record_failure(item3.get(), i + 1, AutorouteAttemptState::FAILED, "Item 3 failure");
     }
     
     EXPECT_EQ(log->get_item_count(), 3);
@@ -282,38 +283,38 @@ TEST_F(RoutingFailureLogTest, UnroutableItemsFiltering) {
 TEST_F(RoutingFailureLogTest, EdgeCases) {
     // Test with empty reason
     auto item = std::make_shared<MockItem>(1);
-    log->record_failure(item, 1, AutorouteAttemptState::FAILED, "");
+    log->record_failure(item.get(), 1, AutorouteAttemptState::FAILED, "");
     
-    EXPECT_EQ(log->get_failure_count(item), 1);
+    EXPECT_EQ(log->get_failure_count(item.get()), 1);
     
     // Test with very long reason
     std::string long_reason(1000, 'x');
-    log->record_failure(item, 2, AutorouteAttemptState::FAILED, long_reason);
+    log->record_failure(item.get(), 2, AutorouteAttemptState::FAILED, long_reason);
     
-    EXPECT_EQ(log->get_failure_count(item), 2);
+    EXPECT_EQ(log->get_failure_count(item.get()), 2);
     
     // Test with negative pass numbers
-    log->record_failure(item, -1, AutorouteAttemptState::FAILED, "Negative pass");
+    log->record_failure(item.get(), -1, AutorouteAttemptState::FAILED, "Negative pass");
     
-    EXPECT_EQ(log->get_failure_count(item), 3);
+    EXPECT_EQ(log->get_failure_count(item.get()), 3);
     
     // Test with very large pass numbers
-    log->record_failure(item, 1000000, AutorouteAttemptState::FAILED, "Large pass");
+    log->record_failure(item.get(), 1000000, AutorouteAttemptState::FAILED, "Large pass");
     
-    EXPECT_EQ(log->get_failure_count(item), 4);
+    EXPECT_EQ(log->get_failure_count(item.get()), 4);
 }
 
 // Test const correctness
 TEST_F(RoutingFailureLogTest, ConstCorrectness) {
     auto item = std::make_shared<MockItem>(1);
-    log->record_failure(item, 1, AutorouteAttemptState::FAILED, "Test");
+    log->record_failure(item.get(), 1, AutorouteAttemptState::FAILED, "Test");
     
     const RoutingFailureLog& const_log = *log;
     
     // Should be able to call const methods
     EXPECT_EQ(const_log.get_item_count(), 1);
-    EXPECT_EQ(const_log.get_failure_count(item), 1);
-    EXPECT_FALSE(const_log.should_skip(item));
+    EXPECT_EQ(const_log.get_failure_count(item.get()), 1);
+    EXPECT_FALSE(const_log.should_skip(item.get()));
     EXPECT_FALSE(const_log.has_unroutable_items());
     
     auto stats = const_log.get_statistics();
@@ -322,6 +323,46 @@ TEST_F(RoutingFailureLogTest, ConstCorrectness) {
     
     auto unroutable = const_log.get_unroutable_items();
     EXPECT_EQ(unroutable.size(), 0);
+}
+
+// Java ItemFailureInfo.toString(): item.getClass().getSimpleName() + " (net #<n>, <k> failures)".
+TEST_F(RoutingFailureLogTest, ItemFailureInfoToStringMatchesJava) {
+    auto item = std::make_shared<MockItem>(1, 1, 5);
+    for (int i = 0; i < RoutingFailureLog::FAILURE_THRESHOLD; ++i) {
+        log->record_failure(item.get(), i + 1, AutorouteAttemptState::FAILED, "Failure");
+    }
+    auto unroutable = log->get_unroutable_items();
+    ASSERT_EQ(unroutable.size(), 1u);
+    EXPECT_EQ(unroutable[0]->to_string(), "MockItem (net #5, 50 failures)");
+}
+
+// Java RoutingBoard.deepCopy serializes the failure log: the copy keeps the counts, its entries refer to the
+// copied items, and the two logs are independent afterwards.
+TEST_F(RoutingFailureLogTest, CopyKeepsTheCountsAndRefersToTheCopiedItems) {
+    auto item1 = std::make_shared<MockItem>(1);
+    auto item2 = std::make_shared<MockItem>(2);
+    for (int i = 0; i < 3; ++i) {
+        log->record_failure(item1.get(), i + 1, AutorouteAttemptState::FAILED, "Item 1 failure");
+    }
+    log->record_failure(item2.get(), 1, AutorouteAttemptState::SKIPPED, "Item 2 failure");
+
+    auto copied_item1 = std::make_shared<MockItem>(1);
+    RoutingFailureLog copy(*log, [&](int p_id) -> const Item* {
+        return p_id == 1 ? copied_item1.get() : nullptr;
+    });
+    EXPECT_EQ(copy.get_item_count(), 2u);
+    EXPECT_EQ(copy.get_failure_count(copied_item1.get()), 3);
+    EXPECT_EQ(copy.get_failure_count(item2.get()), 1);
+
+    for (int i = 0; i < RoutingFailureLog::FAILURE_THRESHOLD; ++i) {
+        copy.record_failure(copied_item1.get(), 2, AutorouteAttemptState::FAILED, "More");
+    }
+    auto unroutable = copy.get_unroutable_items();
+    ASSERT_EQ(unroutable.size(), 1u);
+    EXPECT_EQ(unroutable[0]->item, copied_item1.get());
+    EXPECT_EQ(unroutable[0]->get_last_failure_reason(), "More");
+    EXPECT_EQ(log->get_failure_count(item1.get()), 3);
+    EXPECT_FALSE(log->has_unroutable_items());
 }
 
 } // namespace autoroute

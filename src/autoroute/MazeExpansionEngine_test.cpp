@@ -18,8 +18,10 @@
 #include "board/Layer.h"
 #include "board/Padstack.h"
 #include "board/RoutingBoard.h"
+#include "board/PolylineTrace.h"
 #include "board/SearchTreeObject.h"
 #include "board/ShapeSearchTree.h"
+#include "geometry/planar/Polyline.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Shape.h"
 #include "geometry/planar/IntOctagon.h"
@@ -78,8 +80,8 @@ std::shared_ptr<fr::rules::ViaRule> make_via_rule()
     padstack->set_to_layer(1);
     const std::vector<fr::geometry::planar::IntPoint> via_corners{
         {-100, -100}, {100, -100}, {100, 100}, {-100, 100}};
-    padstack->add_shape(0, new fr::geometry::planar::PolygonShape(via_corners));
-    padstack->add_shape(1, new fr::geometry::planar::PolygonShape(via_corners));
+    padstack->add_shape(0, std::make_unique<fr::geometry::planar::PolygonShape>(via_corners));
+    padstack->add_shape(1, std::make_unique<fr::geometry::planar::PolygonShape>(via_corners));
 
     auto via_rule = std::make_shared<fr::rules::ViaRule>("rule");
     via_rule->append_via(
@@ -347,6 +349,58 @@ TEST(MazeExpansionEngineTest, ExpandToDrillRejectsThinRoom)
     engine.clear();
 }
 
+TEST(MazeExpansionEngineTest, ExpandToDrillAcceptsThinRoomWhenDrillMeetsDegenerateOctagonDoor)
+{
+    auto board = make_routing_board();
+    fr::autoroute::AutorouteEngine engine(board.get(), 1, false);
+    engine.set_net_no(1);
+    fr::autoroute::MazeSearchAlgo search(board.get(), nullptr);
+    search.set_control(make_control());
+
+    // Same thin band around the drill at (500, 500) as ExpandToDrillRejectsThinRoom.
+    auto walls = insert_restraining_walls(
+        engine, fr::geometry::planar::IntBox(0, 0, 10000, 470),
+        fr::geometry::planar::IntBox(0, 0, 10000, 470));
+    walls.push_back(std::make_unique<FakeObstacle>(
+        0, fr::geometry::planar::IntBox(0, 530, 10000, 10000), /*p_id=*/3));
+    walls.push_back(std::make_unique<FakeObstacle>(
+        1, fr::geometry::planar::IntBox(0, 530, 10000, 10000), /*p_id=*/4));
+    engine.get_autoroute_search_tree()->insert(*walls[2]);
+    engine.get_autoroute_search_tree()->insert(*walls[3]);
+
+    fr::autoroute::ExpansionDrill drill(fr::geometry::planar::IntBox(400, 400, 600, 600),
+        fr::geometry::planar::IntPoint(500, 500), 0, 1);
+    ASSERT_TRUE(drill.calculate_expansion_rooms(&engine));
+    auto* thin_room = drill.room_arr[1];
+    ASSERT_NE(thin_room, nullptr);
+    ASSERT_LT(thin_room->get_shape().min_width(), 2.0 * 50.0);
+
+    // The backtrack door between two octagon rooms is the degenerate octagon x = 500,
+    // 470 <= y <= 530, which crosses the drill shape. Java IntOctagon.intersects compares the
+    // octagon bounds, so expandToDrill keeps the drill. The C++ helper used to go through
+    // to_Simplex(), which is EMPTY for a degenerate octagon (gotcha 15), and dropped it
+    // (T611f, Issue143 record 2799).
+    fr::autoroute::CompleteFreeSpaceExpansionRoom left_room(
+        1, 1, fr::geometry::planar::IntBox(0, 470, 500, 530).to_IntOctagon());
+    fr::autoroute::CompleteFreeSpaceExpansionRoom right_room(
+        1, 1, fr::geometry::planar::IntBox(500, 470, 700, 530).to_IntOctagon());
+    fr::autoroute::ExpansionDoor backtrack_door(&left_room, &right_room);
+    ASSERT_EQ(backtrack_door.get_dimension(), 1);
+
+    fr::geometry::planar::FloatLine entry(
+        fr::geometry::planar::FloatPoint(500, 500), fr::geometry::planar::FloatPoint(500, 500));
+    fr::autoroute::MazeListElement from_element(nullptr, 0, &backtrack_door, 0, 100.0, 100.0,
+        thin_room, entry, false, fr::autoroute::MazeSearchElement::Adjustment::NONE, false);
+
+    size_t list_size_before = search.maze_expansion_list().size();
+    fr::autoroute::MazeExpansionEngine expansion(&search);
+    expansion.expand_to_drill(&drill, from_element, 0);
+
+    EXPECT_EQ(search.maze_expansion_list().size(), list_size_before + 1);
+
+    engine.clear();
+}
+
 // ==========================================================================
 // expand_to_other_layers
 // ==========================================================================
@@ -412,6 +466,16 @@ TEST(MazeExpansionEngineTest, ExpandToOtherLayersIgnoresNonDrillDoor)
 TEST(MazeExpansionEngineTest, ExpandToOtherLayersAddsViaElementOnFreeSpaceDrill)
 {
     auto board = make_routing_board();
+    // Java ForcedViaInserter.checkLayer measures with board.getMinTraceHalfWidth(), the smallest
+    // half width of the traces inserted on the board (10000 on an empty board), not the rules'
+    // default width. A trace of the default width far right of the walls gives the board the
+    // trace width a routed board has, without touching the drill rooms.
+    auto width_trace_polyline = std::make_shared<fr::geometry::planar::Polyline>(
+        fr::geometry::planar::Polyline::from_corners(
+            {fr::geometry::planar::IntPoint(8000, 9500), fr::geometry::planar::IntPoint(9500, 9500)}));
+    ASSERT_NE(nullptr, board->insert_trace_without_cleaning(width_trace_polyline, 0, 100, {1}, 1,
+                                                            fr::board::FixedState::NOT_FIXED));
+    ASSERT_EQ(100, board->get_min_trace_half_width());
     fr::autoroute::AutorouteEngine engine(board.get(), 1, false);
     engine.set_net_no(1);
 
@@ -501,4 +565,15 @@ TEST(MazeExpansionEngineTest, InvalidateDrillPagesKeepsPageGeometry)
 
     engine.invalidate_drill_pages(page_shape);
     EXPECT_EQ(page->get_shape(), page_shape);
+}
+
+// Java `instanceof ExpansionDoor` is false for a TargetItemExpansionDoor (it only implements
+// ExpandableObject); the C++ class derives from ExpansionDoor, so plain dynamic_cast accepts it.
+TEST(MazeExpansionEngineAsExpansionDoor, ATargetItemDoorIsNotAnExpansionDoor)
+{
+    fr::autoroute::TargetItemExpansionDoor target_door(nullptr, nullptr, 0, nullptr);
+    fr::autoroute::ExpansionDoor plain_door(nullptr, nullptr, 2);
+    EXPECT_EQ(fr::autoroute::as_expansion_door(&target_door), nullptr);
+    EXPECT_EQ(fr::autoroute::as_expansion_door(&plain_door), &plain_door);
+    EXPECT_EQ(fr::autoroute::as_expansion_door(nullptr), nullptr);
 }

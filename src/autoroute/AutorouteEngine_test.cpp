@@ -6,8 +6,10 @@
 
 #include "autoroute/AutorouteEngine.h"
 #include "autoroute/ExpansionRoom.h"
+#include "autoroute/ItemAutorouteInfo.h"
 #include "board/FixedState.h"
 #include "board/Layer.h"
+#include "board/Pin.h"
 #include "board/PolylineTrace.h"
 #include "board/RoutingBoard.h"
 #include "board/ShapeSearchTree.h"
@@ -119,13 +121,14 @@ TEST(AutorouteEngineTest, RemoveCompleteExpansionRoomCreatesIncompleteNeighbourR
     ASSERT_NE(room, nullptr);
     // The shape is needed after the removal, because the room object itself is
     // owned (and destroyed) by the engine.
-    const fp::Simplex removed_room_shape = room->get_shape_tile();
+    const fp::Simplex removed_room_shape = room->get_shape_tile().to_Simplex();
     ASSERT_EQ(tree->size(), 1);
     ASSERT_EQ(engine.get_first_incomplete_expansion_room(), nullptr);
 
     // A neighbour room sharing the right border line of the removed room.
     fr::autoroute::CompleteFreeSpaceExpansionRoom neighbour(0, 999, fp::IntBox(2000, 1000, 3000, 2000));
-    auto* door = new fr::autoroute::ExpansionDoor(room, &neighbour, 1);
+    fr::autoroute::ExpansionDoor* door =
+        engine.own_door(std::make_unique<fr::autoroute::ExpansionDoor>(room, &neighbour, 1));
     room->add_door(door);
     neighbour.add_door(door);
     ASSERT_EQ(room->get_doors().size(), 1u);
@@ -152,7 +155,7 @@ TEST(AutorouteEngineTest, RemoveCompleteExpansionRoomCreatesIncompleteNeighbourR
 
     // The new incomplete room is a half plane covering the whole removed room,
     // and it overlaps the neighbour only on the common border line.
-    const fp::Simplex new_room_shape = new_room->get_shape_tile();
+    const fp::Simplex new_room_shape = new_room->get_shape_tile().to_Simplex();
     EXPECT_EQ(new_room_shape.dimension(), 2);
     EXPECT_EQ(fp::TileShape::intersection_of(new_room_shape, removed_room_shape)->dimension(), 2);
     EXPECT_EQ(fp::TileShape::intersection_of(new_room_shape, neighbour.get_shape_tile())->dimension(), 1);
@@ -172,10 +175,11 @@ TEST(AutorouteEngineTest, RemoveCompleteExpansionRoomSkipsOverlappingNeighbour)
 
     fr::autoroute::CompleteFreeSpaceExpansionRoom* room = complete_room(engine, fp::IntBox(1000, 1000, 2000, 2000));
     ASSERT_NE(room, nullptr);
-    const fp::Simplex removed_room_shape = room->get_shape_tile();
+    const fp::Simplex removed_room_shape = room->get_shape_tile().to_Simplex();
 
     fr::autoroute::CompleteFreeSpaceExpansionRoom neighbour(0, 999, fp::IntBox(1500, 1000, 3000, 2000));
-    auto* door = new fr::autoroute::ExpansionDoor(room, &neighbour, 2);
+    fr::autoroute::ExpansionDoor* door =
+        engine.own_door(std::make_unique<fr::autoroute::ExpansionDoor>(room, &neighbour, 2));
     room->add_door(door);
     neighbour.add_door(door);
 
@@ -253,7 +257,8 @@ TEST(AutorouteEngineTest, CompleteNeighbourRoomsCompletesIncompleteFreeSpaceNeig
     // along its right border line.
     fr::autoroute::IncompleteFreeSpaceExpansionRoom neighbour_incomplete(nullptr, 0,
         fp::IntBox(2000, 1000, 3000, 2000));
-    auto* door = new fr::autoroute::ExpansionDoor(room, &neighbour_incomplete, 1);
+    fr::autoroute::ExpansionDoor* door =
+        engine.own_door(std::make_unique<fr::autoroute::ExpansionDoor>(room, &neighbour_incomplete, 1));
     room->add_door(door);
     neighbour_incomplete.add_door(door);
     ASSERT_EQ(room->get_doors().size(), 1u);
@@ -297,7 +302,8 @@ TEST(AutorouteEngineTest, CompleteNeighbourRoomsCalculatesObstacleNeighbourDoors
 
     fr::autoroute::ObstacleExpansionRoom obstacle_room(trace, 0, 0, fp::IntBox(2950, 500, 3050, 2500));
     ASSERT_FALSE(obstacle_room.all_doors_calculated());
-    auto* door = new fr::autoroute::ExpansionDoor(room, &obstacle_room, 1);
+    fr::autoroute::ExpansionDoor* door =
+        engine.own_door(std::make_unique<fr::autoroute::ExpansionDoor>(room, &obstacle_room, 1));
     room->add_door(door);
     obstacle_room.add_door(door);
 
@@ -325,4 +331,145 @@ TEST(AutorouteEngineTest, CompleteNeighbourRoomsIgnoresNullRoom)
     engine.set_net_no(1);
     engine.complete_neighbour_rooms(nullptr);
     EXPECT_EQ(engine.get_first_incomplete_expansion_room(), nullptr);
+}
+
+// Java AutorouteEngine.describeConnection: Item.toString of each set in set order (descending item
+// id, Java TreeSet / Item.compareTo), ", " inside a set, " and " between the sets.
+TEST(AutorouteEngineTest, DescribeConnectionJoinsTheItemsLikeJava)
+{
+    auto board = make_routing_board();
+    fr::board::PolylineTrace* trace = insert_trace(board.get(), {fp::IntPoint(1000, 1000), fp::IntPoint(2000, 1000)}, {1});
+    ASSERT_NE(nullptr, trace);
+    // Created after the trace, so it has the larger id and comes first.
+    fr::board::Pin pin(7, 3, {1}, 1, board->generate_item_id(), fr::board::FixedState::NOT_FIXED, board.get());
+    fr::board::Pin other_pin(9, 1, {1}, 1, board->generate_item_id(), fr::board::FixedState::NOT_FIXED, board.get());
+    fr::board::ItemSet start_set{trace, &pin};
+    fr::board::ItemSet dest_set{&other_pin};
+    EXPECT_EQ("pin #3 of component #7, polylinetrace and pin #1 of component #9",
+        fr::autoroute::AutorouteEngine::describe_connection(start_set, dest_set));
+    EXPECT_EQ(" and pin #1 of component #9", fr::autoroute::AutorouteEngine::describe_connection({}, dest_set));
+}
+
+// ==========================================================================
+// Ownership of the rooms and doors (T618a; Java relies on the garbage collector)
+// ==========================================================================
+
+namespace {
+
+/** A door that counts its destructions. */
+class CountingDoor : public fr::autoroute::ExpansionDoor
+{
+public:
+    CountingDoor(fr::autoroute::ExpansionRoom* p_first, fr::autoroute::ExpansionRoom* p_second, int* p_destroyed)
+        : ExpansionDoor(p_first, p_second, 1)
+        , destroyed_(p_destroyed)
+    {
+    }
+    ~CountingDoor() override { ++*destroyed_; }
+
+private:
+    int* destroyed_;
+};
+
+} // namespace
+
+TEST(AutorouteEngineTest, OwnedDoorsLiveUntilTheEngineIsDestroyed)
+{
+    // A door removed from its rooms (remove_all_doors) or dropped with them (clear) may still be referenced by
+    // the maze list, a backtrack pointer or a cached drill, so the engine frees its doors only when it dies.
+    auto board = make_routing_board();
+    int destroyed = 0;
+    {
+        fr::autoroute::AutorouteEngine engine(board.get(), 1, false);
+        fr::autoroute::CompleteFreeSpaceExpansionRoom room(0, 1, fp::IntBox(0, 0, 100, 100));
+        fr::autoroute::IncompleteFreeSpaceExpansionRoom neighbour(nullptr, 0, fp::IntBox(100, 0, 200, 100));
+        fr::autoroute::ExpansionDoor* door =
+            engine.own_door(std::make_unique<CountingDoor>(&room, &neighbour, &destroyed));
+        ASSERT_NE(door, nullptr);
+        room.add_door(door);
+        neighbour.add_door(door);
+        EXPECT_EQ(engine.owned_door_count(), 1u);
+        EXPECT_EQ(engine.own_door(nullptr), nullptr);
+        EXPECT_EQ(engine.owned_door_count(), 1u);
+
+        engine.remove_all_doors(&room);
+        EXPECT_TRUE(room.get_doors().empty());
+        EXPECT_TRUE(neighbour.get_doors().empty());
+        engine.clear();
+        EXPECT_EQ(destroyed, 0);
+        EXPECT_EQ(engine.owned_door_count(), 1u);
+    }
+    EXPECT_EQ(destroyed, 1);
+}
+
+TEST(AutorouteEngineTest, RoomCalculationDoorsAreOwnedByTheEngine)
+{
+    // Every door created while completing rooms (doors between rooms, target doors) is owned by the engine.
+    auto board = make_routing_board();
+    // A net 1 trace crossing the second room gives that room a target door.
+    fr::board::PolylineTrace* trace =
+        insert_trace(board.get(), {fp::IntPoint(2500, 500), fp::IntPoint(2500, 2500)}, {1});
+    ASSERT_NE(trace, nullptr);
+    fr::autoroute::AutorouteEngine engine(board.get(), 1, false);
+    engine.set_net_no(1);
+
+    fr::autoroute::CompleteFreeSpaceExpansionRoom* room = complete_room(engine, fp::IntBox(1000, 1000, 2000, 2000));
+    ASSERT_NE(room, nullptr);
+    fr::autoroute::CompleteFreeSpaceExpansionRoom* neighbour =
+        complete_room(engine, fp::IntBox(2000, 1000, 3000, 2000));
+    ASSERT_NE(neighbour, nullptr);
+    EXPECT_FALSE(neighbour->target_doors().empty());
+    ASSERT_FALSE(neighbour->get_doors().empty());
+
+    std::vector<fr::autoroute::ExpansionDoor*> doors;
+    for (fr::autoroute::CompleteFreeSpaceExpansionRoom* current_room : {room, neighbour})
+    {
+        for (fr::autoroute::ExpansionDoor* door : current_room->get_doors())
+        {
+            doors.push_back(door);
+        }
+        for (fr::autoroute::ExpansionDoor* door : current_room->target_doors())
+        {
+            doors.push_back(door);
+        }
+    }
+    for (fr::autoroute::ExpansionDoor* door : doors)
+    {
+        EXPECT_TRUE(engine.owns_door(door));
+    }
+    EXPECT_GE(engine.owned_door_count(), std::set<fr::autoroute::ExpansionDoor*>(doors.begin(), doors.end()).size());
+    engine.clear();
+}
+
+TEST(AutorouteEngineTest, ClearKeepsTheObstacleRoomsOfTheItemsUntilTheEngineIsDestroyed)
+{
+    // Java clear() drops the autoroute infos of the items, but the doors and the drills of the kept drill pages
+    // may still reference their obstacle rooms, so the engine keeps those rooms like its own dropped rooms.
+    auto board = make_routing_board();
+    fr::board::PolylineTrace* trace = insert_trace(board.get(),
+        {fp::IntPoint(1000, 1000), fp::IntPoint(2000, 1000), fp::IntPoint(2000, 2000)}, {1});
+    ASSERT_NE(trace, nullptr);
+    fr::autoroute::AutorouteEngine engine(board.get(), 1, false);
+    fr::board::ShapeSearchTree* tree = engine.get_autoroute_search_tree();
+    ASSERT_NE(tree, nullptr);
+    const int shape_count = trace->tree_shape_count(*tree);
+    ASSERT_GE(shape_count, 2);
+    std::vector<fr::autoroute::ObstacleExpansionRoom*> rooms;
+    for (int i = 0; i < shape_count; ++i)
+    {
+        rooms.push_back(trace->get_autoroute_info()->get_expansion_room(i, tree));
+        ASSERT_NE(rooms.back(), nullptr);
+    }
+    const std::size_t buried_before = engine.buried_room_count();
+
+    engine.clear();
+
+    EXPECT_EQ(trace->get_autoroute_info_pur(), nullptr);
+    EXPECT_EQ(engine.buried_room_count(), buried_before + static_cast<std::size_t>(shape_count));
+    // The rooms are still alive (ASan reports a heap-use-after-free otherwise).
+    for (int i = 0; i < shape_count; ++i)
+    {
+        EXPECT_EQ(rooms[static_cast<std::size_t>(i)]->get_item(), trace);
+        EXPECT_EQ(rooms[static_cast<std::size_t>(i)]->get_index_in_item(), i);
+    }
 }

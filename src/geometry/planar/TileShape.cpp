@@ -35,6 +35,66 @@ bool TileShape::is_outside(const IntPoint& p_point) const
     return false;
 }
 
+bool TileShape::contains(const TileShape& p_other) const
+{
+    const int line_count = border_line_count();
+    const int other_line_count = p_other.border_line_count();
+    for (int i = 0; i < other_line_count; ++i)
+    {
+        if (dynamic_cast<const Simplex*>(&p_other) == nullptr)
+        {
+            if (is_outside(p_other.corner(i)))
+            {
+                return false;
+            }
+            continue;
+        }
+        // Java Simplex.corner(i) = lines[i].intersection(lines[i - 1]).
+        const Line prev = p_other.border_line(i == 0 ? other_line_count - 1 : i - 1);
+        const std::unique_ptr<Point> corner = p_other.border_line(i).intersection(prev);
+        if (corner == nullptr || line_count == 0)
+        {
+            return false;
+        }
+        for (int j = 0; j < line_count; ++j)
+        {
+            // Java isOutside: borderLine(j).sideOf(corner) == ON_THE_LEFT, i.e. the point form
+            // Point::side_of(Line) is ON_THE_RIGHT (gotcha 43).
+            if (corner->side_of(border_line(j)) == Side::ON_THE_RIGHT)
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool TileShape::is_outside(const Point& p_point) const
+{
+    const int line_count = border_line_count();
+    for (int i = 0; i < line_count; i++)
+    {
+        if (border_line(i).side_of(p_point) == Side::ON_THE_LEFT)
+        {
+            return true;
+        }
+    }
+    return line_count == 0;
+}
+
+bool TileShape::contains_inside(const Point& p_point) const
+{
+    const int line_count = border_line_count();
+    for (int i = 0; i < line_count; i++)
+    {
+        if (border_line(i).side_of(p_point) != Side::ON_THE_RIGHT)
+        {
+            return false;
+        }
+    }
+    return line_count > 0;
+}
+
 bool TileShape::contains_inside(const IntPoint& p_point) const
 {
     int line_count = border_line_count();
@@ -67,6 +127,18 @@ bool TileShape::contains(const FloatPoint& p_point, double p_tolerance) const
     for (int i = 0; i < line_count; i++)
     {
         if (border_line(i).side_of(p_point, p_tolerance) != Side::ON_THE_RIGHT)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool TileShape::contains_approx(const TileShape& p_other) const
+{
+    for (const FloatPoint& curr_corner : p_other.corner_approx_arr())
+    {
+        if (!contains(curr_corner))
         {
             return false;
         }
@@ -121,12 +193,59 @@ int TileShape::contains_on_border_line_no(const IntPoint& p_point) const
     return containing_line_no;
 }
 
-int TileShape::equals_corner(const IntPoint& p_point) const
+int TileShape::contains_on_border_line_no(const Point& p_point) const
+{
+    if (const auto* int_point = dynamic_cast<const IntPoint*>(&p_point))
+    {
+        return contains_on_border_line_no(*int_point);
+    }
+    int line_count = border_line_count();
+    if (line_count == 0)
+    {
+        return -1;
+    }
+    int containing_line_no = -1;
+    for (int i = 0; i < line_count; i++)
+    {
+        Side side_of = border_line(i).side_of(p_point);
+        if (side_of == Side::ON_THE_LEFT)
+        {
+            // p_point outside the convex shape
+            return -1;
+        }
+        if (side_of == Side::COLLINEAR)
+        {
+            containing_line_no = i;
+        }
+    }
+    return containing_line_no;
+}
+
+std::unique_ptr<Point> TileShape::corner_exact(int p_no) const
+{
+    if (dynamic_cast<const Simplex*>(this) != nullptr)
+    {
+        const int line_count = border_line_count();
+        if (line_count > 0)
+        {
+            const int no = std::clamp(p_no, 0, line_count - 1);
+            std::unique_ptr<Point> result =
+                border_line(no).intersection(border_line(no == 0 ? line_count - 1 : no - 1));
+            if (result != nullptr)
+            {
+                return result;
+            }
+        }
+    }
+    return std::make_unique<IntPoint>(corner(p_no));
+}
+
+int TileShape::equals_corner(const Point& p_point) const
 {
     int line_count = border_line_count();
     for (int i = 0; i < line_count; i++)
     {
-        if (corner(i) == p_point)
+        if (p_point.equals(corner_exact(i).get()))
         {
             return i;
         }
@@ -231,20 +350,92 @@ std::vector<int> TileShape::touching_sides(const TileShape& p_other) const
     return {};
 }
 
+std::vector<FloatPoint> TileShape::nearest_relative_outside_locations(const TileShape& p_shape, int p_count) const
+{
+    const int line_count = border_line_count();
+    // Java this.intersects(shape): closed shapes, touching counts.
+    bool shapes_intersect;
+    if ((is_IntOctagon() || dynamic_cast<const IntBox*>(this) != nullptr)
+        && (p_shape.is_IntOctagon() || dynamic_cast<const IntBox*>(&p_shape) != nullptr))
+    {
+        shapes_intersect = bounding_octagon().intersects(p_shape.bounding_octagon());
+    }
+    else
+    {
+        shapes_intersect = !to_Simplex().intersection(p_shape.to_Simplex()).is_empty();
+    }
+    if (p_count <= 0 || line_count < 3 || !shapes_intersect)
+    {
+        return {};
+    }
+    const int result_count = std::min(p_count, line_count);
+    std::vector<FloatPoint> translate_coors(static_cast<size_t>(result_count), FloatPoint(0, 0));
+    std::vector<double> min_dists(static_cast<size_t>(result_count), std::numeric_limits<double>::max());
+
+    int curr_ind = line_count - 1;
+    const int other_line_count = p_shape.border_line_count();
+    for (int next_ind = 0; next_ind < line_count; next_ind++)
+    {
+        double curr_max_dist = 0;
+        FloatPoint curr_translate_coor(0, 0);
+        const Line curr_border_line = border_line(curr_ind);
+        for (int corner_index = 0; corner_index < other_line_count; corner_index++)
+        {
+            const FloatPoint curr_corner = p_shape.corner_approx(corner_index);
+            if (curr_border_line.side_of(curr_corner) == Side::ON_THE_RIGHT)
+            {
+                const FloatPoint projection = curr_corner.projection_approx(curr_border_line);
+                const double curr_distance = projection.distance_square(curr_corner);
+                if (curr_distance > curr_max_dist)
+                {
+                    curr_max_dist = curr_distance;
+                    curr_translate_coor = FloatPoint(projection.x - curr_corner.x, projection.y - curr_corner.y);
+                }
+            }
+        }
+        for (int j = 0; j < result_count; j++)
+        {
+            if (curr_max_dist < min_dists[static_cast<size_t>(j)])
+            {
+                // Java parity: the shift copies the previous slot forward in ascending order, so
+                // every later slot gets the value of slot j (not a real insertion).
+                for (int k = j + 1; k < result_count; k++)
+                {
+                    min_dists[static_cast<size_t>(k)] = min_dists[static_cast<size_t>(k - 1)];
+                    translate_coors[static_cast<size_t>(k)] = translate_coors[static_cast<size_t>(k - 1)];
+                }
+                min_dists[static_cast<size_t>(j)] = curr_max_dist;
+                translate_coors[static_cast<size_t>(j)] = curr_translate_coor;
+                break;
+            }
+        }
+        curr_ind = next_ind;
+    }
+    return translate_coors;
+}
+
 std::unique_ptr<TileShape> TileShape::intersection_of(const TileShape& p_first, const TileShape& p_second)
 {
-    Simplex result = p_first.to_Simplex().intersection(p_second.to_Simplex());
-    // Java Simplex.intersection() returns the Simplex of the reduced line set
-    // without simplifying it. Simplifying a 0 or 1 dimensional result would
-    // convert it into a degenerate regular shape, because Simplex::simplify()
-    // only checks the 45 degree multiples of the border lines and not the
-    // dimension, so a valid segment would be reported as an empty octagon.
-    // Only 2 dimensional results are converted to the cheaper regular shape.
-    if (result.dimension() == 2)
+    // Java TileShape.intersection(TileShape) dispatches on both types: IntBox with IntBox is an
+    // IntBox, IntBox/IntOctagon with IntOctagon an IntOctagon (normalized), and with a Simplex a
+    // Simplex of the reduced line set, never simplified. The type matters for degenerate results:
+    // an IntOctagon keeps its integer corners (Natural_Tone_Preamp net 54: the nearest point of a
+    // one unit wide octagon target is its corner, of the Simplex the exact non integer end).
+    const auto* first_box = dynamic_cast<const IntBox*>(&p_first);
+    const auto* second_box = dynamic_cast<const IntBox*>(&p_second);
+    const auto* first_octagon = dynamic_cast<const IntOctagon*>(&p_first);
+    const auto* second_octagon = dynamic_cast<const IntOctagon*>(&p_second);
+    if (first_box != nullptr && second_box != nullptr)
     {
-        return result.simplify();
+        return std::make_unique<IntBox>(first_box->intersection(*second_box));
     }
-    return std::make_unique<Simplex>(std::move(result));
+    if ((first_box != nullptr || first_octagon != nullptr) && (second_box != nullptr || second_octagon != nullptr))
+    {
+        const IntOctagon first = first_octagon != nullptr ? *first_octagon : first_box->to_IntOctagon();
+        const IntOctagon second = second_octagon != nullptr ? *second_octagon : second_box->to_IntOctagon();
+        return std::make_unique<IntOctagon>(first.intersection(second));
+    }
+    return std::make_unique<Simplex>(p_first.to_Simplex().intersection(p_second.to_Simplex()));
 }
 
 bool TileShape::contains_on_border(const IntPoint& p_point) const
@@ -304,11 +495,11 @@ double TileShape::smallest_radius() const
     return border_distance(centre_of_gravity());
 }
 
-std::optional<IntPoint> TileShape::nearest_point(const IntPoint& p_from_point) const
+std::unique_ptr<Point> TileShape::nearest_point(const IntPoint& p_from_point) const
 {
     if (!is_outside(p_from_point))
     {
-        return p_from_point;
+        return std::make_unique<IntPoint>(p_from_point);
     }
     return nearest_border_point(p_from_point);
 }
@@ -322,18 +513,17 @@ std::optional<FloatPoint> TileShape::nearest_point_approx(const FloatPoint& p_fr
     return nearest_border_point_approx(p_from_point);
 }
 
-std::optional<IntPoint> TileShape::nearest_border_point(const IntPoint& p_from_point) const
+std::unique_ptr<Point> TileShape::nearest_border_point(const Point& p_from_point) const
 {
     int line_count = border_line_count();
     if (line_count == 0)
     {
-        return std::nullopt;
+        return nullptr;
     }
     FloatPoint from_point_f = p_from_point.to_float();
     if (line_count == 1)
     {
-        std::unique_ptr<Point> projection = p_from_point.perpendicular_projection(border_line(0));
-        return std::optional<IntPoint>(static_cast<IntPoint&>(*projection));
+        return p_from_point.perpendicular_projection(border_line(0));
     }
     double min_dist = std::numeric_limits<double>::max();
     int min_dist_ind = 0;
@@ -350,7 +540,15 @@ std::optional<IntPoint> TileShape::nearest_border_point(const IntPoint& p_from_p
         }
     }
 
-    IntPoint nearest_point = corner(min_dist_ind);
+    // Java corner(i) = lines[i].intersection(lines[i - 1]), exact. The C++ corner()
+    // is rounded, so intersect the lines here (a FloatPoint where Java has a
+    // RationalPoint, see 01_MEMORY gotcha 41).
+    const int prev_corner_line = (min_dist_ind == 0) ? line_count - 1 : min_dist_ind - 1;
+    std::unique_ptr<Point> nearest_point = border_line(min_dist_ind).intersection(border_line(prev_corner_line));
+    if (nearest_point == nullptr)
+    {
+        nearest_point = std::make_unique<IntPoint>(corner(min_dist_ind));
+    }
 
     int prev_ind = line_count - 2;
     int curr_ind = line_count - 1;
@@ -358,18 +556,17 @@ std::optional<IntPoint> TileShape::nearest_border_point(const IntPoint& p_from_p
     for (int next_ind = 0; next_ind < line_count; next_ind++)
     {
         std::unique_ptr<Point> projection = p_from_point.perpendicular_projection(border_line(curr_ind));
-        IntPoint projected_point = static_cast<IntPoint&>(*projection);
         if ((!corner_is_bounded(curr_ind)
-                || border_line(prev_ind).side_of(projected_point) == Side::ON_THE_RIGHT)
+                || border_line(prev_ind).side_of(*projection) == Side::ON_THE_RIGHT)
             && (!corner_is_bounded(next_ind)
-                || border_line(next_ind).side_of(projected_point) == Side::ON_THE_RIGHT))
+                || border_line(next_ind).side_of(*projection) == Side::ON_THE_RIGHT))
         {
-            FloatPoint projected_point_f = projected_point.to_float();
-            double curr_dist = projected_point_f.distance_square(from_point_f);
+            FloatPoint projection_f = projection->to_float();
+            double curr_dist = projection_f.distance_square(from_point_f);
             if (curr_dist < min_dist)
             {
                 min_dist = curr_dist;
-                nearest_point = projected_point;
+                nearest_point = std::move(projection);
             }
         }
         prev_ind = curr_ind;
@@ -523,7 +720,12 @@ int TileShape::index_of_right_most_corner(const FloatPoint& p_from_point) const
 
 std::optional<FloatLine> TileShape::diagonal_corner_segment() const
 {
-    if (this->is_empty())
+    // Java parity (gotcha 15): Java TileShape.isEmpty() is identity with IntOctagon.EMPTY for an
+    // octagon, so a degenerate (1-dimensional) octagon door still has a corner segment. The C++
+    // IntOctagon::is_empty() is true for it (T611f: Issue026, horizontal door in the 45 degree
+    // connection locator).
+    const auto* octagon = dynamic_cast<const IntOctagon*>(this);
+    if (octagon != nullptr ? *octagon == IntOctagon::EMPTY : this->is_empty())
     {
         return std::nullopt;
     }
@@ -534,7 +736,9 @@ std::optional<FloatLine> TileShape::diagonal_corner_segment() const
 
 std::optional<FloatLine> TileShape::polar_line_segment(const FloatPoint& p_from_point) const
 {
-    if (this->is_empty())
+    // Java parity (gotcha 15): only IntOctagon.EMPTY is empty, a 1-dimensional door has a segment.
+    const auto* octagon = dynamic_cast<const IntOctagon*>(this);
+    if (octagon != nullptr ? *octagon == IntOctagon::EMPTY : this->is_empty())
     {
         logger::FRLogger::instance().warn("TileShape.polar_line_segment: shape is empty");
         return std::nullopt;
@@ -601,7 +805,7 @@ double TileShape::distance_to_the_left(const Line& p_line) const
         Side line_side = p_line.side_of(curr_corner, 1);
         if (line_side == Side::COLLINEAR)
         {
-            line_side = p_line.side_of(this->corner(i));
+            line_side = p_line.side_of(*this->corner_exact(i));
         }
         if (line_side == Side::ON_THE_RIGHT)
         {
@@ -620,7 +824,7 @@ Side TileShape::side_of(const Line& p_line) const
     bool on_the_right = false;
     for (int i = 0; i < this->border_line_count(); i++)
     {
-        Side curr_side = p_line.side_of(this->corner(i));
+        Side curr_side = p_line.side_of(*this->corner_exact(i));
         if (curr_side == Side::ON_THE_LEFT)
         {
             on_the_right = true;
@@ -648,6 +852,7 @@ Side TileShape::side_of(const Line& p_line) const
 
 std::vector<std::unique_ptr<TileShape>> TileShape::split_to_convex() const
 {
+    // Java default: the shape itself is the only convex piece.
     std::vector<std::unique_ptr<TileShape>> result;
     result.emplace_back(clone());
     return result;
@@ -734,13 +939,13 @@ bool TileShape::is_intersected_interior_by(const Point& p_start_point, const Poi
             Side prev_corner_side = segment_line.side_of(this->corner_approx(i), 1);
             if (prev_corner_side == Side::COLLINEAR)
             {
-                prev_corner_side = segment_line.side_of(this->corner(i));
+                prev_corner_side = segment_line.side_of(*this->corner_exact(i));
             }
             int next_corner_index = (i == line_count - 1) ? 0 : i + 1;
             Side next_corner_side = segment_line.side_of(this->corner_approx(next_corner_index), 1);
             if (next_corner_side == Side::COLLINEAR)
             {
-                next_corner_side = segment_line.side_of(this->corner(next_corner_index));
+                next_corner_side = segment_line.side_of(*this->corner_exact(next_corner_index));
             }
             if ((prev_corner_side == Side::ON_THE_LEFT && next_corner_side == Side::ON_THE_RIGHT)
                 || (prev_corner_side == Side::ON_THE_RIGHT && next_corner_side == Side::ON_THE_LEFT))
@@ -1028,8 +1233,8 @@ std::unique_ptr<TileShape> TileShape::translate_by(const IntVector& p_vector) co
 std::vector<Polyline> TileShape::cutout(const Polyline& p_polyline) const
 {
     std::vector<std::pair<int, int>> intersection_no = entrance_points(p_polyline);
-    const IntPoint first_corner = p_polyline.first_corner();
-    const bool first_corner_is_inside = contains_inside(first_corner);
+    const std::unique_ptr<Point> first_corner = p_polyline.corner_exact(0);
+    const bool first_corner_is_inside = first_corner != nullptr && contains_inside(*first_corner);
     if (intersection_no.empty())
     {
         // no intersections
@@ -1048,17 +1253,8 @@ std::vector<Polyline> TileShape::cutout(const Polyline& p_polyline) const
     std::unique_ptr<Point> first_intersection =
         p_polyline.arr[current_intersection_tuple.first]
             .intersection(border_line(current_intersection_tuple.second));
-    // Java compares the corners with Point.equals; IntPoint.equals compares
-    // the coordinates exactly, so the integer comparison is preferred.
-    bool first_corner_equals_intersection = false;
-    if (const auto* intersection_int_point = dynamic_cast<const IntPoint*>(first_intersection.get()))
-    {
-        first_corner_equals_intersection = (first_corner == *intersection_int_point);
-    }
-    else if (first_intersection != nullptr)
-    {
-        first_corner_equals_intersection = (first_corner.to_float() == first_intersection->to_float());
-    }
+    const bool first_corner_equals_intersection =
+        first_corner != nullptr && first_corner->equals(first_intersection.get());
     if (!first_corner_is_inside)
     {
         // calculate the outside piece at the start
@@ -1097,7 +1293,7 @@ std::vector<Polyline> TileShape::cutout(const Polyline& p_polyline) const
         bool insert_piece = false;
         for (int i = current_intersection_no_of_polyline + 1; i < next_intersection_no_of_polyline; i++)
         {
-            if (is_outside(p_polyline.corner(i)))
+            if (const auto corner = p_polyline.corner_exact(i); corner != nullptr && is_outside(*corner))
             {
                 insert_piece = true;
                 break;
@@ -1227,17 +1423,33 @@ bool TileShape::is_contained_in(const IntBox& p_box) const
         {
             return true;
         }
-        for (int i = 0; i < s->border_line_count(); ++i)
-        {
-            if (!p_box.contains(s->corner(i)))
-            {
-                return false;
-            }
-        }
-        return true;
+        // Java PolylineShape.isContainedIn(IntBox)
+        return p_box.contains(s->bounding_box());
     }
     logger::FRLogger::instance().warn("TileShape.is_contained_in: unsupported shape type");
     return false;
+}
+
+bool TileShape::intersects(const TileShape& p_other) const
+{
+    // Java parity: Shape.intersects(Shape) is resolved by double dispatch on the concrete
+    // operand types (Shape.intersects(IntBox|IntOctagon|Simplex|Circle)). Both a box and an
+    // octagon are regular tile shapes with 4 or 8 axis parallel or 45 degree border lines, so
+    // their intersection test reduces to the regular test; any pair involving a Simplex (which
+    // may have arbitrary border directions) falls back to the Simplex intersection test.
+    const auto* self_box = dynamic_cast<const IntBox*>(this);
+    const auto* other_box = dynamic_cast<const IntBox*>(&p_other);
+    const bool self_is_regular = self_box != nullptr || dynamic_cast<const IntOctagon*>(this) != nullptr;
+    const bool other_is_regular = other_box != nullptr || dynamic_cast<const IntOctagon*>(&p_other) != nullptr;
+    if (self_is_regular && other_is_regular)
+    {
+        if (self_box != nullptr && other_box != nullptr)
+        {
+            return self_box->intersects(*other_box);
+        }
+        return bounding_octagon().intersects(p_other.bounding_octagon());
+    }
+    return !to_Simplex().intersection(p_other.to_Simplex()).is_empty();
 }
 
 std::unique_ptr<TileShape> TileShape::get_instance(const Line& p_line)

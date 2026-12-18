@@ -5,6 +5,7 @@
 #include <cctype>
 #include <sstream>
 #include <iomanip>
+#include <ctime>
 #include <fstream>
 #include <filesystem>
 
@@ -194,6 +195,8 @@ std::string to_string(RoutingJobState p_state)
             return "COMPLETED";
         case RoutingJobState::TIMED_OUT:
             return "TIMED_OUT";
+        case RoutingJobState::STOPPING:
+            return "STOPPING";
         case RoutingJobState::CANCELLED:
             return "CANCELLED";
         case RoutingJobState::TERMINATED:
@@ -251,7 +254,13 @@ std::string RoutingJob::to_string() const
     
     // Format timestamp
     auto time_t = std::chrono::system_clock::to_time_t(created_at_);
-    oss << ", created_at=" << std::put_time(std::localtime(&time_t), "%Y-%m-%d %H:%M:%S");
+    std::tm created{};
+#if defined(_WIN32)
+    localtime_s(&created, &time_t);
+#else
+    localtime_r(&time_t, &created); // std::localtime shares one buffer between threads (T618, TSan)
+#endif
+    oss << ", created_at=" << std::put_time(&created, "%Y-%m-%d %H:%M:%S");
     
     oss << "}";
     return oss.str();
@@ -259,6 +268,14 @@ std::string RoutingJob::to_string() const
 
 void RoutingJob::set_input(const std::string& p_file_path)
 {
+    // Java setInput(String) reads the file into a BoardFileDetails (input) and lets the IOException
+    // of a missing/unreadable file reach the caller, which then aborts the CLI run. BoardFileDetails
+    // is not ported yet (T709), so the path is stored and only its readability is checked here.
+    std::ifstream input(p_file_path, std::ios::binary);
+    if (!input.good())
+    {
+        throw std::ios_base::failure("Couldn't read the input file '" + p_file_path + "'");
+    }
     input_file_ = p_file_path;
     logger::FRLogger::instance().info("RoutingJob input set to: " + p_file_path);
 }

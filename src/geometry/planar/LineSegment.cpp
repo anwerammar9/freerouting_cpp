@@ -214,7 +214,10 @@ std::unique_ptr<Simplex> LineSegment::to_simplex() const
 {
     std::vector<Line> line_arr;
     line_arr.reserve(4);
-    if (start_.side_of(end_point_exact()) == Side::ON_THE_RIGHT)
+    // Java `endPoint().sideOf(start)` is the side of the POINT relative to the
+    // line (Point::side_of(Line)). Using the line form Line::side_of(point), its
+    // negation, once inverted both end lines and every segment simplex was empty.
+    if (end_point_exact().side_of(start_) == Side::ON_THE_RIGHT)
     {
         line_arr.push_back(start_.opposite());
     }
@@ -224,7 +227,7 @@ std::unique_ptr<Simplex> LineSegment::to_simplex() const
     }
     line_arr.push_back(middle_);
     line_arr.push_back(middle_.opposite());
-    if (end_.side_of(start_point_exact()) == Side::ON_THE_RIGHT)
+    if (start_point_exact().side_of(end_) == Side::ON_THE_RIGHT)
     {
         line_arr.push_back(end_.opposite());
     }
@@ -576,8 +579,10 @@ std::vector<int> LineSegment::border_intersections(const TileShape& p_shape) con
     Line curr_line = p_shape.border_line(0);
     std::vector<int> result;
     std::vector<std::unique_ptr<Point>> intersection_pts;
-    IntPoint line_start = start_point();
-    IntPoint line_end = end_point();
+    // Java parity: the exact end points (IntPoint or RationalPoint), not the rounded ones; a
+    // rounded end point can fall on the other side of a short border line (T611h).
+    const Point& line_start = start_point_exact();
+    const Point& line_end = end_point_exact();
 
     for (int edge_line_no = 0; edge_line_no < edge_count; ++edge_line_no)
     {
@@ -617,10 +622,12 @@ std::vector<int> LineSegment::border_intersections(const TileShape& p_shape) con
                 {
                     if (prev_line_side_of_is == Side::COLLINEAR)
                     {
-                        IntPoint prev_prev_corner = (edge_line_no == 0) ? p_shape.corner(edge_count - 1) : p_shape.corner(edge_line_no - 1);
-                        IntPoint next_corner = (edge_line_no == edge_count - 1) ? p_shape.corner(0) : p_shape.corner(edge_line_no + 1);
-                        Side prev_prev_corner_side = middle_.side_of(prev_prev_corner);
-                        Side next_corner_side = middle_.side_of(next_corner);
+                        const std::unique_ptr<Point> prev_prev_corner =
+                            p_shape.corner_exact(edge_line_no == 0 ? edge_count - 1 : edge_line_no - 1);
+                        const std::unique_ptr<Point> next_corner =
+                            p_shape.corner_exact(edge_line_no == edge_count - 1 ? 0 : edge_line_no + 1);
+                        Side prev_prev_corner_side = middle_.side_of(*prev_prev_corner);
+                        Side next_corner_side = middle_.side_of(*next_corner);
                         if (prev_prev_corner_side == Side::COLLINEAR || next_corner_side == Side::COLLINEAR || prev_prev_corner_side == next_corner_side)
                         {
                             return {};
@@ -628,22 +635,22 @@ std::vector<int> LineSegment::border_intersections(const TileShape& p_shape) con
                     }
                     if (next_line_side_of_is == Side::COLLINEAR)
                     {
-                        IntPoint prev_corner = p_shape.corner(edge_line_no);
-                        IntPoint next_next_corner;
+                        const std::unique_ptr<Point> prev_corner = p_shape.corner_exact(edge_line_no);
+                        std::unique_ptr<Point> next_next_corner;
                         if (edge_line_no == edge_count - 2)
                         {
-                            next_next_corner = p_shape.corner(0);
+                            next_next_corner = p_shape.corner_exact(0);
                         }
                         else if (edge_line_no == edge_count - 1)
                         {
-                            next_next_corner = p_shape.corner(1);
+                            next_next_corner = p_shape.corner_exact(1);
                         }
                         else
                         {
-                            next_next_corner = p_shape.corner(edge_line_no + 2);
+                            next_next_corner = p_shape.corner_exact(edge_line_no + 2);
                         }
-                        Side prev_corner_side = middle_.side_of(prev_corner);
-                        Side next_next_corner_side = middle_.side_of(next_next_corner);
+                        Side prev_corner_side = middle_.side_of(*prev_corner);
+                        Side next_next_corner_side = middle_.side_of(*next_next_corner);
                         if (prev_corner_side == Side::COLLINEAR || next_next_corner_side == Side::COLLINEAR || prev_corner_side == next_next_corner_side)
                         {
                             return {};
@@ -660,8 +667,17 @@ std::vector<int> LineSegment::border_intersections(const TileShape& p_shape) con
                     }
                     if (!intersection_already_handled)
                     {
-                        result.push_back(edge_line_no);
-                        intersection_pts.push_back(std::move(is));
+                        if (result.size() < 2)
+                        {
+                            // a new intersection is found
+                            result.push_back(edge_line_no);
+                            intersection_pts.push_back(std::move(is));
+                        }
+                        else
+                        {
+                            logger::FRLogger::instance().warn("border_intersections: intersection_count ("
+                                + std::to_string(result.size()) + ") is too big!");
+                        }
                     }
                 }
             }

@@ -29,7 +29,7 @@ bool shape_contains_point(const geometry::planar::TileShape& p_shape, const geom
     {
         return p_shape.contains(*float_point);
     }
-    return false;
+    return !p_shape.is_outside(p_point);
 }
 
 } // namespace
@@ -72,9 +72,13 @@ std::vector<Item*> ConductionArea::get_normal_contacts() const
     std::set<Item*, TreeStorableLess> result_set;
     for (int i = 0; i < tile_shape_count(); ++i)
     {
-        geometry::planar::IntOctagon current_shape = get_tile_shape(i);
+        const geometry::planar::TileShape* current_shape = get_tile_shape(i);
+        if (current_shape == nullptr)
+        {
+            continue;
+        }
         std::set<SearchTreeObject*, TreeStorableLess> overlaps =
-            board_->overlapping_objects(current_shape, get_layer());
+            board_->overlapping_objects(*current_shape, get_layer());
         for (SearchTreeObject* p_curr_ob : overlaps)
         {
             auto* curr_item = dynamic_cast<Item*>(p_curr_ob);
@@ -88,15 +92,15 @@ std::vector<Item*> ConductionArea::get_normal_contacts() const
             }
             if (const auto* curr_trace = dynamic_cast<const Trace*>(curr_item))
             {
-                if (shape_contains_point(current_shape, curr_trace->first_corner())
-                    || shape_contains_point(current_shape, curr_trace->last_corner()))
+                if (shape_contains_point(*current_shape, curr_trace->first_corner())
+                    || shape_contains_point(*current_shape, curr_trace->last_corner()))
                 {
                     result_set.insert(curr_item);
                 }
             }
             else if (const auto* curr_drill_item = dynamic_cast<const DrillItem*>(curr_item))
             {
-                if (shape_contains_point(current_shape, curr_drill_item->get_center()))
+                if (shape_contains_point(*current_shape, curr_drill_item->get_center()))
                 {
                     result_set.insert(curr_item);
                 }

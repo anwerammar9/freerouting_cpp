@@ -122,8 +122,39 @@ TEST(ItemAutorouteInfoTest, ExpansionRoomForEachTraceShape)
     EXPECT_NE(room0, room1);
 }
 
+TEST(ItemAutorouteInfoTest, ReleaseExpansionRoomsHandsOverTheRooms)
+{
+    // AutorouteEngine::clear() takes the obstacle rooms before it drops the autoroute infos (T618a).
+    auto board = make_routing_board();
+    fr::board::ShapeSearchTree90Degree tree(board.get(), 0);
+    fr::board::PolylineTrace* trace = insert_trace(board.get(),
+        {fp::IntPoint(0, 0), fp::IntPoint(200, 0), fp::IntPoint(200, 200)}, {1});
+    ASSERT_NE(trace, nullptr);
+    std::shared_ptr<fr::autoroute::ItemAutorouteInfo> info = trace->get_autoroute_info();
+    ASSERT_NE(info, nullptr);
+    fr::autoroute::ObstacleExpansionRoom* room1 = info->get_expansion_room(1, &tree);
+    ASSERT_NE(room1, nullptr);
+
+    // Only the rooms created so far are handed over.
+    std::vector<std::unique_ptr<fr::autoroute::ExpansionRoom>> keeper;
+    info->release_expansion_rooms(keeper);
+    ASSERT_EQ(keeper.size(), 1u);
+    EXPECT_EQ(keeper[0].get(), static_cast<fr::autoroute::ExpansionRoom*>(room1));
+
+    // Afterwards the info creates new rooms.
+    fr::autoroute::ObstacleExpansionRoom* new_room1 = info->get_expansion_room(1, &tree);
+    ASSERT_NE(new_room1, nullptr);
+    EXPECT_NE(new_room1, room1);
+    EXPECT_EQ(new_room1->get_index_in_item(), 1);
+    info->release_expansion_rooms(keeper);
+    EXPECT_EQ(keeper.size(), 2u);
+    info->release_expansion_rooms(keeper);
+    EXPECT_EQ(keeper.size(), 2u);
+}
+
 TEST(ItemAutorouteInfoTest, OverlapDoorCreatedBetweenTracesOnSameNet)
 {
+    fr::autoroute::AutorouteEngine door_owner(nullptr, 0, false); // owns the doors (T618a)
     auto board = make_routing_board();
     fr::board::ShapeSearchTree90Degree tree(board.get(), 0);
     fr::board::PolylineTrace* horizontal = insert_trace(board.get(),
@@ -136,19 +167,26 @@ TEST(ItemAutorouteInfoTest, OverlapDoorCreatedBetweenTracesOnSameNet)
     fr::autoroute::ObstacleExpansionRoom room_a(horizontal, 0, &tree);
     fr::autoroute::ObstacleExpansionRoom room_b(vertical, 0, &tree);
 
-    EXPECT_TRUE(room_a.create_overlap_door(&room_b));
+    // Without an engine to own the door nothing is created (T618a).
+    EXPECT_FALSE(room_a.create_overlap_door(&room_b, nullptr));
+    EXPECT_TRUE(room_a.get_doors().empty());
+
+    EXPECT_TRUE(room_a.create_overlap_door(&room_b, &door_owner));
+    ASSERT_EQ(room_a.get_doors().size(), 1u);
+    EXPECT_TRUE(door_owner.owns_door(room_a.get_doors().front()));
     EXPECT_TRUE(room_a.door_exists(&room_b));
     EXPECT_TRUE(room_b.door_exists(&room_a));
     EXPECT_EQ(room_a.get_doors().size(), 1u);
     EXPECT_EQ(room_b.get_doors().size(), 1u);
 
     // The door exists on both sides, so a second creation attempt is rejected.
-    EXPECT_FALSE(room_a.create_overlap_door(&room_b));
+    EXPECT_FALSE(room_a.create_overlap_door(&room_b, &door_owner));
     EXPECT_EQ(room_a.get_doors().size(), 1u);
 }
 
 TEST(ItemAutorouteInfoTest, OverlapDoorDeniedForDifferentNets)
 {
+    fr::autoroute::AutorouteEngine door_owner(nullptr, 0, false); // owns the doors (T618a)
     auto board = make_routing_board();
     fr::board::ShapeSearchTree90Degree tree(board.get(), 0);
     fr::board::PolylineTrace* net1 = insert_trace(board.get(),
@@ -161,12 +199,13 @@ TEST(ItemAutorouteInfoTest, OverlapDoorDeniedForDifferentNets)
     fr::autoroute::ObstacleExpansionRoom room_a(net1, 0, &tree);
     fr::autoroute::ObstacleExpansionRoom room_b(net2, 0, &tree);
 
-    EXPECT_FALSE(room_a.create_overlap_door(&room_b));
+    EXPECT_FALSE(room_a.create_overlap_door(&room_b, &door_owner));
     EXPECT_FALSE(room_a.door_exists(&room_b));
 }
 
 TEST(ItemAutorouteInfoTest, OverlapDoorBetweenConsecutiveShapesOfSameTrace)
 {
+    fr::autoroute::AutorouteEngine door_owner(nullptr, 0, false); // owns the doors (T618a)
     // Two shapes of the same trace (a polyline) are only connected when their
     // indices are consecutive.
     auto board = make_routing_board();
@@ -179,18 +218,19 @@ TEST(ItemAutorouteInfoTest, OverlapDoorBetweenConsecutiveShapesOfSameTrace)
     fr::autoroute::ObstacleExpansionRoom room1(trace, 1, &tree);
     fr::autoroute::ObstacleExpansionRoom room0_again(trace, 0, &tree);
 
-    EXPECT_TRUE(room0.create_overlap_door(&room1));
+    EXPECT_TRUE(room0.create_overlap_door(&room1, &door_owner));
     EXPECT_TRUE(room1.door_exists(&room0));
     // A room of the same trace whose index is not adjacent (0 to 0) is not
     // connected.
-    EXPECT_FALSE(room0.create_overlap_door(&room0_again));
+    EXPECT_FALSE(room0.create_overlap_door(&room0_again, &door_owner));
     // Consecutive shapes are always connected, even through a fresh room.
-    EXPECT_TRUE(room0_again.create_overlap_door(&room1));
+    EXPECT_TRUE(room0_again.create_overlap_door(&room1, &door_owner));
     EXPECT_TRUE(room1.door_exists(&room0_again));
 }
 
 TEST(ItemAutorouteInfoTest, TargetDoorsCalculatedForNetItemOverlappingRoom)
 {
+    fr::autoroute::AutorouteEngine door_owner(nullptr, 0, false); // owns the doors (T618a)
     auto board = make_routing_board();
     fr::board::ShapeSearchTree90Degree tree(board.get(), 0);
     fr::board::PolylineTrace* trace = insert_trace(board.get(),
@@ -200,7 +240,7 @@ TEST(ItemAutorouteInfoTest, TargetDoorsCalculatedForNetItemOverlappingRoom)
     fr::autoroute::CompleteFreeSpaceExpansionRoom room(0, 5, fp::IntBox(-60, -60, 260, 60));
     fr::datastructures::ShapeTree::TreeEntry own_net_entry(trace, 0);
 
-    room.calculate_target_doors(own_net_entry, /*p_net_no=*/1, &tree);
+    room.calculate_target_doors(own_net_entry, /*p_net_no=*/1, &tree, &door_owner);
 
     // Touching a net object makes the room net dependent.
     EXPECT_TRUE(room.is_net_dependent());
@@ -216,10 +256,16 @@ TEST(ItemAutorouteInfoTest, TargetDoorsCalculatedForNetItemOverlappingRoom)
     ASSERT_NE(tree_shape, nullptr);
     EXPECT_EQ(target_door->get_shape(), fp::IntBox(-60, -60, 260, 60).intersection(tree_shape->bounding_box()));
     EXPECT_EQ(target_door->get_dimension(), 2);
+    // The target door is owned by the engine (T618a); without an engine no door is created.
+    EXPECT_TRUE(door_owner.owns_door(target_door));
+    fr::autoroute::CompleteFreeSpaceExpansionRoom room_without_engine(0, 6, fp::IntBox(-60, -60, 260, 60));
+    room_without_engine.calculate_target_doors(own_net_entry, 1, &tree, nullptr);
+    EXPECT_TRUE(room_without_engine.target_doors().empty());
 }
 
 TEST(ItemAutorouteInfoTest, TargetDoorsSkippedForDisjointRoomOtherNetAndNonItem)
 {
+    fr::autoroute::AutorouteEngine door_owner(nullptr, 0, false); // owns the doors (T618a)
     auto board = make_routing_board();
     fr::board::ShapeSearchTree90Degree tree(board.get(), 0);
     fr::board::PolylineTrace* trace = insert_trace(board.get(),
@@ -229,7 +275,7 @@ TEST(ItemAutorouteInfoTest, TargetDoorsSkippedForDisjointRoomOtherNetAndNonItem)
     // A room far away from the trace gets no target door.
     fr::autoroute::CompleteFreeSpaceExpansionRoom disjoint_room(0, 6, fp::IntBox(1000, 1000, 2000, 2000));
     fr::datastructures::ShapeTree::TreeEntry trace_entry(trace, 0);
-    disjoint_room.calculate_target_doors(trace_entry, 1, &tree);
+    disjoint_room.calculate_target_doors(trace_entry, 1, &tree, &door_owner);
     EXPECT_TRUE(disjoint_room.target_doors().empty());
 
     // An item not carrying the net gets no target door.
@@ -238,13 +284,13 @@ TEST(ItemAutorouteInfoTest, TargetDoorsSkippedForDisjointRoomOtherNetAndNonItem)
     ASSERT_NE(other_net, nullptr);
     fr::autoroute::CompleteFreeSpaceExpansionRoom room(0, 7, fp::IntBox(-60, -60, 260, 60));
     fr::datastructures::ShapeTree::TreeEntry other_entry(other_net, 0);
-    room.calculate_target_doors(other_entry, 1, &tree);
+    room.calculate_target_doors(other_entry, 1, &tree, &door_owner);
     EXPECT_TRUE(room.target_doors().empty());
 
     // A Storable that is not a board item gets no target door.
     FakeStorable fake;
     fr::datastructures::ShapeTree::TreeEntry fake_entry(&fake, 0);
-    room.calculate_target_doors(fake_entry, 1, &tree);
+    room.calculate_target_doors(fake_entry, 1, &tree, &door_owner);
     EXPECT_TRUE(room.target_doors().empty());
 }
 
@@ -255,7 +301,8 @@ TEST(AutorouteEngineTest, RemoveAllDoorsClearsBothDoorSides)
 
     fr::autoroute::CompleteFreeSpaceExpansionRoom complete_room(0, 7, fp::IntBox(0, 0, 100, 100));
     fr::autoroute::IncompleteFreeSpaceExpansionRoom incomplete_room(nullptr, 0, fp::IntBox(0, 0, 100, 100));
-    auto* door = new fr::autoroute::ExpansionDoor(&complete_room, &incomplete_room, 2);
+    fr::autoroute::ExpansionDoor* door =
+        engine.own_door(std::make_unique<fr::autoroute::ExpansionDoor>(&complete_room, &incomplete_room, 2));
     complete_room.add_door(door);
     incomplete_room.add_door(door);
     EXPECT_EQ(complete_room.get_doors().size(), 1u);
@@ -278,7 +325,8 @@ TEST(AutorouteEngineTest, CompletingRoomRemovesDoorsAndErasesIncompleteRoom)
     engine.add_incomplete_expansion_room(incomplete_room);
 
     fr::autoroute::CompleteFreeSpaceExpansionRoom complete_room(0, 7, fp::IntBox(0, 0, 100, 100));
-    auto* door = new fr::autoroute::ExpansionDoor(&complete_room, incomplete_room, 2);
+    fr::autoroute::ExpansionDoor* door =
+        engine.own_door(std::make_unique<fr::autoroute::ExpansionDoor>(&complete_room, incomplete_room, 2));
     complete_room.add_door(door);
     incomplete_room->add_door(door);
 

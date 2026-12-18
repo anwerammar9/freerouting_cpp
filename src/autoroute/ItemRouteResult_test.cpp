@@ -126,8 +126,9 @@ TEST_F(ItemRouteResultTest, ComparisonOperators) {
     EXPECT_EQ(result2 <=> result3, std::strong_ordering::less);
     EXPECT_EQ(result1 <=> result3, std::strong_ordering::less);
     
-    // Test equal results
-    ItemRouteResult result4(4, 5, 3, 100.0, 80.0, 2, 2);
+    // Test equal results. Java compareTo breaks a tie by item id, so only results of the same
+    // item compare equal.
+    ItemRouteResult result4(2, 5, 3, 100.0, 80.0, 2, 2);
     EXPECT_EQ(result2 <=> result4, std::strong_ordering::equal);
     EXPECT_FALSE(result2 < result4);
     EXPECT_FALSE(result4 < result2);
@@ -137,12 +138,34 @@ TEST_F(ItemRouteResultTest, ComparisonOperators) {
 TEST_F(ItemRouteResultTest, ImprovedOverMethod) {
     ItemRouteResult better(1, 5, 3, 100.0, 80.0, 2, 1);
     ItemRouteResult worse(2, 5, 7, 100.0, 120.0, 2, 3);
-    ItemRouteResult equal(3, 5, 3, 100.0, 80.0, 2, 1);
+    // Same item id: Java compareTo breaks a tie of the metrics by item id.
+    ItemRouteResult equal(1, 5, 3, 100.0, 80.0, 2, 1);
     
     EXPECT_TRUE(better.improved_over(worse));
     EXPECT_FALSE(worse.improved_over(better));
     EXPECT_FALSE(better.improved_over(equal));
     EXPECT_FALSE(equal.improved_over(better));
+}
+
+// Java parity: equal metrics are ordered by item id (ItemRouteResult.compareTo), so the optimizer's
+// winning candidate on a tie is the one with the smaller id.
+TEST_F(ItemRouteResultTest, EqualMetricsAreOrderedByItemId) {
+    ItemRouteResult smaller_id(3, 5, 4, 100.0, 80.0, 0, 0);
+    ItemRouteResult larger_id(5, 5, 4, 100.0, 80.0, 0, 0);
+    EXPECT_EQ(smaller_id <=> larger_id, std::strong_ordering::less);
+    EXPECT_TRUE(smaller_id.improved_over(larger_id));
+    EXPECT_FALSE(larger_id.improved_over(smaller_id));
+}
+
+// Java parity: the via ratio of improvementPercentage is an int division, so one via less out of 9
+// gives 8 / 9 == 0 and the percentage is 1 - (0 + length ratio) / 2.
+TEST_F(ItemRouteResultTest, ImprovementPercentageUsesTheJavaIntegerViaRatio) {
+    ItemRouteResult one_via_less(1, 9, 8, 100.0, 100.0, 0, 0);
+    EXPECT_FLOAT_EQ(one_via_less.improvement_percentage(), 0.5f);
+    ItemRouteResult same_vias(2, 4, 4, 100.0, 80.0, 0, 0);
+    EXPECT_FLOAT_EQ(same_vias.improvement_percentage(), 0.1f);
+    ItemRouteResult more_vias(3, 2, 5, 100.0, 100.0, 0, 0); // 5 / 2 == 2
+    EXPECT_FLOAT_EQ(more_vias.improvement_percentage(), -0.5f);
 }
 
 // Test sorting functionality

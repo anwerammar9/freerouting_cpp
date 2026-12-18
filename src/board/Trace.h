@@ -55,8 +55,6 @@ public:
 
     virtual double get_length() const = 0;
 
-    std::string to_string() const override;
-
     /**
      * Returns all items having a connection point at p_point on the layer of
      * this trace. If p_ignore_net is false, only contacts to items sharing a
@@ -67,6 +65,7 @@ public:
     ItemSet get_start_contacts() const;
     ItemSet get_end_contacts() const;
     std::vector<Item*> get_normal_contacts() const override;
+    bool is_selected_by_filter(const ItemSelectionFilter& p_filter) const override;
 
     // ---- Trace-specific overrides of Item virtuals ----
 

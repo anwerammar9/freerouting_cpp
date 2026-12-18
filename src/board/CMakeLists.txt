@@ -22,6 +22,7 @@ add_library(freerouting_board STATIC
     Via.cpp
     ChangedArea.cpp
     BoardOutline.cpp
+    BoardSnapshotManager.cpp
     RoutingBoard.cpp
     Trace.cpp
     PolylineTrace.cpp

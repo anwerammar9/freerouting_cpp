@@ -17,6 +17,7 @@
 namespace freerouting::geometry::planar {
 class IntBox;
 class IntOctagon;
+class Polyline;
 class ShapeBoundingDirections;
 class TileShape;
 } // namespace freerouting::geometry::planar
@@ -92,6 +93,43 @@ public:
 
     void remove(Item* p_item);
 
+    /**
+     * The tree shapes of the lines p_from_no + 1 .. p_to_no - 1 of p_polyline. Port of Java
+     * ShapeSearchTree.offsetShapes (Java overwrites it only in the 90 degree tree, T506b).
+     */
+    virtual std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> offset_shapes(
+        const ::freerouting::geometry::planar::Polyline& p_polyline, int p_half_width, int p_from_no, int p_to_no) const;
+
+    /**
+     * Changes the tree entries of p_obj to the shapes of p_new_polyline and reuses the leaves of
+     * the first p_keep_at_start_count and the last p_keep_at_end_count shapes. Port of Java
+     * ShapeSearchTree.changeEntries. Reusing the leaves keeps their position in the tree, which
+     * decides the visiting order of every later tree search.
+     */
+    void change_entries(PolylineTrace& p_obj, const ::freerouting::geometry::planar::Polyline& p_new_polyline,
+        int p_keep_at_start_count, int p_keep_at_end_count);
+
+    /**
+     * Moves the tree entries of p_from_trace in front of the entries of p_to_trace, which gets the
+     * joined polyline. Port of Java ShapeSearchTree.mergeEntriesInFront.
+     */
+    void merge_entries_in_front(PolylineTrace& p_from_trace, PolylineTrace& p_to_trace,
+        const ::freerouting::geometry::planar::Polyline& p_joined_polyline, int p_from_entry_no, int p_to_entry_no);
+
+    /**
+     * Moves the tree entries of p_from_trace to the end of the entries of p_to_trace, which gets the
+     * joined polyline. Port of Java ShapeSearchTree.mergeEntriesAtEnd.
+     */
+    void merge_entries_at_end(PolylineTrace& p_from_trace, PolylineTrace& p_to_trace,
+        const ::freerouting::geometry::planar::Polyline& p_joined_polyline, int p_from_entry_no, int p_to_entry_no);
+
+    /**
+     * Transfers the tree entries of p_from_trace to p_start_piece and p_end_piece after a middle
+     * piece was cut out. The entries of the middle piece stay with p_from_trace. Port of Java
+     * ShapeSearchTree.reuseEntriesAfterCutout.
+     */
+    void reuse_entries_after_cutout(PolylineTrace& p_from_trace, PolylineTrace& p_start_piece, PolylineTrace& p_end_piece);
+
     std::vector<Item*> find_nearby(const ::freerouting::geometry::planar::IntBox& p_box, int p_layer, int p_from_x, int p_from_y);
     std::set<Leaf*, LeafLess> overlaps(const ::freerouting::geometry::planar::IntBox& p_box);
     std::set<Leaf*, LeafLess> overlaps(const ::freerouting::geometry::planar::IntOctagon& p_oct);
@@ -128,6 +166,20 @@ public:
      */
     virtual std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> calculate_tree_shapes(
         const ObstacleArea& p_obstacle_area) const;
+
+    /**
+     * The tree shapes of a trace: line segment i + 1 of the polyline offset by the half width plus
+     * the clearance compensation. Port of Java ShapeSearchTree.calculateTreeShapes(PolylineTrace).
+     */
+    std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> calculate_tree_shapes(
+        const PolylineTrace& p_trace) const;
+
+    /**
+     * Java ShapeSearchTree.offsetShape: the shape of line segment p_no + 1 of p_polyline, offset by
+     * p_half_width (overridden by the 90-degree tree in Java, T506b).
+     */
+    virtual std::unique_ptr<::freerouting::geometry::planar::TileShape> offset_shape(
+        const ::freerouting::geometry::planar::Polyline& p_polyline, int p_half_width, int p_no) const;
 
     int get_compensated_clearance_class_no() const { return compensated_clearance_class_no_; }
 
@@ -265,11 +317,7 @@ private:
     void overlapping_tree_entries_with_clearance_exact(const ::freerouting::geometry::planar::TileShape& p_shape,
         int p_layer, const std::vector<int>& p_ignore_net_nos, int p_cl_type, std::vector<TreeEntry>& p_obstacle_entries);
 
-    /**
-     * Polymorphic intersection of two tile shapes. Exact for regular tile
-     * shapes (IntBox/IntOctagon); falls back to a bounding octagon check for
-     * arbitrary shapes.
-     */
+    /** Java Shape.intersects of two tile shapes (TileShape::intersects, exact for a Simplex). */
     static bool shapes_intersect(const ::freerouting::geometry::planar::TileShape& p_a,
         const ::freerouting::geometry::planar::TileShape& p_b);
 
@@ -313,10 +361,8 @@ protected:
 private:
 
     /**
-     * Conservatively checks whether p_outer contains p_inner. Exact for regular
-     * tile shapes; returns false for arbitrary shapes so that expansion rooms
-     * are only ignored if containment is guaranteed. Used to decide whether an
-     * already completed free space room may be reused as ignore shape.
+     * Java ignoreShape.contains(intersection) (TileShape.contains(TileShape)): decides whether an
+     * already completed free space room may be ignored.
      */
     static bool shape_contains(const ::freerouting::geometry::planar::TileShape& p_outer,
         const ::freerouting::geometry::planar::TileShape& p_inner);
@@ -330,6 +376,26 @@ class ShapeSearchTree90Degree : public ShapeSearchTree
 public:
     explicit ShapeSearchTree90Degree(BasicBoard* p_board, int p_compensated_clearance_class_no);
     ~ShapeSearchTree90Degree() override = default;
+
+    /** Java completeShape: IntBox free space rooms (no large room division, unlike the 45 degree tree). */
+    std::vector<CompleteShapePiece> complete_shape(const CompleteShapeInput& p_input) override;
+
+    std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> calculate_tree_shapes(
+        const DrillItem& p_drill_item) const override;
+    std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> calculate_tree_shapes(
+        const ObstacleArea& p_obstacle_area) const override;
+    std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> calculate_tree_shapes(
+        const BoardOutline& p_board_outline) const override;
+
+    std::unique_ptr<::freerouting::geometry::planar::TileShape> offset_shape(
+        const ::freerouting::geometry::planar::Polyline& p_polyline, int p_half_width, int p_no) const override;
+    std::vector<std::shared_ptr<::freerouting::geometry::planar::TileShape>> offset_shapes(
+        const ::freerouting::geometry::planar::Polyline& p_polyline, int p_half_width, int p_from_no,
+        int p_to_no) const override;
+
+    /** Java restrainShape(IncompleteFreeSpaceExpansionRoom, IntBox). */
+    static void restrain_shape_90(const CompleteShapePiece& p_room,
+        const ::freerouting::geometry::planar::IntBox& p_obstacle_shape, std::vector<CompleteShapePiece>& p_result);
 };
 
 /**

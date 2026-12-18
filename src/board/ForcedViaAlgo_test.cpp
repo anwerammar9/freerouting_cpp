@@ -57,10 +57,10 @@ std::shared_ptr<Padstack> make_via_padstack(const std::string& p_name, bool p_pa
     auto padstack = std::make_shared<Padstack>(p_name);
     padstack->set_from_layer(0);
     padstack->set_to_layer(1);
-    padstack->add_shape(0, make_square_shape(kPadHalfWidth).release());
+    padstack->add_shape(0, make_square_shape(kPadHalfWidth));
     if (p_pad_on_both_layers)
     {
-        padstack->add_shape(1, make_square_shape(kPadHalfWidth).release());
+        padstack->add_shape(1, make_square_shape(kPadHalfWidth));
     }
     return padstack;
 }
@@ -107,15 +107,15 @@ TEST(PadstackDrillRadiusTest, PadstackWithoutShapeHasNoDrillRadius)
 TEST(PadstackDrillRadiusTest, FallbackIs45PercentOfTheSmallestRadius)
 {
     Padstack padstack("no_drill_in_name");
-    padstack.add_shape(0, make_square_shape(100).release());
+    padstack.add_shape(0, make_square_shape(100));
     EXPECT_DOUBLE_EQ(padstack.get_drill_radius(), 45.0);
 }
 
 TEST(PadstackDrillRadiusTest, SmallestShapeWinsOverTheLargestOne)
 {
     Padstack padstack("no_drill_in_name");
-    padstack.add_shape(0, make_square_shape(500).release());
-    padstack.add_shape(1, make_square_shape(40).release());
+    padstack.add_shape(0, make_square_shape(500));
+    padstack.add_shape(1, make_square_shape(40));
     // min(width, height) / 2 = 40, times 0.45
     EXPECT_DOUBLE_EQ(padstack.get_drill_radius(), 18.0);
 }
@@ -127,7 +127,7 @@ TEST(PadstackDrillRadiusTest, SmallestShapeWinsOverTheLargestOne)
 TEST(PadstackDrillRadiusTest, DrillDiameterIsParsedFromTheName)
 {
     Padstack padstack("Via[0-1]_800:400_um");
-    padstack.add_shape(0, make_square_shape(100).release());
+    padstack.add_shape(0, make_square_shape(100));
     // Smallest radius is 100, drill dia 400 of outer dia 800 -> 50.
     EXPECT_DOUBLE_EQ(padstack.get_drill_radius(), 50.0);
 }
@@ -135,7 +135,7 @@ TEST(PadstackDrillRadiusTest, DrillDiameterIsParsedFromTheName)
 TEST(PadstackDrillRadiusTest, NameWithoutUnderscoreAfterTheColonUsesTheRest)
 {
     Padstack padstack("Via[0-1]_800:400");
-    padstack.add_shape(0, make_square_shape(100).release());
+    padstack.add_shape(0, make_square_shape(100));
     // drill dia 400 of outer dia 800 -> 50.
     EXPECT_DOUBLE_EQ(padstack.get_drill_radius(), 50.0);
 }
@@ -143,7 +143,7 @@ TEST(PadstackDrillRadiusTest, NameWithoutUnderscoreAfterTheColonUsesTheRest)
 TEST(PadstackDrillRadiusTest, MalformedNameFallsBackToTheSmallestRadius)
 {
     Padstack padstack("Via[0-1]_x:y_z");
-    padstack.add_shape(0, make_square_shape(100).release());
+    padstack.add_shape(0, make_square_shape(100));
     // The numbers cannot be parsed, so the fallback is used.
     EXPECT_DOUBLE_EQ(padstack.get_drill_radius(), 45.0);
 }
@@ -151,7 +151,7 @@ TEST(PadstackDrillRadiusTest, MalformedNameFallsBackToTheSmallestRadius)
 TEST(PadstackDrillRadiusTest, ZeroOuterDiameterFallsBackToTheSmallestRadius)
 {
     Padstack padstack("Via[0-1]_0:400_um");
-    padstack.add_shape(0, make_square_shape(100).release());
+    padstack.add_shape(0, make_square_shape(100));
     EXPECT_DOUBLE_EQ(padstack.get_drill_radius(), 45.0);
 }
 
@@ -159,7 +159,7 @@ TEST(PadstackDrillRadiusTest, CacheIsDroppedWhenTheShapeIsAdded)
 {
     Padstack padstack("no_drill_in_name");
     EXPECT_DOUBLE_EQ(padstack.get_drill_radius(), 0.0);
-    padstack.add_shape(0, make_square_shape(100).release());
+    padstack.add_shape(0, make_square_shape(100));
     EXPECT_DOUBLE_EQ(padstack.get_drill_radius(), 45.0);
 }
 
@@ -326,6 +326,21 @@ TEST(ForcedViaAlgoHoleClearanceTest, HoleShapeRadiusCoversTheDrillRadius)
     auto far_via_info = make_via_info(far_padstack, far_board.get());
     ASSERT_NE(insert_foreign_trace(far_board.get(), kViaCenter + 500), nullptr);
     EXPECT_TRUE(check_via(far_via_info, far_board.get()));
+}
+
+// Java ForcedViaInserter.checkLayer measures the from side with board.getMinTraceHalfWidth(), the
+// smallest half width of the traces inserted on the board, not the rules' value (whose default is
+// 100000 when no trace width is set, like here).
+TEST(ForcedViaAlgoCheckLayerTest, FromSideUsesTheBoardMinTraceHalfWidth)
+{
+    auto board = make_routing_board();
+    ASSERT_EQ(100000, board->get_rules().get_min_trace_half_width());
+    insert_foreign_trace(board.get(), 9500, FixedState::NOT_FIXED);
+    ASSERT_EQ(kForeignTraceHalfWidth, board->get_min_trace_half_width());
+    const ForcedPadAlgo::CheckDrillResult result = ForcedViaAlgo::check_layer(
+        100.0, 1, true, IntBox(1000, 1000, 9000, 6000), IntPoint(kViaCenter, kViaCenter), 0, {1},
+        kMaxRecursionDepth, kMaxViaRecursionDepth, board.get(), 0, 1);
+    EXPECT_NE(ForcedPadAlgo::CheckDrillResult::NOT_DRILLABLE, result);
 }
 
 } // namespace

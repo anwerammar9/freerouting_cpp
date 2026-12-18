@@ -301,3 +301,222 @@ tree consistent incl. the out-of-range guard, first-corner reduction, last-corne
   box through Simplices and loses point-sized contained shapes — the 45 degree tree divides octagons like Java.
 - The order of obstacles in `completeShape` is the tree's stack order, pruned by the shrinking bounding octagon; it
   only matches Java when every tree shape matches (compare them first when rooms differ).
+
+## T611 shakedown, 2nd divergence — `Item.isRoutable()` and the padstack of a copied Pin (2026-10-13)
+
+- **`Item::is_routable()` was inverted.** Java `Item.isRoutable()` returns **false** in the base class and only
+  `Trace` and `Via` override it (`!isUserFixed() && netCount() > 0`). The C++ base returned `true`, `Via` had no
+  override at all, and `Trace`'s used `fixed_state != USER_FIXED` instead of `isUserFixed()` (Java is
+  `ordinal() >= USER_FIXED`, so SYSTEM_FIXED counts as user fixed). Every pin, keepout, conduction area and board
+  outline therefore passed every `isRoutable()` gate: `SortedRoomNeighbours` / `Sorted45DegreeRoomNeighbours` /
+  `SortedOrthogonalRoomNeighbours` built `ObstacleExpansionRoom`s for them (Java only ever does that for traces and
+  vias, which is why `MazeSearchAlgo::room_shape_is_thick` warned 11701 times on Issue026 and never warns in Java),
+  `MazeRipupResolver` and `ShoveTraceAlgo` treated pins as rippable/shovable, and `BatchAutorouter` queued
+  non-routable items. Effect on Issue026: incomplete 26/27 -> 22/23, SES 6 -> 11 wires + 1 via, ripped 19 -> 0;
+  Issue107: incomplete 146 -> 127.
+- **`Pin::copy` lost the padstack.** Java `Pin.getPadstack()` resolves the padstack on every call
+  (`board.library.padstacks.get(component.getPackage().getPin(pinIndex).padstackId)`), so Java's `Pin.copy()` has no
+  padstack to pass on. The C++ `DrillItem` caches it in `padstack_` and only `RoutingBoard::insert_pin` used to fill
+  it in, so every `RoutingBoard::deep_copy` produced pins with a null padstack: `DrillItem::calculate_tree_shapes`
+  fell back to the Item base, the pins got **empty** tree shapes and were dropped from the search trees
+  (59 `ShapeTree.insert: bounding shape of Storable is empty` per Issue026 load). The Pin constructor now runs the
+  Java lookup through the new `Pin::lookup_padstack()`. Note C++ `ShapeTree::insert` skips an *empty* bounding shape
+  where Java only skips a *null* one — another reason a degenerate shape must never reach the tree.
+- Guarded by `src/board/ItemIsRoutable_test.cpp` (6 gtests): pin/obstacle-area not routable, trace and via routable
+  unless user/system fixed or netless, a copied pin and a deep-copied board keep the padstack and non-empty tree shapes.
+
+## T611 shakedown, 4th divergence — `PolylineTrace.change()` never updated the search tree (2026-10-13)
+
+- Java `PolylineTrace.change(Polyline)` (PolylineTrace.java:937-1005) does six things: return early when the trace
+  is not on the board, `board.additionalUpdateAfterChange(this)`, `itemList.saveForUndo(this)`, locate the first and
+  the last differing line (returning when there is none), hand the new polyline plus
+  `keepAtStartCount`/`keepAtEndCount` to `ShapeSearchTree.changeEntries` — **which rebuilds both the leaves and the
+  precalculated tree shapes** — and finally `normalize(changedArea.getArea(layer))`.
+  The C++ port only did `polyline_ = p_new_polyline; corner_points_.clear(); set_bounding_box(...)`.
+- Consequence: every `pull_tight()` and every `ShoveTraceAlgo` substitute-trace change left the trace's leaves and
+  its `precalculated_tree_shapes` describing the **previous** polyline. The search tree then reported obstacle
+  shapes for segments that no longer existed, and `TreeEntry::shape_index_in_object` ran one past the end
+  (measured on Issue107: `tree_shape_count` was always `tile_shape_count() + 1`), which is where the
+  `LineSegment from Polyline: p_no out of range` flood came from — `PolylineTrace::split` builds
+  `LineSegment(found_trace->polyline(), found_entry.shape_index_in_object + 1)` from it (Java PolylineTrace.java:518).
+  Java never emits that warning on any of the three shakedown boards.
+- Ported faithfully except for the leaf reuse: `change()` now uses the slow remove / reassign / reinsert path
+  (`SearchTreeManager::remove` -> set polyline -> `clear_derived_data` -> `insert`), exactly like
+  `combine_at_start()` / `combine_at_end()` already do instead of Java's `mergeEntriesInFront`/`AtEnd`. The result is
+  identical: `keepAtStartCount = max(idxFirstDifferent - 2, 0)` keeps only leaves whose offset shape depends on
+  unchanged lines, so a full recompute produces the same shapes — only the leaf identities differ. A port of
+  `ShapeSearchTree.changeEntries` would be a pure performance optimization.
+- One parity note: Java compares the old and new lines with **reference** equality
+  (`newPolyline.lines[i] != lines.lines[i]`), because the tightener hands back the untouched `Line` objects. The C++
+  `Polyline` owns its lines by value, so the comparison is `Line::equals`. It only matters for the two
+  "both polylines are equal, no change necessary" early returns.
+- Effect (`-mp 10`): Issue107 `LineSegment from Polyline: p_no out of range` **255 -> 0**,
+  `FoundConnectionLocator: empty target shape` 10 -> 8; Issue034 the same warning **41 -> 0** and
+  `ShapeTraceEntries.next_substitute_trace_piece: inconsistent edge numbers` 2 -> 0. The routed result moved the
+  other way, though: Issue107 incomplete 91 -> 97 and 55 -> 50 wires, Issue034 139 -> 140 incomplete (3 wires
+  either way), and Issue034 `CalcFromSide: this.no >= 0 expected` grew 9 -> 40. Those earlier numbers were produced
+  with a corrupt search tree, so they are not a baseline worth keeping; `CalcFromSide: this.no >= 0 expected`
+  (40x Issue034, 2x Issue107 — Java emits it 0 times) is now the loudest remaining divergence.
+  Issue026 is unaffected (it never changed a trace polyline): incomplete 23, 11 wires + 1 via, log still clean.
+- Guarded by `src/board/PolylineTraceChange_test.cpp` (2 gtests; the first one verified to fail with the old
+  `change()` in place).
+
+## Exact tile shapes (T612 — 2026-10-15)
+
+- `Item::get_tile_shape(i)` now returns `const TileShape*` = the exact shape in the default search tree (Java
+  `Item.getTileShape`); only `ObstacleArea` keeps Java's split-to-convex fallback without a board. Trace tree shapes
+  come from `ShapeSearchTree::calculate_tree_shapes(const PolylineTrace&)` / `offset_shape` (90-degree override: T506b).
+- `Pin::is_obstacle` / `Via::is_obstacle` ported; `RoutingBoard::change_plane_as_obstacle`, `get_smd_pins`, non-const
+  `get_outline` added. `opt_changed_area` takes the trace costs and follows Java's changed-area lifecycle.
+
+
+## Trace connection shape + ForcedPadAlgo check shape (T611a — 2026-10-18)
+
+- `PolylineTrace::get_trace_connection_shape` ports Java `PolylineTraceGeometry.connectionShape`: the zero-width
+  simplex of line segment `index + 1`, simplified. The base `Item` fallback (tree shape) is now only used by item
+  types without a Java override. Divergence: when the end lines are diagonal Java simplifies to a degenerate
+  `IntOctagon`, which Java keeps non-empty; the C++ IntOctagon calls it empty (01_MEMORY gotcha 15), so the C++
+  keeps the identical Simplex in that case (T611e decides whether to change IntOctagon itself).
+- `ForcedPadAlgo::calc_check_shape_for_from_side` had two port errors against Java
+  `ForcedPadRouter.calcCheckShapeForFromSide`: the third line went through `center + dir` instead of
+  `offsetProjection.round() + dir`, and it returned the orthogonal bounding octagon instead of the thin
+  `offsetShape(1, 0)`. Identical for axis-parallel border lines, but for a diagonal one the box covers the whole
+  square spanned by the check segment, so `calc_from_side` rejected free sides and often ended in `NOT_CALCULATED`
+  (the source of `in_front_of_pad: p_from_side out of range`; Issue034 141 -> 78 of those). Guarded by
+  `ForcedPadAlgoTest.CalcFromSideChecksTheThinSegmentOfADiagonalSide` (returns 4 instead of 1 without the fix).
+
+## T506b — ShapeSearchTree90Degree
+Ported in `src/board/ShapeSearchTree.cpp` (IntBox rooms, `restrain_shape_90`, box `calculate_tree_shapes`, `offset_shape(s)` via `Polyline::offset_box`). `SearchTreeManager::get_autoroute_tree` now picks it for `AngleRestriction::RIGHT`. Unlike the 45 tree, Java 90 has no divideLargeRoom and no equal-to-contained filter; kept.
+## T611i: item type filters (2026-10-24)
+
+- `Item::is_selected_by_filter` is a virtual that selected everything; Java's `Trace`, `Via`, `Pin` and `BoardOutline` each
+  select only their own `SelectableChoices` (after `is_selected_by_fixed_filter`). The missing overrides made
+  `OptViaAlgo::opt_via_location` (`pick_items(..., VIAS)`) pick a trace and stop its via recursion, so vias were optimised one
+  step per call instead of to their optimum and the whole Issue034 route diverged from Java after the first changed-area
+  optimisation. With the overrides Issue034 has 0 DRC violations (was 13 dangling vias). Guard:
+  `OptViaAlgoTest.ViaIsSelectedOnlyByTheViasFilter`.
+- Debugging recipe that found it: `-mp 1` TRACE logs of both ports, compare the `compare_trace_opt_changed_area_after ... delta=`
+  sequence (first differing delta), then temporary traces in `TraceTightener.optChangedArea` / `ViaOptimizer.optViaLocation` on both sides.
+
+
+## T502 Pin parity audit
+All Java Pin methods now have C++ counterparts (GUI/serialisation excluded). Added `rotate_approx`,
+`change_placement_side` (invalidate center + derived data), `get_swappable_pins` (sorted by item id, scans
+`board->get_items()` like Java getPin), `swap`. Test: `Pin_swap_test.cpp`.
+
+## T503 — DrillItemMover
+
+All Java DrillItemMover methods already live in `MoveDrillItemAlgo` (check, insert, shove_vias, try_shove_via_points); audited, annotated, and covered by `MoveDrillItemAlgo_test.cpp`.
+
+## T504 — ShapeEntrySide / ShapeAndEntrySide audit
+`ShapeEntrySide` = `CalcFromSide`, `ShapeAndEntrySide` = `CalcShapeAndFromSide`; both fully ported and used by ShapeTraceEntries/ShoveTraceAlgo/ForcedPad/Via/MoveDrillItem. Fixed: the cut-line `borderLineIndex` lookup used `is_equal_or_opposite`, but Java `Line.equals` requires the same direction (positive projection), so the opposite parallel trace-side line could be matched.
+
+## T505 — Board facade audit (Java `board/facade/*` → C++ `RoutingBoard`)
+| Java | C++ |
+|---|---|
+| ConnectivityQueries.getConnectableItems | `RoutingBoard::get_connectable_items(int)` |
+| .connectableItemCount / getComponentItems / getComponentPins / getPin / getConnectedSets | **added** `connectable_item_count`, `get_component_items`, `get_component_pins`, `get_pin`, `get_connected_sets` |
+| ItemRepository.getOutline/getItem/getItems/getPins/getSmdPins/getVias/getTraces | `get_outline`, `get_item`, `get_items`, `get_pins`, `get_smd_pins`, `get_vias`, `get_traces` |
+| .getConductionAreas / cumulativeTraceLength / deleteAllTracksAndVias | **added** `get_conduction_areas`, `cumulative_trace_length`, `delete_all_tracks_and_vias` (uses `remove_item`; Java only edits the item list) |
+| .insertItem / removeItem / removeItems | `insert_item`/`add_item`, `remove_item`, `remove_items` |
+| Operations.startMarkingChangedArea / joinChangedArea / optChangedArea / removeItemsAndPullTight | same-named snake_case methods |
+| .markAllChangedArea | **added** `mark_all_changed_area` |
+| SearchFacade.checkTraceSegment (2 overloads) | `check_trace_segment` |
+| .checkMoveItem / checkChangeNet / pickNearestRoutingItem | **added** `check_move_item`, `check_change_net`, `pick_nearest_routing_item` (MoveComponent keeps its own simplified local copy) |
+| UndoFacade.deepCopy | `deep_copy` (T420) |
+| UndoFacade.undo / redo / applyUndoRedoSideEffects | NOT PORTED by design: C++ has no undoable item list on the board; Java uses them only via `BatchOptimizer` worker `undo(null)`, which C++ replaces with `BoardSnapshotManager` snapshots. |
+
+## T611i: Java reference equality in PolylineTrace.change / pullTight (2026-11-01)
+- Java `PolylineTrace.change` finds the first/last changed line with `newPolyline.lines[i] != lines.lines[i]`
+  (reference equality). The keep counts it derives decide which `ShapeSearchTree` leaves are reused, and the leaf
+  positions decide the visiting order of every later tree search (`completeShape` restrains its rooms in that
+  order). The C++ compared by value, so e.g. after `correct_connection_to_pin(false, ...)` (the polyline is
+  reversed = all new lines) it kept 5 of 6 leaves where Java rebuilds all; on Issue034 that gave room 813724 vs
+  816309 for net 101 in pass 1. Both comparisons now use `Line::identity()`; `pull_tight` likewise (Java
+  `newLines != lines`). Tests: `PolylineTraceChangeTest.ChangeToNewLinesOfTheSameGeometryRebuildsTheEntries`;
+  `ChangeKeepsTheTreePositionsOfUnchangedSegments` now builds its polyline from the old Line objects like the Java
+  callers do.
+- `PullTightAlgo::reposition_line` built the line through the nearest corner from the raw `b - a` instead of Java
+  `Line.getInstance(nearestPoint, translateLine.direction())` (normalized); Issue034 net 65 then had a corner 1
+  unit off (295182 vs 295181). Test: `PullTightAlgoTest.ARepositionedLineIsDefinedByTheNormalizedDirection`.
+- `MinAreaTree::remove_leaf` lacked Java's guard for a leaf that is no longer in the tree (it would have emptied
+  the tree).
+- Recipe that found both: temporary traces, keyed by an env var, in Java (patched copies of
+  `ShapeSearchTree45Degree`, `MinAreaTree`, `PolylineTrace` compiled against the jar and put first on the class
+  path) and C++: completeShape obstacles/rooms per step for one call, then every leaf insert/remove of one item
+  (with a Java stack trace per remove), then every `PolylineTrace.change` of one net with old/new lines.
+
+## T602: Item::to_string is Java's Item.toString (2026-11-02)
+`Item::to_string()` returns the lower-case simple class name plus " of component #<n>" for component items (Java
+`Item.toString`; `Pin` keeps its own override like Java). `Item::simple_class_name()` is Java `getClass().getSimpleName()`
+(demangled dynamic type; the C++ item classes carry Java's names). The non-Java overrides of Trace, Via, ObstacleArea,
+ComponentOutline and BoardOutline were removed (Java has none). Test: `ItemTest.ToStringMatchesJava`.
+
+## T616: board trace widths, exact Simplex intersection (2026-11-09)
+- Java keeps two minimum trace half widths: `BoardRules.minTraceHalfWidth` (from the net classes) and
+  `BasicBoard.minTraceHalfWidth` (the smallest half width of the traces inserted on the board, 10000 on an empty
+  board). `ForcedViaInserter` (check_layer / check / insert) uses the board's: `BasicBoard::get_min_trace_half_width()`.
+  `RoutingBoard::deep_copy` keeps the board's min/max trace half width (`copy_trace_half_width_bounds`), Java
+  serializes them. Tests: `ForcedViaAlgoCheckLayerTest.FromSideUsesTheBoardMinTraceHalfWidth`,
+  `RoutingBoardFacadeTest.DeepCopyKeepsTheTraceHalfWidthBounds`.
+- `ShapeSearchTree::shapes_intersect` (clearance and plain overlap searches) is `TileShape::intersects`, Java's exact
+  test; it compared bounding octagons for a Simplex. Test: `ShapeSearchTreeClearanceTest.SimplexShapeIsIntersectedExactly`.
+- `insert_forced_trace_polyline` writes Java's `compare_trace_insert_forced_sub` / `compare_trace_shove_shape` records
+  (id counter per step) at TRACE level.
+
+## T617: labelled shortcuts on the routing path (2026-11-09)
+- `ShapeTraceEntries::store_items` pad check (via insertion): an own-net item blocks the pad unless it is a `Pin` with
+  `drill_allowed()` (Java `!((item instanceof Pin pin) && pin.drillAllowed())`). Java's
+  `!isPadCheck && item instanceof ViaObstacleArea || item instanceof ComponentObstacleArea` has no parentheses, so a
+  component keepout is skipped in pad checks too. Tests: `ShapeTraceEntriesPadCheckTest.*`.
+- `TileShape::contains(const TileShape&)` = Java `TileShape.contains(TileShape)` (every corner not outside); used by
+  `ShapeSearchTree::shape_contains` (Java `ignoreShape.contains(intersection)`, statically that overload), which
+  returned false for every Simplex. Test: `TileShapeContainsTest.ContainsATileShapeByItsExactCorners`.
+- `intersect_tiles` (RoutingBoard.cpp): the unreachable bounding-box fallback is a Simplex intersection.
+
+## T618b: the RoutingBoard owns its items (2026-12-15)
+Java leaves board items to the garbage collector; `BasicBoard.removeItem` only unlinks them (and keeps them on the
+undo stack). The C++ owner rule, by site:
+- **Items on a board:** `RoutingBoard::items_` is `std::vector<std::unique_ptr<Item>>` (sorted by id, as before).
+  `insert_item` / `add_item` take a `unique_ptr` and return the raw pointer; every other structure (search trees,
+  ItemSets, ripup cost maps, rooms) keeps raw pointers. `~RoutingBoard` frees the items before the base class tears
+  down the search trees; `deep_copy` boards own their copies the same way.
+- **Removed items:** `remove_item` moves the owner into `removed_items_`, so the pointer stays valid for the caller.
+  Callers keep using removed items (ripped item lists, `remove_if_cycle`, the optimizer's ripped item), and the
+  obstacle rooms of a live `AutorouteEngine` point at them (gotcha 50). `release_removed_items()` frees them only where
+  nothing can reach them: after the fanout stage and after each batch pass (`AutorouteBatchLoop::run`); it clears a
+  removed shove-failing obstacle first. Elsewhere (optimizer boards) removed items live until the board dies.
+- **Substitute trace pieces:** `ShapeTraceEntries::next_substitute_trace_piece` returns a `unique_ptr`; a piece that
+  `ShoveTraceAlgo::check` / `ForcedPadAlgo::check_forced_pad` only inspects dies at the end of the loop iteration;
+  `insert` hands it to the board. Item ids are drawn exactly as before (T611f/T616).
+- **Padstack shapes:** `Padstack::add_shape` takes a `unique_ptr`; `shapes_` are views of `owned_shapes_`. Pins and
+  vias do not own their padstack (the board library does); tests that build padstacks by hand need their own owner.
+- Tests: `RoutingBoardOwnershipTest.*` (a counting trace subclass). LSan on Issue143/026/558: no leak left.
+  BBD_Mars-64 max RSS 958 MB -> 58 MB, SES unchanged.
+
+## T610a: routes identical to Java on the sweep boards (2026-12-16)
+- Pull tight, shove, forced pad, via optimizer, trace split/combine/normalize compare exact corners (gotcha 41). The
+  keep point of `PullTightAlgo` is an exact `Point`.
+- `PullTightAlgoAnyAngle`: the end "bend" case copied one line too many; `skip_short_segment` and the non-IntPoint
+  corner handling of `reduce_corners` are ported.
+- `ObstacleArea::tile_shape_count` is the number of tree shapes (large areas are divided into sections). Before, a copper
+  area had contacts only in its first section. Test: `AreaContactsTest` against Java 2.1 golden files in
+  `tests/data/expected/area_contacts/`.
+- `BasicBoard::check_trace_shape`: a foreign trace at a tie pin (a pin with several nets) is no obstacle where the
+  overlap lies inside the pin shape. Tests: `ShapeSearchTreeTiePinTest.CheckTraceShape*` (Issue433-my-board).
+
+## T610d: audit against Java (2026-12-17)
+- `ShapeTraceEntries`: trace end corners and cutout pieces are tested exactly; the via/trace width difference is also
+  calculated with clearance compensation. Test: `ShapeTraceEntriesPieceTest.TraceTailIsFoundWithTheExactEndCorner`.
+- `PullTightAlgo45/AnyAngle::smoothen_{start,end}_corner_at_trace`: Java uses `corner.sideOf(line)`, the negation of
+  `line.sideOf(corner)`. The C++ used the line form: the same geometry, but a helper line in the other direction, whose
+  translation may round differently.
+- `ShoveTraceAlgo`: a shape outside the board reports the `BoardOutline` as failing obstacle; spring over rejects it.
+- `Item::nets_equal` ignores the net order like Java `netsEqual`.
+## T610e: spring over with enlarge (2026-12-18)
+- `ShoveTraceAlgo::spring_over` uses `enlarge`, not `offset`, for the obstacle shape (Java `enlarge`). For an `IntBox`,
+  for example a rectangular pad or an obstacle area, `enlarge` is the offset of its bounding octagon, so the corners are cut.
+  A `Simplex` is clipped to its enlarged bounding octagon. With `offset` the trace went around square corners
+  (CNH_Functional_Tester_1, Issue555-CNH, Issue178). Test:
+  `ShoveTraceAlgoSpringOverTest.BoxObstacleIsWrappedAlongItsEnlargedOctagon`. All 28 Java `.enlarge(` call sites were
+  checked: no other headless port uses `offset`.

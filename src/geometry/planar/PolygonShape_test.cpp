@@ -96,6 +96,17 @@ TEST_F(PolygonShapeTest, IsConvexAndConvexHull)
     EXPECT_EQ(4, hull.border_line_count());
 }
 
+// T618: the corner loop wrapped to corners[ind + 2] on its last iteration, two past the end (ASan:
+// heap-buffer-overflow on every DSN load). Java wraps to corners[1]; the build-asan run of this test guards it.
+TEST_F(PolygonShapeTest, IsConvexStaysInsideTheCornerList)
+{
+    const PolygonShape triangle(std::vector<IntPoint>{IntPoint(0, 0), IntPoint(100, 0), IntPoint(0, 100)});
+    EXPECT_TRUE(triangle.is_convex());
+    const PolygonShape l_shape(std::vector<IntPoint>{IntPoint(0, 0), IntPoint(200, 0), IntPoint(200, 100),
+                                                     IntPoint(100, 100), IntPoint(100, 200), IntPoint(0, 200)});
+    EXPECT_FALSE(l_shape.is_convex());
+}
+
 TEST_F(PolygonShapeTest, BoundingBoxAndOctagon)
 {
     const PolygonShape shape = rectangle();
@@ -254,6 +265,55 @@ TEST(PolygonJavaParityTest, SeveralInteriorCollinearPoints)
     const auto input = pts({0, 0, 2, 0, 4, 0, 6, 0, 6, 6});
     EXPECT_EQ(pts({0, 0, 6, 0, 6, 6}), Polygon(input).corner_array());
     EXPECT_EQ(pts({0, 0, 6, 0, 6, 6}), shape_corners(PolygonShape(input)));
+}
+
+// T621: Java PolygonShape.convexHull removes the first corner that is not a strict left turn and repeats on the
+// normalized rest. Expected corners from the Java 2.1 jar (PolygonShape(IntPoint[]).convexHull().corners).
+std::vector<IntPoint> java_hull(std::initializer_list<int> p_xy)
+{
+    std::vector<IntPoint> corners;
+    for (auto it = p_xy.begin(); it != p_xy.end(); it += 2)
+    {
+        corners.emplace_back(*it, *(it + 1));
+    }
+    return PolygonShape(corners).convex_hull().corners;
+}
+
+std::vector<IntPoint> points(std::initializer_list<int> p_xy)
+{
+    std::vector<IntPoint> result;
+    for (auto it = p_xy.begin(); it != p_xy.end(); it += 2)
+    {
+        result.emplace_back(*it, *(it + 1));
+    }
+    return result;
+}
+
+TEST(PolygonShapeConvexHullJavaTest, ConcaveLShapeLosesItsNotch)
+{
+    EXPECT_EQ(java_hull({0, 0, 10, 0, 10, 5, 5, 5, 5, 10, 0, 10}), points({0, 0, 10, 0, 10, 5, 5, 10, 0, 10}));
+}
+
+TEST(PolygonShapeConvexHullJavaTest, ConvexShapesAreUnchanged)
+{
+    EXPECT_EQ(java_hull({0, 0, 5, 0, 10, 0, 10, 10, 0, 10}), points({0, 0, 10, 0, 10, 10, 0, 10}));
+    EXPECT_EQ(java_hull({0, 0, 0, 10, 10, 10, 10, 0}), points({0, 0, 10, 0, 10, 10, 0, 10}));
+    EXPECT_EQ(java_hull({0, 0, 10, 0, 10, 0, 0, 10}), points({0, 0, 10, 0, 0, 10}));
+}
+
+TEST(PolygonShapeConvexHullJavaTest, SeveralReflexCornersAreRemoved)
+{
+    EXPECT_EQ(java_hull({0, 0, 10, 0, 10, 10, 6, 4, 0, 10}), points({0, 0, 10, 0, 10, 10, 0, 10}));
+    EXPECT_EQ(java_hull({0, 0, 4, 2, 10, 0, 8, 5, 10, 10, 5, 8, 0, 10, 2, 5}), points({0, 0, 10, 0, 10, 10, 0, 10}));
+    EXPECT_EQ(java_hull({0, 0, 10, 0, 5, 5, 10, 10, 0, 10, 5, 5}), points({0, 0, 10, 0, 10, 10, 0, 10}));
+}
+
+// Self-intersecting corner lists: Java's result is not the true convex hull. The monotone chain the C++ used gave
+// the square in both cases.
+TEST(PolygonShapeConvexHullJavaTest, SelfIntersectingCornerListsGiveJavasResult)
+{
+    EXPECT_EQ(java_hull({0, 0, 10, 10, 10, 0, 0, 10}), points({0, 0, 10, 0, 0, 10}));
+    EXPECT_EQ(java_hull({0, 0, 20, 0, 20, 20, 5, 5, 15, 5, 0, 20}), points({0, 0, 20, 0, 20, 20, 5, 5, 15, 5, 0, 20}));
 }
 
 } // namespace

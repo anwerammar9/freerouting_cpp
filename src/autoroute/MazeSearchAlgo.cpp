@@ -1,4 +1,9 @@
 #include "autoroute/MazeSearchAlgo.h"
+
+#include <charconv>
+
+#include <cstdio>
+#include "settings/RouterSettings.h"
 #include "autoroute/MazeExpansionEngine.h"
 #include "autoroute/DrillPage.h"
 #include "autoroute/DrillPageArray.h"
@@ -35,6 +40,70 @@
 #include <sstream>
 
 namespace freerouting::autoroute {
+
+namespace {
+
+/**
+ * Java String.format(Locale.ROOT, "%.1f", value): Java rounds the shortest decimal representation of
+ * the double half-up, printf rounds the exact binary value (247204.55 prints as 247204.6 in Java but
+ * 247204.5 with printf). Only used for the MAZE_POP trace records, which tools/route_trace_diff.py
+ * compares with the Java log.
+ */
+std::string java_format_one_decimal(double p_value)
+{
+    char buffer[64];
+    const std::to_chars_result conversion =
+        std::to_chars(buffer, buffer + sizeof(buffer), p_value, std::chars_format::fixed);
+    std::string digits(buffer, conversion.ptr);
+    const bool negative = !digits.empty() && digits[0] == '-';
+    if (negative)
+    {
+        digits.erase(0, 1);
+    }
+    std::size_t point = digits.find('.');
+    if (point == std::string::npos)
+    {
+        digits += ".0";
+        point = digits.size() - 2;
+    }
+    std::string result = digits.substr(0, point + 2);
+    if (result.size() < point + 2)
+    {
+        result += '0';
+    }
+    if (digits.size() > point + 2 && digits[point + 2] >= '5')
+    {
+        // half up: increment the last kept digit and carry
+        int i = static_cast<int>(result.size()) - 1;
+        while (i >= 0)
+        {
+            if (result[i] == '.')
+            {
+                --i;
+                continue;
+            }
+            if (result[i] == '9')
+            {
+                result[i] = '0';
+                --i;
+                continue;
+            }
+            ++result[i];
+            break;
+        }
+        if (i < 0)
+        {
+            result.insert(result.begin(), '1');
+        }
+    }
+    if (negative && result.find_first_not_of("0.") != std::string::npos)
+    {
+        result.insert(result.begin(), '-');
+    }
+    return result;
+}
+
+} // namespace
 
 using geometry::planar::FloatLine;
 using geometry::planar::FloatPoint;
@@ -88,8 +157,16 @@ bool MazeSearchAlgo::passes_fanout_filter(const MazeListElement& p_element) cons
         && p_element.next_room->get_layer() == control_.fanout_start_pin_layer;
     if (on_start_layer)
     {
-        // Java RouterSettings.fanout.maxEscapeLengthMm, with a default of 3000 um.
-        const double max_len = control_.max_escape_length_um.value_or(3000.0);
+        // Java ctrl.settings.fanout.maxEscapeLengthMm * 1000, with a default of 3000 um.
+        double max_len = 3000.0;
+        if (control_.max_escape_length_um.has_value())
+        {
+            max_len = *control_.max_escape_length_um;
+        }
+        else if (control_.settings != nullptr && control_.settings->fanout.max_escape_length_mm.has_value())
+        {
+            max_len = *control_.settings->fanout.max_escape_length_mm * 1000.0;
+        }
         const FloatPoint entry_point = p_element.shape_entry.a().middle_point(p_element.shape_entry.b());
         const double dist = entry_point.distance(pin_center_float);
         if (dist > max_len * resolution)
@@ -102,8 +179,16 @@ bool MazeSearchAlgo::passes_fanout_filter(const MazeListElement& p_element) cons
     const auto* drill = dynamic_cast<const ExpansionDrill*>(p_element.door);
     if (drill != nullptr)
     {
-        // Java RouterSettings.fanout.minEscapeLengthMm, with a default of 500 um.
-        const double min_len = control_.min_escape_length_um.value_or(500.0);
+        // Java ctrl.settings.fanout.minEscapeLengthMm * 1000, with a default of 500 um.
+        double min_len = 500.0;
+        if (control_.min_escape_length_um.has_value())
+        {
+            min_len = *control_.min_escape_length_um;
+        }
+        else if (control_.settings != nullptr && control_.settings->fanout.min_escape_length_mm.has_value())
+        {
+            min_len = *control_.settings->fanout.min_escape_length_mm * 1000.0;
+        }
         const double drill_dist = drill->location.to_float().distance(pin_center_float);
         if (drill_dist < min_len * resolution)
         {
@@ -266,7 +351,7 @@ bool MazeSearchAlgo::init(const board::ItemSet& p_start_items,
         {
             for (int i = 0; i < current_item->tree_shape_count(*search_tree_); i++)
             {
-                const TileShape* contained_shape = get_trace_connection_shape(current_item, i);
+                const std::shared_ptr<TileShape> contained_shape = get_trace_connection_shape(current_item, i);
                 if (contained_shape == nullptr)
                 {
                     continue;
@@ -276,7 +361,7 @@ bool MazeSearchAlgo::init(const board::ItemSet& p_start_items,
                 // shape of the room.
                 IncompleteFreeSpaceExpansionRoom* new_start_room =
                     autoroute_engine_->add_incomplete_expansion_room(kWholePlaneShape,
-                        current_item->shape_layer(i), contained_shape->to_Simplex());
+                        current_item->shape_layer(i), *contained_shape);
                 start_rooms.push_back(new_start_room);
             }
         }
@@ -334,26 +419,30 @@ bool MazeSearchAlgo::init(const board::ItemSet& p_start_items,
                 expansion_doors_destination++;
                 continue;
             }
-            const TileShape* connection_shape =
+            const std::shared_ptr<TileShape> connection_shape =
                 get_trace_connection_shape(current_door->item, current_door->tree_entry_no);
             if (connection_shape == nullptr)
             {
                 continue;
             }
-            // Divergence: the C++ rooms are IntBox based, so the connection
-            // shape is intersected with the room bounding box instead of the
-            // exact Simplex room shape.
-            IntBox connection_box = connection_shape->bounding_box().intersection(current_room->get_shape());
-            if (connection_box.is_empty())
+            // Java: connectionShape.intersection(currentDoor.room.getShape()).centreOfGravity() on the
+            // exact shapes (T611f: the bounding box intersection moved the start point of a diagonal
+            // trace segment off the segment).
+            const std::unique_ptr<TileShape> connection_part =
+                TileShape::intersection_of(*connection_shape, current_room->get_shape_tile());
+            const auto* connection_octagon = dynamic_cast<const geometry::planar::IntOctagon*>(connection_part.get());
+            if (connection_part == nullptr
+                || (connection_octagon != nullptr ? *connection_octagon == geometry::planar::IntOctagon::EMPTY
+                                                  : connection_part->is_empty()))
             {
                 continue;
             }
-            FloatPoint current_center = connection_box.centre_of_gravity();
+            FloatPoint current_center = connection_part->centre_of_gravity();
             FloatLine shape_entry(current_center, current_center);
             double sorting_value = destination_distance_->calculate(current_center, current_room->get_layer());
             MazeListElement new_list_element(current_door, 0, nullptr, 0, 0, sorting_value, current_room,
                 shape_entry, false, MazeSearchElement::Adjustment::NONE, false);
-            maze_expansion_list_.insert(new_list_element);
+            add_to_maze_expansion_list(new_list_element);
             start_ok = true;
         }
     }
@@ -422,6 +511,16 @@ bool MazeSearchAlgo::occupy_next_element()
             continue;
         }
 
+        if (FRLogger::instance().is_enabled() && FRLogger::instance().current_level() == logger::LogLevel::Trace)
+        {
+            const std::string values = "sv=" + java_format_one_decimal(list_element->sorting_value)
+                + ", ev=" + java_format_one_decimal(list_element->expansion_value);
+            FR_TRACE("MAZE_POP net=" + std::to_string(control_.net_no) + ", " + values
+                                       + ", sec=" + std::to_string(current_section_no) + ", occ="
+                                       + (current_door_section->is_occupied ? "true" : "false") + ", door="
+                                       + describe_expandable(list_element->door) + ", back="
+                                       + describe_expandable(list_element->backtrack_door));
+        }
         if (!current_door_section->is_occupied)
         {
             next_element_found = true;
@@ -566,7 +665,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
 
     double half_width = compensated_trace_half_width_for_layer(layer_index);
     bool current_door_is_small = false;
-    if (auto* current_door = dynamic_cast<ExpansionDoor*>(p_list_element.door))
+    if (auto* current_door = as_expansion_door(p_list_element.door))
     {
         double half_width_add = half_width + AutorouteEngine::TRACE_WIDTH_TOLERANCE;
         if (control_.with_neckdown)
@@ -588,7 +687,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
         autoroute_engine_->complete_neighbour_rooms(next_room);
     }
     int door_count_after_completion = static_cast<int>(next_room->get_doors().size());
-    FRLogger::instance().trace("ROOM_COMPLETE_SYNC"
+    FR_TRACE("ROOM_COMPLETE_SYNC"
                                + std::string(", net=") + std::to_string(control_.net_no) + ", layer="
                                + std::to_string(layer_index) + ", from_section="
                                + std::to_string(p_list_element.section_no_of_door) + ", backtrack_section="
@@ -623,7 +722,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
     }
     else
     {
-        geometry::planar::Simplex next_room_shape = next_room->get_shape_tile();
+        const geometry::planar::TileShape& next_room_shape = next_room->get_shape_tile();
         if (next_room_shape.min_width() < 2 * half_width)
         {
             next_room_is_thick = false; // to prevent problems with the opposite side
@@ -732,7 +831,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
                                 p_list_element.sorting_value + ripup_costs, p_list_element.next_room,
                                 p_list_element.shape_entry, true, p_list_element.adjustment, true);
                             new_element.ripup_cost = ripup_costs;
-                            maze_expansion_list_.insert(new_element);
+                            add_to_maze_expansion_list(new_element);
                         }
                         return something_expanded;
                     }
@@ -748,14 +847,14 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
     // Java iterates over a snapshot of the doors, so that the door list may
     // change while expanding.
     std::vector<ExpansionDoor*> room_doors_snapshot = next_room->get_doors();
-    FRLogger::instance().trace("ROOM_DOOR context from_section="
+    FR_TRACE("ROOM_DOOR context from_section="
                                + std::to_string(p_list_element.section_no_of_door) + ", backtrack_section="
                                + std::to_string(p_list_element.section_no_of_backtrack_door) + ", from_door="
                                + describe_expandable(p_list_element.door) + ", nextRoom="
                                + describe_room(next_room) + ", net=" + std::to_string(control_.net_no));
     for (size_t door_index = 0; door_index < room_doors_snapshot.size(); door_index++)
     {
-        FRLogger::instance().trace("ROOM_DOOR candidate index=" + std::to_string(door_index) + ", from_section="
+        FR_TRACE("ROOM_DOOR candidate index=" + std::to_string(door_index) + ", from_section="
                                    + std::to_string(p_list_element.section_no_of_door)
                                    + ", backtrack_section="
                                    + std::to_string(p_list_element.section_no_of_backtrack_door) + ", from_door="
@@ -791,7 +890,7 @@ bool MazeSearchAlgo::expand_to_room_doors(const MazeListElement& p_list_element)
             if (drill_page_array != nullptr)
             {
                 for (DrillPage* to_drill_page :
-                    drill_page_array->overlapping_pages(next_room->get_shape()))
+                    drill_page_array->overlapping_pages(next_room->get_shape_tile()))
                 {
                     expansion_engine_->expand_to_drill_page(to_drill_page, p_list_element);
                     something_expanded = true;
@@ -829,7 +928,7 @@ bool MazeSearchAlgo::expand_to_target_doors(const MazeListElement& p_list_elemen
     if (p_current_door_is_small)
     {
         bool enter_through_small_door = false;
-        if (auto* door = dynamic_cast<ExpansionDoor*>(p_list_element.door))
+        if (auto* door = as_expansion_door(p_list_element.door))
         {
             CompleteExpansionRoom* from_room = door->other_room(next_room);
             if (dynamic_cast<ObstacleExpansionRoom*>(from_room) != nullptr)
@@ -865,7 +964,7 @@ bool MazeSearchAlgo::expand_to_target_doors(const MazeListElement& p_list_elemen
             // Index out of range (trace was modified during routing)
             continue;
         }
-        const TileShape* target_shape = get_trace_connection_shape(to_door->item, to_door->tree_entry_no);
+        const std::shared_ptr<TileShape> target_shape = get_trace_connection_shape(to_door->item, to_door->tree_entry_no);
         if (target_shape == nullptr)
         {
             // Item's tree shape index out of range (can happen when traces are modified
@@ -880,15 +979,21 @@ bool MazeSearchAlgo::expand_to_target_doors(const MazeListElement& p_list_elemen
         if (!p_next_room_is_thick)
         {
             // check the line from shapeEntryMiddle to the nearest point.
-            // Divergence: Java RoutingBoard.check_forced_trace_polyline() is
-            // not ported yet, so the line is not verified here.
             geometry::planar::IntPoint check_point_0 = p_shape_entry_middle.round();
             geometry::planar::IntPoint check_point_1 = connection_point->round();
             if (!(check_point_0 == check_point_1))
             {
-                FRLogger::instance().trace("MazeSearchAlgo.expand_to_target_doors: forced trace polyline check"
-                                           " is not ported yet, the check is skipped, net="
-                                               + std::to_string(control_.net_no));
+                const int current_layer = next_room->get_layer();
+                const geometry::planar::Polyline check_polyline =
+                    geometry::planar::Polyline::from_corners({check_point_0, check_point_1});
+                const bool check_ok = board_->check_forced_trace_polyline(check_polyline,
+                    control_.trace_half_width[static_cast<std::size_t>(current_layer)], current_layer,
+                    {control_.net_no}, control_.trace_clearance_class_no, control_.max_shove_trace_recursion_depth,
+                    control_.max_shove_via_recursion_depth, control_.max_spring_over_recursion_depth);
+                if (!check_ok)
+                {
+                    continue;
+                }
             }
         }
 
@@ -942,7 +1047,7 @@ bool MazeSearchAlgo::expand_to_door(ExpansionDoor* p_to_door,
                 // listElement.nextRoom
                 FloatPoint shape_entry_middle =
                     new_shape_entry->a().middle_point(new_shape_entry->b());
-                geometry::planar::Simplex room_shape = next_room->get_shape_tile();
+                const geometry::planar::TileShape& room_shape = next_room->get_shape_tile();
                 if (room_shape.min_width() < 2 * half_width)
                 {
                     return false;
@@ -1000,7 +1105,7 @@ bool MazeSearchAlgo::expand_to_door_section(ExpandableObject* p_door,
     bool door_section_occupied = door_section->is_occupied;
     if (door_section_occupied)
     {
-        FRLogger::instance().trace("RAW_SECTION skip selected_section="
+        FR_TRACE("RAW_SECTION skip selected_section="
                                    + std::to_string(p_section_index) + ", from_section="
                                    + std::to_string(p_from_element.section_no_of_door) + ", backtrack_section="
                                    + std::to_string(p_from_element.section_no_of_backtrack_door) + ", occupied="
@@ -1026,7 +1131,7 @@ bool MazeSearchAlgo::expand_to_door_section(ExpandableObject* p_door,
     {
         FloatPoint from_mid = p_from_element.shape_entry.a().middle_point(p_from_element.shape_entry.b());
         // Build vectors prev->current and current->next to detect a direction change.
-        FloatPoint backtrack_cog = p_from_element.backtrack_door->get_shape().centre_of_gravity();
+        FloatPoint backtrack_cog = p_from_element.backtrack_door->get_shape_exact()->centre_of_gravity();
         double prev_dx = from_mid.x - backtrack_cog.x;
         double prev_dy = from_mid.y - backtrack_cog.y;
         double next_dx = shape_entry_middle.x - from_mid.x;
@@ -1065,7 +1170,7 @@ bool MazeSearchAlgo::expand_to_door_section(ExpandableObject* p_door,
     {
         new_element.ripup_cost = p_add_costs;
     }
-    FRLogger::instance().trace("RAW_SECTION assign selected_section=" + std::to_string(p_section_index)
+    FR_TRACE("RAW_SECTION assign selected_section=" + std::to_string(p_section_index)
                                + ", from_section=" + std::to_string(p_from_element.section_no_of_door)
                                + ", backtrack_section=" + std::to_string(p_from_element.section_no_of_backtrack_door)
                                + ", add_costs=" + std::to_string(p_add_costs) + ", adjustment="
@@ -1075,7 +1180,7 @@ bool MazeSearchAlgo::expand_to_door_section(ExpandableObject* p_door,
                                + describe_expandable(p_door) + ", from_door="
                                + describe_expandable(p_from_element.door) + ", net="
                                + std::to_string(control_.net_no));
-    maze_expansion_list_.insert(new_element);
+    add_to_maze_expansion_list(new_element);
     return true;
 }
 
@@ -1089,10 +1194,11 @@ bool MazeSearchAlgo::door_is_small(ExpansionDoor* p_door, double p_trace_width) 
         || (dynamic_cast<CompleteFreeSpaceExpansionRoom*>(p_door->first_room_) != nullptr
             && dynamic_cast<CompleteFreeSpaceExpansionRoom*>(p_door->second_room_) != nullptr))
     {
-        IntBox door_shape = p_door->get_shape();
+        const std::unique_ptr<TileShape> door_shape_ptr = p_door->get_shape_exact();
+        const TileShape& door_shape = *door_shape_ptr;
         if (door_shape.is_empty())
         {
-            FRLogger::instance().trace("MazeSearchAlgo:door_is_small doorShape is empty");
+            FR_TRACE("MazeSearchAlgo:door_is_small doorShape is empty");
             return true;
         }
 
@@ -1102,15 +1208,11 @@ bool MazeSearchAlgo::door_is_small(ExpansionDoor* p_door, double p_trace_width) 
                               : rules::AngleRestriction::FORTY_FIVE;
         if (angle_restriction == rules::AngleRestriction::RIGHT)
         {
-            IntBox door_box = door_shape.bounding_box();
-            door_length = door_box.max_width();
+            door_length = door_shape.bounding_box().max_width();
         }
         else if (angle_restriction == rules::AngleRestriction::FORTY_FIVE)
         {
-            // Divergence: the C++ TileShape has no bounding_octagon(), so the
-            // octagon is derived from the bounding box, which is identical for
-            // the IntBox based C++ doors.
-            geometry::planar::IntOctagon door_oct = door_shape.bounding_box().bounding_octagon();
+            geometry::planar::IntOctagon door_oct = door_shape.bounding_octagon();
             door_length = door_oct.max_width();
         }
         else
@@ -1159,7 +1261,8 @@ bool MazeSearchAlgo::room_shape_is_thick(ObstacleExpansionRoom* p_obstacle_room)
         }
         else
         {
-            obstacle_half_width = 0.5 * via->get_tile_shape(0).max_width();
+            const geometry::planar::TileShape* via_tile_shape = via->get_tile_shape(0);
+            obstacle_half_width = via_tile_shape != nullptr ? 0.5 * via_tile_shape->max_width() : 0.0;
         }
     }
     else
@@ -1302,7 +1405,7 @@ std::optional<FloatLine> MazeSearchAlgo::segment_projection(const FloatLine& p_f
     return second_projection;
 }
 
-const TileShape* MazeSearchAlgo::get_trace_connection_shape(board::Item* p_item, int p_index) const
+std::shared_ptr<TileShape> MazeSearchAlgo::get_trace_connection_shape(board::Item* p_item, int p_index) const
 {
     if (p_item == nullptr || search_tree_ == nullptr)
     {
@@ -1312,7 +1415,10 @@ const TileShape* MazeSearchAlgo::get_trace_connection_shape(board::Item* p_item,
     {
         return nullptr;
     }
-    return p_item->get_tree_shape(*search_tree_, p_index);
+    // Java Connectable.getTraceConnectionShape — per item type, NOT the tree shape
+    // (the tree shape is clearance-compensated, which pushes trace end points off the
+    // pin centre so that no contact is ever detected).
+    return p_item->get_trace_connection_shape(*search_tree_, p_index);
 }
 
 bool MazeSearchAlgo::is_connectable(const board::Item* p_item)
@@ -1392,12 +1498,17 @@ std::string MazeSearchAlgo::describe_expandable(const ExpandableObject* p_door)
             + std::to_string(drill->first_layer) + "-" + std::to_string(drill->last_layer) + "/dim="
             + std::to_string(p_door->get_dimension()) + "/sections=" + section_count;
     }
+    IntBox bounds = p_door->get_shape().bounding_box();
+    const char* class_name = "ExpandableObject";
     if (dynamic_cast<const DrillPage*>(p_door) != nullptr)
     {
-        return "DrillPage/dim=" + std::to_string(p_door->get_dimension()) + "/sections=" + section_count;
+        class_name = "DrillPage";
     }
-    IntBox bounds = p_door->get_shape().bounding_box();
-    return std::string(dynamic_cast<const ExpansionDoor*>(p_door) != nullptr ? "ExpansionDoor" : "ExpandableObject")
+    else if (dynamic_cast<const ExpansionDoor*>(p_door) != nullptr)
+    {
+        class_name = "ExpansionDoor";
+    }
+    return std::string(class_name)
         + "/bounds=[(" + std::to_string(bounds.ll.x) + "," + std::to_string(bounds.ll.y) + ")..("
         + std::to_string(bounds.ur.x) + "," + std::to_string(bounds.ur.y) + ")]/dim="
         + std::to_string(p_door->get_dimension()) + "/sections=" + section_count;

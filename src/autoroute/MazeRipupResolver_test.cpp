@@ -67,6 +67,20 @@ board::PolylineTrace* insert_trace(board::RoutingBoard* p_board,
     return p_board->insert_trace_without_cleaning(polyline, 0, p_half_width, p_nets, 1, p_fixed_state);
 }
 
+
+/**
+ * Java Connection.get() ends a connection at a fork or a non-route item; only a connection with a
+ * start and an end point has a detour (an isolated trace has the detour Integer.MAX_VALUE). Two
+ * short stub traces of the same net at a trace end make a fork there, so that the connection of
+ * the trace is just the trace itself with a detour of 1.
+ */
+void add_fork(board::RoutingBoard* p_board, const geometry::planar::IntPoint& p_corner, int p_dx, int p_dy,
+              int p_net = 1)
+{
+    insert_trace(p_board, {p_corner, geometry::planar::IntPoint(p_corner.x + p_dx, p_corner.y + p_dy)}, 50, {p_net});
+    insert_trace(p_board, {p_corner, geometry::planar::IntPoint(p_corner.x + p_dx, p_corner.y - p_dy)}, 50, {p_net});
+}
+
 /** A list element which arrives at p_next_room through p_door without a ripup. */
 MazeListElement make_list_element(ExpandableObject* p_door, CompleteExpansionRoom* p_next_room)
 {
@@ -321,6 +335,8 @@ TEST(MazeRipupResolverTest, PlainTraceRipupCostMatchesJava) {
     board::PolylineTrace* trace = insert_trace(board.get(),
         {geometry::planar::IntPoint(0, 0), geometry::planar::IntPoint(1000, 0)}, 50, {1});
     ASSERT_NE(trace, nullptr);
+    add_fork(board.get(), geometry::planar::IntPoint(0, 0), -300, 300);
+    add_fork(board.get(), geometry::planar::IntPoint(1000, 0), 300, 300);
 
     MazeSearchAlgo algo(board.get(), nullptr);
     algo.set_control(make_control(1000, 1));
@@ -332,12 +348,42 @@ TEST(MazeRipupResolverTest, PlainTraceRipupCostMatchesJava) {
     EXPECT_EQ(algo.ripup_resolver()->check_ripup(element, trace, false), 50000);
 }
 
+TEST(MazeRipupResolverTest, AnOverflowingFanoutRipupCostIsCappedLikeJava) {
+    // A trace of length 1 protected as fanout via trace: (50 / 1)^2 * 20000 * 1 * 50 = 2.5e9 does not
+    // fit into an int. Java `(int)` saturates to Integer.MAX_VALUE, so the result is the cap
+    // Integer.MAX_VALUE / 100 (found by the Issue508 trace diff, obstacle trace of length 0).
+    auto board = make_routing_board();
+    board::PolylineTrace* trace = insert_trace(board.get(),
+        {geometry::planar::IntPoint(1000, 1000), geometry::planar::IntPoint(1001, 1000)}, 50, {1});
+    board::PolylineTrace* contact = insert_trace(board.get(),
+        {geometry::planar::IntPoint(0, 1000), geometry::planar::IntPoint(1000, 1000)}, 50, {1},
+        board::FixedState::SHOVE_FIXED);
+    ASSERT_NE(trace, nullptr);
+    ASSERT_NE(contact, nullptr);
+    ASSERT_GT(MazeRipupResolver::calc_fanout_via_ripup_cost_factor(trace), 1e7);
+
+    MazeSearchAlgo algo(board.get(), nullptr);
+    AutorouteControl control = make_control(1, 1);
+    // Fanout protection is on while unconnected vias are kept and the ripup costs are at most
+    // twice the start ripup costs (1 without settings).
+    control.remove_unconnected_vias = false;
+    algo.set_control(control);
+    CompleteFreeSpaceExpansionRoom free_room(0, 1, geometry::planar::IntBox(0, 0, 100, 100));
+    ObstacleExpansionRoom obstacle_room(trace, 0, 0, geometry::planar::IntBox(1000, 900, 1001, 1100));
+    ExpansionDoor door(&free_room, &obstacle_room, 1);
+    MazeListElement element = make_list_element(&door, &obstacle_room);
+
+    EXPECT_EQ(algo.ripup_resolver()->check_ripup(element, trace, false), 2147483647 / 100);
+}
+
 TEST(MazeRipupResolverTest, RipupCostOfAPassWithoutRandomizationIsStable) {
     // ripupPassNo 6 is not randomized (pass % 3 == 0), so the plain cost returns.
     auto board = make_routing_board();
     board::PolylineTrace* trace = insert_trace(board.get(),
         {geometry::planar::IntPoint(0, 0), geometry::planar::IntPoint(1000, 0)}, 50, {1});
     ASSERT_NE(trace, nullptr);
+    add_fork(board.get(), geometry::planar::IntPoint(0, 0), -300, 300);
+    add_fork(board.get(), geometry::planar::IntPoint(1000, 0), 300, 300);
 
     MazeSearchAlgo algo(board.get(), nullptr);
     algo.set_control(make_control(1000, 6));
@@ -357,6 +403,8 @@ TEST(MazeRipupResolverTest, RandomizedRipupCostMatchesJava) {
     board::PolylineTrace* trace = insert_trace(board.get(),
         {geometry::planar::IntPoint(0, 0), geometry::planar::IntPoint(1000, 0)}, 50, {1});
     ASSERT_NE(trace, nullptr);
+    add_fork(board.get(), geometry::planar::IntPoint(0, 0), -300, 300);
+    add_fork(board.get(), geometry::planar::IntPoint(1000, 0), 300, 300);
 
     MazeSearchAlgo algo(board.get(), nullptr);
     algo.set_control(make_control(1000, 4));
@@ -375,6 +423,8 @@ TEST(MazeRipupResolverTest, RandomizedRipupCostDependsOnTheSeed) {
     board::PolylineTrace* trace = insert_trace(board.get(),
         {geometry::planar::IntPoint(0, 0), geometry::planar::IntPoint(1000, 0)}, 50, {1});
     ASSERT_NE(trace, nullptr);
+    add_fork(board.get(), geometry::planar::IntPoint(0, 0), -300, 300);
+    add_fork(board.get(), geometry::planar::IntPoint(1000, 0), 300, 300);
 
     MazeSearchAlgo algo(board.get(), nullptr);
     algo.set_control(make_control(1001, 4));
@@ -393,6 +443,8 @@ TEST(MazeRipupResolverTest, RandomizedRipupCostIsReproducible) {
     board::PolylineTrace* trace = insert_trace(board.get(),
         {geometry::planar::IntPoint(0, 0), geometry::planar::IntPoint(1000, 0)}, 50, {1});
     ASSERT_NE(trace, nullptr);
+    add_fork(board.get(), geometry::planar::IntPoint(0, 0), -300, 300);
+    add_fork(board.get(), geometry::planar::IntPoint(1000, 0), 300, 300);
 
     CompleteFreeSpaceExpansionRoom free_room(0, 1, geometry::planar::IntBox(0, 0, 100, 100));
     ObstacleExpansionRoom obstacle_room(trace, 0, 0, geometry::planar::IntBox(0, 0, 1000, 100));
@@ -435,7 +487,7 @@ TEST(MazeRipupResolverTest, FanoutProtectionMultipliesTheRipupCost) {
 
 TEST(MazeRipupResolverTest, FanoutProtectionIsDroppedWithHighRipupCosts) {
     // Ripup costs above twice the start ripup costs no longer protect fanout
-    // vias, so the plain cost of 4 * 50 is returned.
+    // vias, so the plain cost of 4 * 50 is returned (divided by the detour of the connection).
     auto board = make_routing_board();
     board::PolylineTrace* trace = insert_trace(board.get(),
         {geometry::planar::IntPoint(0, 0), geometry::planar::IntPoint(1000, 0)}, 50, {1});
@@ -444,6 +496,10 @@ TEST(MazeRipupResolverTest, FanoutProtectionIsDroppedWithHighRipupCosts) {
         board::FixedState::SHOVE_FIXED);
     ASSERT_NE(trace, nullptr);
     ASSERT_NE(fanout_contact, nullptr);
+    // The connection runs from the fork behind the fanout contact to the fork behind the trace:
+    // detour (2000 + 100) / (2000 + 100) + 0.1 for the second item = 1.1.
+    add_fork(board.get(), geometry::planar::IntPoint(-1000, 0), -300, 300);
+    add_fork(board.get(), geometry::planar::IntPoint(1000, 0), 300, 300);
     ASSERT_EQ(trace->get_start_contacts().size(), 1u);
 
     MazeSearchAlgo algo(board.get(), nullptr);
@@ -455,7 +511,7 @@ TEST(MazeRipupResolverTest, FanoutProtectionIsDroppedWithHighRipupCosts) {
     ExpansionDoor door(&free_room, &obstacle_room, 1);
     MazeListElement element = make_list_element(&door, &obstacle_room);
 
-    EXPECT_EQ(algo.ripup_resolver()->check_ripup(element, trace, false), 200);
+    EXPECT_EQ(algo.ripup_resolver()->check_ripup(element, trace, false), 181); // 4 * 50 / 1.1
 }
 
 TEST(MazeRipupResolverTest, RipupOfARoomBehindAShovedRoomOfTheSameNetIsRejected) {
@@ -491,6 +547,8 @@ TEST(MazeRipupResolverTest, RipupBehindAShovedRoomOfAnotherNetIsAllowed) {
     ASSERT_NE(previous_trace, nullptr);
     ASSERT_NE(next_trace, nullptr);
     ASSERT_FALSE(previous_trace->shares_net(next_trace));
+    add_fork(board.get(), geometry::planar::IntPoint(500, 500), -300, 300, 2);
+    add_fork(board.get(), geometry::planar::IntPoint(1000, 500), 300, 300, 2);
 
     MazeSearchAlgo algo(board.get(), nullptr);
     algo.set_control(make_control(1000, 1));

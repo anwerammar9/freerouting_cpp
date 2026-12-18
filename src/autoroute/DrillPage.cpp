@@ -1,5 +1,6 @@
 #include "autoroute/DrillPage.h"
 
+#include <cstdio>
 #include <optional>
 #include <utility>
 
@@ -22,55 +23,12 @@ using geometry::planar::Simplex;
 using geometry::planar::TileShape;
 
 /**
- * Calculates the intersection of the two convex tile shapes p_a and p_b.
- * In the common all-IntBox case this is exact box intersection; otherwise the
- * shapes are intersected as Simplices and the result is simplified to the
- * simplest physical representation. Mirrors the polymorphic Java
- * TileShape.intersection() for the shape combinations occurring in drill page
- * calculation.
- */
-std::unique_ptr<TileShape> tile_intersection(const TileShape& p_a, const TileShape& p_b)
-{
-    if (const auto* box_a = dynamic_cast<const IntBox*>(&p_a))
-    {
-        if (const auto* box_b = dynamic_cast<const IntBox*>(&p_b))
-        {
-            return std::make_unique<IntBox>(box_a->intersection(*box_b));
-        }
-    }
-    Simplex intersection = p_a.to_Simplex().intersection(p_b.to_Simplex());
-    return intersection.simplify();
-}
-
-/**
- * Returns true if the convex shape p_inner is geometrically contained in the
- * convex shape p_outer (every bounded corner of p_inner is inside p_outer).
- * Mirrors the Java TileShape.contains(TileShape) check used to avoid multiple
- * cutouts of equal obstacle shapes (vias with the same shape on all layers).
- */
-bool tile_contains(const TileShape& p_outer, const TileShape& p_inner)
-{
-    int corner_count = p_inner.border_line_count();
-    for (int i = 0; i < corner_count; ++i)
-    {
-        if (!p_inner.corner_is_bounded(i))
-        {
-            continue;
-        }
-        if (!p_outer.contains(p_inner.corner(i)))
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
-/**
  * Splits the convex base shape into convex pieces with the holes cut out.
  * Replicates the C++ PolylineArea::split_to_convex() algorithm, which is itself
  * a faithful port of the Java PolylineArea.splitToConvex() used by
- * DrillPage.getDrills(). Holes that cover a whole piece remove it (dimension < 2
- * pieces are dropped).
+ * DrillPage.getDrills(). The border is split first, then each (already
+ * convexified) hole piece is cut out of every remaining piece; pieces of
+ * dimension < 2 are dropped.
  */
 std::vector<std::unique_ptr<TileShape>> split_to_convex_with_holes(
     const TileShape& p_base, const std::vector<std::unique_ptr<TileShape>>& p_holes)
@@ -187,7 +145,7 @@ void DrillPage::reset()
 int64_t DrillPage::get_id() const
 {
     // Port of Java DrillPage.getId(): stable hash of shape and net number.
-    return 31 * shape.get_id() + net_no_;
+    return geometry::planar::to_java_int(31 * shape.get_id() + net_no_);
 }
 
 std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_engine,
@@ -197,7 +155,8 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
     {
         return {};
     }
-    if (!drills_.empty() && p_autoroute_engine->get_net_no() == net_no_)
+    // Java: drills == null || netNumber changed. An empty drill list is a calculated result.
+    if (drills_calculated_ && p_autoroute_engine->get_net_no() == net_no_)
     {
         std::vector<ExpansionDrill*> existing;
         existing.reserve(drills_.size());
@@ -210,6 +169,7 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
 
     net_no_ = p_autoroute_engine->get_net_no();
     drills_.clear();
+    drills_calculated_ = true;
 
     board::ShapeSearchTree* search_tree = p_autoroute_engine->get_autoroute_search_tree();
     if (search_tree == nullptr)
@@ -250,10 +210,10 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
         }
         // Avoid multiple cutouts for equal obstacle shapes (vias with the same
         // shape on all layers).
-        if (!tile_contains(*prev_obstacle_shape, *current_obstacle_shape))
+        if (!prev_obstacle_shape->contains(*current_obstacle_shape))
         {
             std::unique_ptr<TileShape> current_cutout_shape =
-                tile_intersection(*current_obstacle_shape, shape);
+                TileShape::intersection_of(*current_obstacle_shape, shape);
             if (current_cutout_shape != nullptr && current_cutout_shape->dimension() == 2)
             {
                 cutout_shapes.push_back(std::move(current_cutout_shape));
@@ -262,6 +222,13 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
         prev_obstacle_shape = current_obstacle_shape->clone();
     }
 
+    // Java DrillPage.getDrills():
+    //   PolylineArea shapeWithHoles = new PolylineArea(this.shape, holes);
+    //   TileShape[] drillShapes = shapeWithHoles.splitToConvex(...);
+    // The C++ TileShape hierarchy is separate from PolylineShape, so the
+    // equivalent PolylineArea split is reproduced by split_to_convex_with_holes
+    // (same border-first, then per hole piece cutout sequence as Java
+    // PolylineArea.splitToConvex()).
     std::vector<std::unique_ptr<TileShape>> drill_shapes =
         split_to_convex_with_holes(shape, cutout_shapes);
 
@@ -286,11 +253,8 @@ std::vector<ExpansionDrill*> DrillPage::get_drills(AutorouteEngine* p_autoroute_
             current_drill_location = current_drill_shape->centre_of_gravity().round();
         }
 
-        // Note (WP-9): the C++ autoroute room model is IntBox based. The exact
-        // drill shape is only needed for the drill location above; the
-        // ExpansionDrill stores its bounding box as a documented simplification.
         auto new_drill = std::make_unique<ExpansionDrill>(
-            current_drill_shape->bounding_box(), *current_drill_location,
+            *current_drill_shape, *current_drill_location,
             drill_first_layer, drill_last_layer);
         if (new_drill->calculate_expansion_rooms(p_autoroute_engine))
         {

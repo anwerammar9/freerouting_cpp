@@ -1,4 +1,5 @@
 #include "board/Trace.h"
+#include "board/ItemSelectionFilter.h"
 
 #include "board/BasicBoard.h"
 #include "board/ComponentObstacleArea.h"
@@ -6,6 +7,7 @@
 #include "board/Pin.h"
 #include "board/PolylineTrace.h"
 #include "board/ShapeSearchTree.h"
+#include "geometry/planar/Rational.h"
 #include "geometry/planar/IntOctagon.h"
 #include "board/ViaObstacleArea.h"
 #include "logger/FRLogger.h"
@@ -19,28 +21,6 @@
 
 namespace freerouting {
 namespace board {
-
-namespace {
-
-/**
- * Checks, whether the area shape of p_area contains p_point, accepting both
- * integer and float points.
- */
-bool area_contains_point(const geometry::planar::Area& p_area,
-                         const geometry::planar::Point& p_point)
-{
-    if (const auto* int_point = dynamic_cast<const geometry::planar::IntPoint*>(&p_point))
-    {
-        return p_area.contains(*int_point);
-    }
-    if (const auto* float_point = dynamic_cast<const geometry::planar::FloatPoint*>(&p_point))
-    {
-        return p_area.contains(*float_point);
-    }
-    return false;
-}
-
-} // namespace
 
 Trace::Trace(int p_layer, int p_half_width,
              const std::vector<int>& p_net_no_arr,
@@ -62,14 +42,10 @@ int Trace::get_compensated_half_width(const ShapeSearchTree& p_search_tree) cons
     return half_width_ + p_search_tree.clearance_compensation_value(get_clearance_class(), layer_);
 }
 
-std::string Trace::to_string() const
-{
-    return "Trace";
-}
-
 bool Trace::is_routable() const
 {
-    return get_fixed_state() != FixedState::USER_FIXED && !net_nos_.empty();
+    // Port of Java Trace.isRoutable(): !isUserFixed() && netCount() > 0.
+    return !is_user_fixed() && !net_nos_.empty();
 }
 
 ItemSet Trace::get_normal_contacts(const geometry::planar::Point& p_point, bool p_ignore_net) const
@@ -127,7 +103,7 @@ ItemSet Trace::get_normal_contacts(const geometry::planar::Point& p_point, bool 
         else if (const ConductionArea* curr_area = dynamic_cast<const ConductionArea*>(curr_item))
         {
             if (curr_area->get_area() != nullptr &&
-                area_contains_point(*curr_area->get_area(), p_point))
+                curr_area->get_area()->contains_point(p_point))
             {
                 result.insert(curr_item);
             }
@@ -349,6 +325,10 @@ std::shared_ptr<geometry::planar::Point> Trace::create_point_copy(const geometry
     {
         return std::make_shared<geometry::planar::IntPoint>(*int_point);
     }
+    if (const auto* rational_point = dynamic_cast<const geometry::planar::RationalPoint*>(&p_point))
+    {
+        return std::make_shared<geometry::planar::RationalPoint>(*rational_point);
+    }
     return std::make_shared<geometry::planar::FloatPoint>(p_point.to_float());
 }
 
@@ -408,6 +388,15 @@ std::vector<PolylineTrace*> Trace::split(const geometry::planar::IntOctagon* p_c
         return {poly_trace};
     }
     return {};
+}
+
+bool Trace::is_selected_by_filter(const ItemSelectionFilter& p_filter) const
+{
+    if (!is_selected_by_fixed_filter(p_filter))
+    {
+        return false;
+    }
+    return p_filter.is_selected(ItemSelectionFilter::SelectableChoices::TRACES);
 }
 
 } // namespace board

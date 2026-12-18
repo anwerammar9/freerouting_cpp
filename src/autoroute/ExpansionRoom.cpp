@@ -1,7 +1,9 @@
 #include "autoroute/ExpansionRoom.h"
+#include "autoroute/AutorouteEngine.h"
 #include "autoroute/ItemAutorouteInfo.h"
 #include "geometry/planar/FloatLine.h"
 #include "geometry/planar/IntBox.h"
+#include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/Simplex.h"
 #include "board/ConductionArea.h"
 #include "board/Item.h"
@@ -77,6 +79,11 @@ geometry::planar::IntBox CompleteExpansionRoom::get_shape() const
     return geometry::planar::IntBox::INFINITE;
 }
 
+const geometry::planar::TileShape& CompleteExpansionRoom::get_shape_tile() const
+{
+    return geometry::planar::IntBox::INFINITE;
+}
+
 void CompleteExpansionRoom::add_target_door(ExpansionDoor* p_door)
 {
     if (p_door)
@@ -85,19 +92,15 @@ void CompleteExpansionRoom::add_target_door(ExpansionDoor* p_door)
     }
 }
 
-CompleteFreeSpaceExpansionRoom::CompleteFreeSpaceExpansionRoom(int p_layer, int p_room_id, const geometry::planar::IntBox& p_shape)
-    : CompleteExpansionRoom(p_layer, p_room_id), shape_tile_(p_shape.to_Simplex())
-{
-}
-
-CompleteFreeSpaceExpansionRoom::CompleteFreeSpaceExpansionRoom(int p_layer, int p_room_id, const geometry::planar::Simplex& p_shape)
-    : CompleteExpansionRoom(p_layer, p_room_id), shape_tile_(p_shape)
+CompleteFreeSpaceExpansionRoom::CompleteFreeSpaceExpansionRoom(int p_layer, int p_room_id,
+    const geometry::planar::TileShape& p_shape)
+    : CompleteExpansionRoom(p_layer, p_room_id), shape_tile_(p_shape.clone())
 {
 }
 
 geometry::planar::IntBox CompleteFreeSpaceExpansionRoom::get_shape() const
 {
-    return shape_tile_.bounding_box();
+    return shape_tile_->bounding_box();
 }
 
 int CompleteFreeSpaceExpansionRoom::tree_shape_count(const datastructures::ShapeTree& p_tree) const
@@ -114,7 +117,7 @@ const geometry::planar::TileShape* CompleteFreeSpaceExpansionRoom::get_tree_shap
     {
         return nullptr;
     }
-    return &shape_tile_;
+    return shape_tile_.get();
 }
 
 void CompleteFreeSpaceExpansionRoom::set_search_tree_entries(
@@ -151,7 +154,7 @@ void CompleteFreeSpaceExpansionRoom::remove_from_tree(board::ShapeSearchTree& p_
 
 ObstacleExpansionRoom::ObstacleExpansionRoom(board::Item* p_item, int p_index_in_item, int p_layer, const geometry::planar::IntBox& p_shape)
     : CompleteExpansionRoom(p_layer, (p_item->get_id() << 10) | p_index_in_item),
-      item_(p_item), index_in_item_(p_index_in_item), shape_(p_shape), shape_tile_(p_shape.to_Simplex())
+      item_(p_item), index_in_item_(p_index_in_item), shape_(p_shape), shape_tile_(p_shape.clone())
 {
 }
 
@@ -165,13 +168,14 @@ ObstacleExpansionRoom::ObstacleExpansionRoom(board::Item* p_item, int p_index_in
         p_item->get_tree_shape(*p_shape_tree, p_index_in_item);
     if (exact_shape != nullptr)
     {
-        shape_tile_ = exact_shape->to_Simplex();
+        // Java ObstacleExpansionRoom.getShape() returns the item's tree shape itself.
+        shape_tile_ = exact_shape->clone();
     }
 }
 
-bool ObstacleExpansionRoom::create_overlap_door(ObstacleExpansionRoom* p_other)
+bool ObstacleExpansionRoom::create_overlap_door(ObstacleExpansionRoom* p_other, AutorouteEngine* p_autoroute_engine)
 {
-    if (p_other == nullptr || door_exists(p_other))
+    if (p_other == nullptr || p_autoroute_engine == nullptr || door_exists(p_other))
     {
         return false;
     }
@@ -197,7 +201,7 @@ bool ObstacleExpansionRoom::create_overlap_door(ObstacleExpansionRoom* p_other)
             return false;
         }
     }
-    auto* new_door = new ExpansionDoor(this, p_other, 2);
+    ExpansionDoor* new_door = p_autoroute_engine->own_door(std::make_unique<ExpansionDoor>(this, p_other, 2));
     add_door(new_door);
     p_other->add_door(new_door);
     return true;
@@ -205,9 +209,13 @@ bool ObstacleExpansionRoom::create_overlap_door(ObstacleExpansionRoom* p_other)
 
 void CompleteFreeSpaceExpansionRoom::calculate_target_doors(
     const datastructures::ShapeTree::TreeEntry& p_own_net_object, int p_net_no,
-    board::ShapeSearchTree* p_autoroute_tree)
+    board::ShapeSearchTree* p_autoroute_tree, AutorouteEngine* p_autoroute_engine)
 {
     set_net_dependent();
+    if (p_autoroute_engine == nullptr)
+    {
+        return;
+    }
 
     // C++ analogue of the Java `instanceof Connectable` guard: the C++
     // Connectable interface is a dead draft implemented by no real item, so a
@@ -227,18 +235,28 @@ void CompleteFreeSpaceExpansionRoom::calculate_target_doors(
     {
         return;
     }
-    const geometry::planar::TileShape* connection_shape =
-        current_item->get_tree_shape(*p_autoroute_tree, p_own_net_object.shape_index_in_object);
+    // Java parity: CompleteFreeSpaceExpansionRoom.calculateTargetDoors() tests the item's
+    // *trace connection shape* (getTraceConnectionShape), not its clearance compensated tree
+    // shape. For a DrillItem the connection shape is the degenerate box at its centre, so a
+    // target door exists only for a room whose exact TileShape really intersects the drill
+    // centre. Java intersects the exact room shape here (`this.getShape()`, a TileShape), so the
+    // C++ must use get_shape_tile() and NOT the IntBox bounding box of get_shape(): a pin centre
+    // can lie inside the bounding box but outside the room (e.g. cut off by a 45-degree border),
+    // and the bounding-box test then creates a bogus target door whose room does not contain the
+    // centre -- FoundConnectionLocator then reports an empty target shape and aborts the
+    // connection (T611c).
+    const std::shared_ptr<geometry::planar::TileShape> connection_shape =
+        current_item->get_trace_connection_shape(*p_autoroute_tree, p_own_net_object.shape_index_in_object);
     if (connection_shape == nullptr)
     {
         return;
     }
-    if (!get_shape().intersects(connection_shape->to_Simplex()))
+    if (!get_shape_tile().intersects(*connection_shape))
     {
         return;
     }
-    auto* new_target_door = new TargetItemExpansionDoor(
-        this, current_item, p_own_net_object.shape_index_in_object, p_autoroute_tree);
+    ExpansionDoor* new_target_door = p_autoroute_engine->own_door(std::make_unique<TargetItemExpansionDoor>(
+        this, current_item, p_own_net_object.shape_index_in_object, p_autoroute_tree));
     add_target_door(new_target_door);
 }
 
@@ -252,10 +270,45 @@ ExpansionDoor::ExpansionDoor(ExpansionRoom* p_first_room, ExpansionRoom* p_secon
 {
 }
 
+namespace {
+
+/**
+ * Java `firstRoom.getShape().intersection(secondRoom.getShape()).dimension()` on the exact room
+ * shapes. Octagon (and box) shapes intersect as IntOctagons in Java, and Java IntOctagon.dimension()
+ * is 0 or 1 for a degenerate octagon, while the C++ IntOctagon::dimension() reports every degenerate
+ * octagon as empty (01_MEMORY gotcha 15, T611e), so the Java rule is applied here.
+ */
+int java_intersection_dimension(const geometry::planar::TileShape& p_first,
+                                const geometry::planar::TileShape& p_second)
+{
+    namespace fp = geometry::planar;
+    const bool first_is_oct = dynamic_cast<const fp::IntOctagon*>(&p_first) != nullptr
+                              || dynamic_cast<const fp::IntBox*>(&p_first) != nullptr;
+    const bool second_is_oct = dynamic_cast<const fp::IntOctagon*>(&p_second) != nullptr
+                               || dynamic_cast<const fp::IntBox*>(&p_second) != nullptr;
+    if (first_is_oct && second_is_oct)
+    {
+        const fp::IntOctagon oct = p_first.bounding_octagon().intersection(p_second.bounding_octagon());
+        if (oct == fp::IntOctagon::EMPTY)
+        {
+            return -1;
+        }
+        if (oct.right > oct.left && oct.top > oct.bottom && oct.right_bottom > oct.left_top
+            && oct.right_top > oct.left_bottom)
+        {
+            return 2;
+        }
+        return (oct.right == oct.left && oct.top == oct.bottom) ? 0 : 1;
+    }
+    return fp::TileShape::intersection_of(p_first, p_second)->dimension();
+}
+
+} // namespace
+
 ExpansionDoor::ExpansionDoor(ExpansionRoom* p_first_room, ExpansionRoom* p_second_room)
     : first_room_(p_first_room)
     , second_room_(p_second_room)
-    , dimension_(p_first_room->get_shape().intersection(p_second_room->get_shape()).dimension())
+    , dimension_(java_intersection_dimension(p_first_room->get_shape_tile(), p_second_room->get_shape_tile()))
 {
 }
 
@@ -278,11 +331,18 @@ geometry::planar::IntBox ExpansionDoor::get_shape() const
 {
     if (!first_room_ || !second_room_)
         return geometry::planar::IntBox::EMPTY;
+    // The bounding box of the exact door shape (Java getShape().boundingBox()); the intersection
+    // of the room boxes is larger for octagon rooms.
+    return get_shape_tile()->bounding_box();
+}
 
-    geometry::planar::IntBox first_shape = first_room_->get_shape();
-    geometry::planar::IntBox second_shape = second_room_->get_shape();
+std::unique_ptr<geometry::planar::TileShape> ExpansionDoor::get_shape_tile() const
+{
+    namespace fp = geometry::planar;
+    if (!first_room_ || !second_room_)
+        return std::make_unique<fp::IntBox>(fp::IntBox::EMPTY);
 
-    return first_shape.intersection(second_shape);
+    return fp::TileShape::intersection_of(first_room_->get_shape_tile(), second_room_->get_shape_tile());
 }
 
 int ExpansionDoor::maze_search_element_count() const
@@ -313,60 +373,109 @@ int64_t ExpansionDoor::get_id() const
     // min/max ensures order-independence.
     const int64_t id1 = first_room_ != nullptr ? first_room_->get_room_id() : 0;
     const int64_t id2 = second_room_ != nullptr ? second_room_->get_room_id() : 0;
-    return std::min(id1, id2) * 31 + std::max(id1, id2);
+    return geometry::planar::to_java_int(std::min(id1, id2) * 31 + std::max(id1, id2));
 }
 
 void ExpansionDoor::allocate_sections(int p_count)
 {
-    section_arr_.resize(p_count);
+    // Java allocateSections: keep the sections when the count is unchanged, otherwise start
+    // with fresh ones.
+    if (static_cast<int>(section_arr_.size()) == p_count)
+    {
+        return;
+    }
+    section_arr_.assign(static_cast<size_t>(p_count), MazeSearchElement());
+}
+
+std::optional<geometry::planar::FloatLine> ExpansionDoor::calc_door_line_segment(
+    const geometry::planar::TileShape& p_door_shape) const
+{
+    // Port of Java ExpansionDoor.calcDoorLineSegment: a diagonal of the 2-dimensional door shape,
+    // which represents the restraint line between the shapes of the two rooms.
+    const geometry::planar::TileShape& first_room_shape = first_room_->get_shape_tile();
+    const geometry::planar::TileShape& second_room_shape = second_room_->get_shape_tile();
+    std::unique_ptr<geometry::planar::Point> first_corner;
+    std::unique_ptr<geometry::planar::Point> second_corner;
+    const int corner_count = p_door_shape.border_line_count();
+    for (int i = 0; i < corner_count; i++)
+    {
+        // exact like Java: a rounded corner may move into a room, which loses the door diagonal
+        std::unique_ptr<geometry::planar::Point> current_corner = p_door_shape.corner_exact(i);
+        if (!first_room_shape.contains_inside(*current_corner) && !second_room_shape.contains_inside(*current_corner))
+        {
+            // current_corner is on the border of both room shapes.
+            if (first_corner == nullptr)
+            {
+                first_corner = std::move(current_corner);
+            }
+            else if (!first_corner->equals(current_corner.get()))
+            {
+                second_corner = std::move(current_corner);
+                break;
+            }
+        }
+    }
+    if (first_corner == nullptr || second_corner == nullptr)
+    {
+        return std::nullopt;
+    }
+    return geometry::planar::FloatLine(first_corner->to_float(), second_corner->to_float());
 }
 
 std::vector<geometry::planar::FloatLine> ExpansionDoor::get_section_segments(double p_offset)
 {
-    double offset = p_offset + 2;
-
-    geometry::planar::IntBox door_shape = get_shape();
-    if (door_shape == geometry::planar::IntBox::EMPTY)
+    // Port of Java ExpansionDoor.getSectionSegments.
+    namespace fp = geometry::planar;
+    const double offset = p_offset + AutorouteEngine::TRACE_WIDTH_TOLERANCE;
+    if (!first_room_ || !second_room_)
     {
         return {};
     }
-
-    const double c_max_door_section_width = 10 * offset;
-
+    const std::unique_ptr<fp::TileShape> door_shape = get_shape_tile();
+    // Java TileShape.isEmpty(): a degenerate octagon is a 1-dimensional door (gotcha 15).
+    if (geometry::planar::java_is_empty(*door_shape))
+    {
+        return {};
+    }
+    fp::FloatLine door_line_segment(fp::FloatPoint(0, 0), fp::FloatPoint(0, 0));
+    fp::FloatLine shrinked_line_segment = door_line_segment;
     if (dimension_ == 1)
     {
-        int64_t dx = door_shape.ur.x - door_shape.ll.x;
-        int64_t dy = door_shape.ur.y - door_shape.ll.y;
-        int64_t length = std::sqrt(dx * dx + dy * dy);
-        int section_count = static_cast<int>(length / c_max_door_section_width) + 1;
-
-        allocate_sections(section_count);
-
-        std::vector<geometry::planar::FloatLine> result;
-        for (int i = 0; i < section_count; ++i)
+        // Java TileShape.diagonalCornerSegment (without its isEmpty check, done above).
+        door_line_segment =
+            fp::FloatLine(door_shape->corner_approx(0), door_shape->corner_approx(door_shape->border_line_count() / 2));
+        shrinked_line_segment = door_line_segment.shrink_segment(offset);
+    }
+    else if (dimension_ == 2 && dynamic_cast<CompleteFreeSpaceExpansionRoom*>(first_room_) != nullptr
+             && dynamic_cast<CompleteFreeSpaceExpansionRoom*>(second_room_) != nullptr)
+    {
+        // Overlapping doors at a corner possible in case of 90- or 45-degree routing.
+        // In case of freeangle routing the corners are cut off.
+        const std::optional<fp::FloatLine> calculated = calc_door_line_segment(*door_shape);
+        if (!calculated.has_value())
         {
-            double t1 = static_cast<double>(i) / section_count;
-            double t2 = static_cast<double>(i + 1) / section_count;
-
-            geometry::planar::FloatPoint a(door_shape.ll.x + dx * t1, door_shape.ll.y + dy * t1);
-            geometry::planar::FloatPoint b(door_shape.ll.x + dx * t2, door_shape.ll.y + dy * t2);
-
-            result.emplace_back(a, b);
+            // CompleteFreeSpaceExpansionRoom inside other room
+            return {};
         }
-        return result;
+        door_line_segment = *calculated;
+        if (door_line_segment.b().distance_square(door_line_segment.a()) < 4 * offset * offset)
+        {
+            // door is small, 2 dimensional small doors are not yet expanded.
+            return {};
+        }
+        shrinked_line_segment = door_line_segment.shrink_segment(offset);
     }
     else
     {
-        int section_count = 1;
-        allocate_sections(section_count);
-
-        geometry::planar::FloatPoint center = geometry::planar::FloatPoint((door_shape.ll.x + door_shape.ur.x) / 2.0,
-                                         (door_shape.ll.y + door_shape.ur.y) / 2.0);
-
-        std::vector<geometry::planar::FloatLine> result;
-        result.emplace_back(center, center);
-        return result;
+        const fp::FloatPoint gravity_point = door_shape->centre_of_gravity();
+        door_line_segment = fp::FloatLine(gravity_point, gravity_point);
+        shrinked_line_segment = door_line_segment;
     }
+    const double max_door_section_width = 10 * offset;
+    const int section_count =
+        static_cast<int>(door_line_segment.b().distance(door_line_segment.a()) / max_door_section_width) + 1;
+    allocate_sections(section_count);
+    return shrinked_line_segment.divide_segment_into_sections(section_count);
 }
 
 IncompleteExpansionRoom::IncompleteExpansionRoom(ExpansionRoom* p_source_room, int p_layer, const geometry::planar::IntBox& p_shape)
@@ -431,28 +540,29 @@ bool IncompleteExpansionRoom::remove_door(ExpandableObject* p_door)
 }
 
 IncompleteFreeSpaceExpansionRoom::IncompleteFreeSpaceExpansionRoom(ExpansionRoom* p_source_room, int p_layer, const geometry::planar::IntBox& p_shape)
-    : IncompleteExpansionRoom(p_source_room, p_layer, p_shape), shape_tile_(p_shape.to_Simplex()),
-      contained_shape_tile_(p_shape.to_Simplex())
+    : IncompleteExpansionRoom(p_source_room, p_layer, p_shape), shape_tile_(p_shape.clone()),
+      contained_shape_tile_(p_shape.clone())
 {
 }
 
 IncompleteFreeSpaceExpansionRoom::IncompleteFreeSpaceExpansionRoom(ExpansionRoom* p_source_room, int p_layer,
-    const geometry::planar::Simplex& p_shape, const geometry::planar::Simplex& p_contained_shape)
-    : IncompleteExpansionRoom(p_source_room, p_layer, p_shape.bounding_box()), shape_tile_(p_shape),
-      contained_shape_tile_(p_contained_shape)
+    const geometry::planar::TileShape& p_shape, const geometry::planar::TileShape& p_contained_shape)
+    : IncompleteExpansionRoom(p_source_room, p_layer, p_shape.bounding_box()), shape_tile_(p_shape.clone()),
+      contained_shape_tile_(p_contained_shape.clone())
 {
 }
 
 IncompleteFreeSpaceExpansionRoom::IncompleteFreeSpaceExpansionRoom(ExpansionRoom* p_source_room, int p_layer,
-    WholePlaneShapeTag, const geometry::planar::Simplex& p_contained_shape)
+    WholePlaneShapeTag, const geometry::planar::TileShape& p_contained_shape)
     : IncompleteExpansionRoom(p_source_room, p_layer, geometry::planar::IntBox::EMPTY),
-      shape_tile_(geometry::planar::Simplex::EMPTY), contained_shape_tile_(p_contained_shape), whole_plane_(true)
+      shape_tile_(geometry::planar::Simplex::EMPTY.clone()), contained_shape_tile_(p_contained_shape.clone()),
+      whole_plane_(true)
 {
 }
 
 geometry::planar::IntBox IncompleteFreeSpaceExpansionRoom::get_shape() const
 {
-    return shape_tile_.bounding_box();
+    return shape_tile_->bounding_box();
 }
 
 TargetItemExpansionDoor::TargetItemExpansionDoor(CompleteExpansionRoom* p_room, board::Item* p_item, int p_tree_entry_no,
@@ -466,8 +576,13 @@ TargetItemExpansionDoor::TargetItemExpansionDoor(CompleteExpansionRoom* p_room, 
         const geometry::planar::TileShape* item_shape = p_item->get_tree_shape(*p_tree, p_tree_entry_no);
         if (item_shape != nullptr)
         {
-            shape_ = p_room->get_shape().intersection(item_shape->bounding_box());
+            shape_tile_ = geometry::planar::TileShape::intersection_of(*item_shape, p_room->get_shape_tile());
+            shape_ = shape_tile_->bounding_box();
         }
+    }
+    if (!shape_tile_)
+    {
+        shape_tile_ = std::make_unique<geometry::planar::IntBox>(shape_);
     }
     // A target door has exactly one maze search element, which the Java
     // TargetItemExpansionDoor creates in its constructor. The C++ door stores
@@ -505,7 +620,7 @@ int64_t TargetItemExpansionDoor::get_id() const
     // room id.
     const int64_t item_id = item != nullptr ? item->get_id() : 0;
     const int room_id = room_ != nullptr ? room_->get_room_id() : 0;
-    return 31 * item_id + room_id;
+    return geometry::planar::to_java_int(31 * item_id + room_id);
 }
 
 bool TargetItemExpansionDoor::is_destination_door() const

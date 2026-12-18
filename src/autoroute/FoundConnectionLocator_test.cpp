@@ -19,6 +19,7 @@
 #include "board/ShapeSearchTree.h"
 #include "geometry/planar/FloatLine.h"
 #include "geometry/planar/IntBox.h"
+#include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/Point.h"
 #include "geometry/planar/Polyline.h"
 #include "rules/BoardRules.h"
@@ -434,6 +435,33 @@ TEST(FoundConnectionLocatorTest, AdjustStartCornerStaysInsideTheRoom)
     }
 }
 
+TEST(FoundConnectionLocatorTest, AdjustStartCornerMovesOntoARoomShrunkToALine)
+{
+    // Octagon rooms of height 100 around y == 470; the start trace runs on y == 500. Shrunk by
+    // the trace half width 50 the start room is the line y == 470. Java IntOctagon.isEmpty() is
+    // false for that line, so adjustStartCorner moves the start onto it. The C++ is_empty() took
+    // the degenerate octagon for empty and kept the start (gotcha 15, Issue508 net 43, T611f).
+    MazeFixture fixture;
+    fixture.start_room.set_shape_tile(fp::IntBox(0, 420, 400, 520).to_IntOctagon());
+    fixture.middle_room.set_shape_tile(fp::IntBox(400, 420, 600, 520).to_IntOctagon());
+    fixture.dest_room.set_shape_tile(fp::IntBox(600, 420, 1000, 520).to_IntOctagon());
+    ASSERT_TRUE(fixture.build());
+    fr::autoroute::AutorouteControl control = make_control();
+
+    std::unique_ptr<fr::autoroute::FoundConnectionLocator> locator =
+        fr::autoroute::FoundConnectionLocator::get_instance(&fixture.result, control, fixture.tree.get(),
+            fr::board::AngleRestriction::FORTYFIVE_DEGREE);
+
+    ASSERT_NE(locator, nullptr);
+    ASSERT_TRUE(locator->is_valid());
+    const auto& trace = locator->connection_items.front();
+    ASSERT_GE(trace.corners.size(), 2u);
+    // The locator starts at the destination trace end (800, 500) and moves straight onto the
+    // centre line; without the adjustment the next corner is the diagonal one (770, 470).
+    EXPECT_EQ(trace.corners[0], fp::IntPoint(800, 500));
+    EXPECT_EQ(trace.corners[1], fp::IntPoint(800, 470));
+}
+
 TEST(FoundConnectionLocatorTest, BacktrackCollectsRippedObstacleRooms)
 {
     // A ripped obstacle room on the backtrack path is reported through the
@@ -544,4 +572,81 @@ TEST(FoundConnectionLocatorTest, BacktrackSectionNumberIsClampedToTheDoorSection
     ASSERT_EQ(locator->backtrack_array().size(), 2u);
     EXPECT_EQ(locator->backtrack_array()[1].section_no_of_door, 0);
     EXPECT_EQ(locator->backtrack_array()[1].door, static_cast<fr::autoroute::ExpandableObject*>(&door1));
+}
+// Java FoundConnectionLocator45Degree.calcHorizontalFirstToDoor takes the diagonal corner segment of
+// the exact door shape. For a 45 degree door between two octagon rooms the bounding box has the
+// other diagonal, which flips the decision (T611f).
+TEST(FoundConnectionLocator45DegreeTest, HorizontalFirstUsesTheExactDiagonalDoorShape)
+{
+    namespace fp = fr::geometry::planar;
+    // Both rooms fill the box (0,0)..(10,10) on one side of the line x + y = 10.
+    fr::autoroute::CompleteFreeSpaceExpansionRoom lower_room(0, 1, fp::IntOctagon(0, 0, 10, 10, -10, 10, 0, 10));
+    fr::autoroute::CompleteFreeSpaceExpansionRoom upper_room(0, 2, fp::IntOctagon(0, 0, 10, 10, -10, 10, 10, 20));
+    fr::autoroute::ExpansionDoor door(&lower_room, &upper_room);
+    ASSERT_EQ(door.get_dimension(), 1);
+
+    // The door runs from (0,10) to (10,0): a left diagonal, so a move with |dx| > |dy| in the same
+    // sign starts horizontally.
+    EXPECT_TRUE(fr::autoroute::FoundConnectionLocator45Degree::calc_horizontal_first_to_door(
+        &door, fp::FloatPoint(0, 0), fp::FloatPoint(3, 1)));
+    EXPECT_FALSE(fr::autoroute::FoundConnectionLocator45Degree::calc_horizontal_first_from_door(
+        &door, fp::FloatPoint(0, 0), fp::FloatPoint(3, 1)));
+}
+
+namespace {
+
+/** Returns scripted corner lists and records previous_from_point_ at every call. */
+class ScriptedLocator : public fr::autoroute::FoundConnectionLocator
+{
+public:
+    explicit ScriptedLocator(const fr::autoroute::AutorouteControl& p_control)
+    {
+        ctrl_ = &p_control;
+        current_from_point_ = fp::FloatPoint(0, 0);
+        previous_from_point_ = current_from_point_;
+    }
+
+    std::vector<NextCorner> calculate_next_trace_corners() override
+    {
+        previous_at_call.push_back(previous_from_point_);
+        if (next_ >= script.size())
+        {
+            return {};
+        }
+        return script[next_++];
+    }
+
+    ResultItem next_trace() { return calculate_next_trace(false, true); }
+
+    std::vector<std::vector<NextCorner>> script;
+    std::vector<fp::FloatPoint> previous_at_call;
+
+private:
+    size_t next_ = 0;
+};
+
+} // namespace
+
+TEST(FoundConnectionLocatorTest, NextCornersAreSkippedOnlyWhenTheyAreTheCurrentFromPointItself)
+{
+    // Java calculateNextTrace compares the corners with `!=` (references): the any angle locator
+    // returns this.currentFromPoint itself for a passed door, which is skipped, but a new corner
+    // with the coordinates of the current point is appended and moves previousFromPoint, which
+    // the scalar products of FoundConnectionLocatorAnyAngle read.
+    fr::autoroute::AutorouteControl control = make_control();
+    ScriptedLocator locator(control);
+    using NextCorner = fr::autoroute::FoundConnectionLocator::NextCorner;
+    locator.script = {{NextCorner{fp::FloatPoint(10, 0)}},
+                      {NextCorner{fp::FloatPoint(10, 0), true}},
+                      {NextCorner{fp::FloatPoint(10, 0)}}};
+
+    const fr::autoroute::FoundConnectionLocator::ResultItem trace = locator.next_trace();
+
+    ASSERT_EQ(locator.previous_at_call.size(), 4u);
+    EXPECT_EQ(locator.previous_at_call[1], fp::FloatPoint(0, 0));
+    EXPECT_EQ(locator.previous_at_call[2], fp::FloatPoint(0, 0)); // the current point itself: skipped
+    EXPECT_EQ(locator.previous_at_call[3], fp::FloatPoint(10, 0)); // same coordinates, new corner
+    ASSERT_EQ(trace.corners.size(), 2u);
+    EXPECT_EQ(trace.corners[0], fp::IntPoint(0, 0));
+    EXPECT_EQ(trace.corners[1], fp::IntPoint(10, 0));
 }

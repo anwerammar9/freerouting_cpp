@@ -67,27 +67,28 @@ std::string class_simple_name(const board::Item* p_item)
  * minimal enlargement (split between the two compensation values) at which the
  * enlarged shapes still intersect.
  */
-double calculate_clearance_between_two_shapes(const planar::IntOctagon& p_shape1,
-                                              const planar::IntOctagon& p_shape2,
+double calculate_clearance_between_two_shapes(const planar::TileShape& p_shape1,
+                                              const planar::TileShape& p_shape2,
                                               double p_minimum_clearance,
                                               int p_cl_comp1,
                                               int p_cl_comp2)
 {
-    if (p_shape1.to_Simplex().intersection(p_shape2.to_Simplex()).dimension() == 2)
+    // Port of Java Item.calculateClearanceBetweenTwoShapes (bisection on the enlargement).
+    if (planar::TileShape::intersection_of(p_shape1, p_shape2)->dimension() == 2)
     {
         return 0.0;
     }
     double low = 0.0;
     double high = p_minimum_clearance;
-    double sum_comp = p_cl_comp1 + p_cl_comp2;
-    double factor1 = (sum_comp > 0) ? (static_cast<double>(p_cl_comp1) / sum_comp) : 0.5;
-    double factor2 = (sum_comp > 0) ? (static_cast<double>(p_cl_comp2) / sum_comp) : 0.5;
+    const double sum_comp = p_cl_comp1 + p_cl_comp2;
+    const double factor1 = (sum_comp > 0) ? (static_cast<double>(p_cl_comp1) / sum_comp) : 0.5;
+    const double factor2 = (sum_comp > 0) ? (static_cast<double>(p_cl_comp2) / sum_comp) : 0.5;
     for (int iter = 0; iter < 16; ++iter)
     {
-        double mid = (low + high) * 0.5;
-        planar::Simplex s1 = p_shape1.offset(mid * factor1).to_Simplex();
-        planar::Simplex s2 = p_shape2.offset(mid * factor2).to_Simplex();
-        if (s1.intersection(s2).dimension() == 2)
+        const double mid = (low + high) * 0.5;
+        const std::unique_ptr<planar::TileShape> s1 = p_shape1.enlarge(mid * factor1);
+        const std::unique_ptr<planar::TileShape> s2 = p_shape2.enlarge(mid * factor2);
+        if (planar::TileShape::intersection_of(*s1, *s2)->dimension() == 2)
         {
             high = mid;
         }
@@ -158,12 +159,17 @@ std::vector<std::shared_ptr<ClearanceViolation>>
 
     for (int i = 0; i < p_item->tile_shape_count(); ++i)
     {
-        planar::IntOctagon current_tile_shape = p_item->get_tile_shape(i);
+        // Java Item.clearanceViolations works on the exact tile shapes of the default tree.
+        const planar::TileShape* current_tile_shape = p_item->get_tile_shape(i);
+        if (current_tile_shape == nullptr)
+        {
+            continue;
+        }
         int curr_layer = p_item->shape_layer(i);
 
         std::vector<board::ShapeSearchTree::TreeEntry> overlapping_items =
             default_tree->overlapping_tree_entries_with_clearance(
-                current_tile_shape, curr_layer, {}, p_item->get_clearance_class());
+                *current_tile_shape, curr_layer, {}, p_item->get_clearance_class());
 
         for (const auto& current_entry : overlapping_items)
         {
@@ -205,7 +211,8 @@ std::vector<std::shared_ptr<ClearanceViolation>>
                 }
             }
 
-            // Pins whose pad protrudes outside the board outline must stay obstacles.
+            // Java: a pin pad completely inside the board outline is not reported against it
+            // (outlineContainsTileShape); a pad protruding outside stays an obstacle.
             bool this_is_outline =
                 dynamic_cast<board::BoardOutline*>(p_item) != nullptr && current_item->is_pin();
             bool other_is_outline =
@@ -215,20 +222,21 @@ std::vector<std::shared_ptr<ClearanceViolation>>
                 board::BoardOutline* outline = this_is_outline
                     ? static_cast<board::BoardOutline*>(p_item)
                     : static_cast<board::BoardOutline*>(current_item);
-                planar::IntOctagon pin_tile_shape = this_is_outline
+                const planar::TileShape* pin_tile_shape = this_is_outline
                     ? current_item->get_tile_shape(current_entry.shape_index_in_object)
                     : current_tile_shape;
-                // C++ only (no counterpart in Java DesignRulesChecker): a pin pad
-                // completely inside the outline is not reported against it.
-                bool inside_outline = true;
-                const int corner_count = pin_tile_shape.border_line_count();
-                for (int ci = 0; inside_outline && ci < corner_count; ++ci)
+                if (pin_tile_shape != nullptr)
                 {
-                    inside_outline = outline->contains(pin_tile_shape.corner(ci));
-                }
-                if (inside_outline)
-                {
-                    is_obstacle = false;
+                    bool inside_outline = true;
+                    const int corner_count = pin_tile_shape->border_line_count();
+                    for (int ci = 0; inside_outline && ci < corner_count; ++ci)
+                    {
+                        inside_outline = outline->contains(pin_tile_shape->corner(ci));
+                    }
+                    if (inside_outline)
+                    {
+                        is_obstacle = false;
+                    }
                 }
             }
 
@@ -238,10 +246,11 @@ std::vector<std::shared_ptr<ClearanceViolation>>
             }
 
             // Get the two shapes the clearance is calculated between.
-            planar::IntOctagon shape1 = current_tile_shape;
-            planar::IntOctagon shape2 = current_item->get_tile_shape(current_entry.shape_index_in_object);
-            if (shape1.is_empty() || shape2.is_empty())
+            const planar::TileShape* shape1 = current_tile_shape;
+            const planar::TileShape* shape2 = current_item->get_tile_shape(current_entry.shape_index_in_object);
+            if (shape1 == nullptr || shape2 == nullptr)
             {
+                logger::FRLogger::instance().warn("Item.clearanceViolations: unexpected null shape");
                 continue;
             }
 
@@ -266,19 +275,21 @@ std::vector<std::shared_ptr<ClearanceViolation>>
                 cl_comp2 = static_cast<int>(std::round(minimum_clearance - cl_comp1));
             }
 
-            planar::IntOctagon enlarged_shape1 = (cl_comp1 > 0) ? shape1.offset(cl_comp1) : shape1;
-            planar::IntOctagon enlarged_shape2 = (cl_comp2 > 0) ? shape2.offset(cl_comp2) : shape2;
-            planar::Simplex s_intersection =
-                enlarged_shape1.to_Simplex().intersection(enlarged_shape2.to_Simplex());
-            if (s_intersection.dimension() == 2)
+            const std::unique_ptr<planar::TileShape> enlarged_shape1 =
+                (cl_comp1 > 0) ? shape1->enlarge(cl_comp1) : shape1->clone();
+            const std::unique_ptr<planar::TileShape> enlarged_shape2 =
+                (cl_comp2 > 0) ? shape2->enlarge(cl_comp2) : shape2->clone();
+            std::unique_ptr<planar::TileShape> intersection =
+                planar::TileShape::intersection_of(*enlarged_shape1, *enlarged_shape2);
+            if (intersection->dimension() == 2)
             {
                 double actual_clearance = calculate_clearance_between_two_shapes(
-                    shape1, shape2, minimum_clearance, cl_comp1, cl_comp2);
+                    *shape1, *shape2, minimum_clearance, cl_comp1, cl_comp2);
 
                 result.push_back(std::make_shared<ClearanceViolation>(
                     p_item,
                     current_item,
-                    std::make_shared<planar::Simplex>(s_intersection),
+                    std::shared_ptr<planar::TileShape>(std::move(intersection)),
                     curr_layer,
                     minimum_clearance,
                     actual_clearance));
@@ -489,7 +500,7 @@ std::unique_ptr<DrcReport> DesignRulesChecker::generate_report(const std::string
 
     // Get all clearance violations
     auto violations = get_all_clearance_violations();
-    logger::FRLogger::instance().trace("DRC check started: total_clearance_violations="
+    FR_TRACE("DRC check started: total_clearance_violations="
         + std::to_string(violations.size()) + ", coordinate_unit=" + p_coordinate_unit
         + ", source_file=" + p_source_file);
 
@@ -498,13 +509,13 @@ std::unique_ptr<DrcReport> DesignRulesChecker::generate_report(const std::string
         auto drc_violation = convert_to_drc_violation(violation.get(), p_coordinate_unit);
         report->add_violation(drc_violation);
 
-        logger::FRLogger::instance().trace("DRC violation: type=clearance, layer="
+        FR_TRACE("DRC violation: type=clearance, layer="
             + std::to_string(violation->get_layer()));
     }
 
     // Get all unconnected items
     auto unconnected_items = get_all_unconnected_items();
-    logger::FRLogger::instance().trace("Unconnected items found: count="
+    FR_TRACE("Unconnected items found: count="
         + std::to_string(unconnected_items.size()));
 
     for (const UnconnectedItems& unconnected_item : unconnected_items)
@@ -536,7 +547,7 @@ std::unique_ptr<DrcReport> DesignRulesChecker::generate_report(const std::string
         }
     }
 
-    logger::FRLogger::instance().trace("DRC check completed: total_violations="
+    FR_TRACE("DRC check completed: total_violations="
         + std::to_string(report->violations.size()) + ", total_unconnected="
         + std::to_string(report->unconnected_items.size()) + ", total_zone_islands="
         + std::to_string(zone_violations.size()));
@@ -795,13 +806,12 @@ double DesignRulesChecker::convert_coordinate(double p_board_coordinate,
 {
     board::Communication* comm = (routing_board_ != nullptr) ? routing_board_->communication() : nullptr;
     board::Unit board_unit = (comm != nullptr) ? comm->get_unit() : board::Unit::MIL;
-    int resolution = (comm != nullptr) ? comm->get_resolution() : 1;
 
-    // Board coordinates are stored in the resolved native DSN units; multiply
-    // with the same factor used by BoardStatistics to obtain mm.
-    double mm_per_board_unit =
-        board::UnitHelper::scale(1.0, board_unit, board::Unit::MM) / (resolution > 0 ? resolution : 1);
-    double mm = p_board_coordinate * mm_per_board_unit;
+    // Java: coordinateTransform.boardToDsn(boardCoordinate) = value / scaleFactor (the DSN value in
+    // the board's unit), then Unit.scale to the target unit. The order of the operations decides the
+    // last bit, which shows in the report's two-decimal positions.
+    const double scale_factor = (comm != nullptr) ? comm->get_transform_scale_factor() : 1.0;
+    const double dsn_coordinate = p_board_coordinate / scale_factor;
 
     board::Unit target_unit;
     if (p_coordinate_unit == "mm")
@@ -824,7 +834,11 @@ double DesignRulesChecker::convert_coordinate(double p_board_coordinate,
     {
         target_unit = board_unit;
     }
-    return board::UnitHelper::scale(mm, board::Unit::MM, target_unit);
+    if (target_unit != board_unit)
+    {
+        return board::UnitHelper::scale(dsn_coordinate, board_unit, target_unit);
+    }
+    return dsn_coordinate;
 }
 
 double DesignRulesChecker::get_resolution_mm() const
@@ -887,7 +901,7 @@ void DesignRulesChecker::calculate_all_incompletes()
         }
         max_connections += std::max(0, endpoint_count - 1);
     }
-    logger::FRLogger::instance().trace("Calculated maxConnections=" + std::to_string(max_connections)
+    FR_TRACE("Calculated maxConnections=" + std::to_string(max_connections)
         + ", total_items=" + std::to_string(total_items) + ", netCount="
         + std::to_string(max_net_no));
 
@@ -927,7 +941,7 @@ int DesignRulesChecker::get_incomplete_count()
     {
         result += net_incompletes->count();
     }
-    logger::FRLogger::instance().trace("Total incomplete count: " + std::to_string(result));
+    FR_TRACE("Total incomplete count: " + std::to_string(result));
     return result;
 }
 

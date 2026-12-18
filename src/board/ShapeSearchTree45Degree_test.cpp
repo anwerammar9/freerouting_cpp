@@ -9,11 +9,14 @@
 
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <variant>
 #include <vector>
 
+#include "board/ConductionArea.h"
+#include "board/Pin.h"
 #include "board/RoutingBoard.h"
 #include "board/SearchTreeManager.h"
 #include "designforms/specctra/DsnReader.h"
@@ -130,6 +133,52 @@ TEST(ShapeSearchTree45DegreeTest, CompleteShapeMatchesJavaOnIssue026)
         EXPECT_EQ(expected[i], actual[i]) << "line " << i;
     }
 }
+
+// T610a: Java divides large areas into tree sections, and ObstacleArea.tileShapeCount() counts these sections. The C++
+// counted the undivided shapes, so a copper area had contacts only in its first section (Issue153: 1 of 120). The
+// expected files come from a throwaway Java program on the 2.1 jar (all pins and conduction areas after loading).
+class AreaContactsTest : public ::testing::TestWithParam<const char*>
+{
+};
+
+TEST_P(AreaContactsTest, ContactsAndConnectedSetsMatchJava)
+{
+    const std::string name = GetParam();
+    const std::unique_ptr<RoutingBoard> board = load_board(name + ".dsn");
+    ASSERT_NE(nullptr, board);
+    std::map<int, std::string> lines;
+    for (Item* item : board->get_items())
+    {
+        const auto* area = dynamic_cast<const ConductionArea*>(item);
+        if (area == nullptr && dynamic_cast<const Pin*>(item) == nullptr)
+        {
+            continue;
+        }
+        const int net = item->net_count() > 0 ? item->get_net_no(0) : 0;
+        std::ostringstream out;
+        out << (area != nullptr ? "area" : "pin") << " id=" << item->get_id() << " net=" << net
+            << " layer=" << item->first_layer() << " contacts=" << item->get_normal_contacts().size()
+            << " conn=" << item->get_connected_set(net).size()
+            << " unconn=" << (net > 0 ? static_cast<int>(item->get_unconnected_set(net).size()) : -1);
+        if (area != nullptr)
+        {
+            out << " tiles=" << area->tile_shape_count();
+        }
+        lines[item->get_id()] = out.str();
+    }
+    std::ifstream expected(std::string(FREEROUTING_TEST_DATA_DIR) + "/expected/area_contacts/" + name + ".txt");
+    ASSERT_TRUE(expected.is_open());
+    auto actual = lines.begin();
+    for (std::string line; std::getline(expected, line); ++actual)
+    {
+        ASSERT_NE(lines.end(), actual);
+        EXPECT_EQ(line, actual->second);
+    }
+    EXPECT_EQ(lines.end(), actual);
+}
+
+INSTANTIATE_TEST_SUITE_P(Boards, AreaContactsTest,
+                         ::testing::Values("Issue153-wavefolder", "Issue367-Charger", "Issue163-pic_programmer"));
 
 } // namespace
 } // namespace freerouting::board

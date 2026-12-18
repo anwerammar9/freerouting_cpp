@@ -1,9 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <memory>
+#include <optional>
 #include <string>
 #include <tuple>
 
+#include "geometry/planar/FloatLine.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/Point.h"
@@ -349,6 +352,152 @@ INSTANTIATE_TEST_SUITE_P(AllTileKinds, TileShapeCutoutTest,
             + tile_kind_name(std::get<1>(p_info.param));
     });
 
+
+// Java TileShape.nearestBorderPoint returns the exact foot on the border line,
+// so containsOnBorderLineNo finds that line. The rounded C++ foot of a diagonal
+// border line was off the line and the lookup returned -1.
+TEST(TileShapeNearestBorderPointTest, FootOnADiagonalBorderIsOnThatBorderLine)
+{
+    // the box (0,0)-(100,100) with the lower left corner cut along x + y = 40
+    const IntOctagon octagon = IntOctagon(0, 0, 100, 100, -60, 60, 40, 160).normalize();
+    const TileShape& shape = octagon;
+    const IntPoint from(10, 15); // outside, nearest to the cut; foot (17.5, 22.5)
+    const std::unique_ptr<Point> foot = shape.nearest_border_point(from);
+    ASSERT_NE(nullptr, foot);
+    EXPECT_NEAR(17.5, foot->to_float().x, kTolerance);
+    EXPECT_NEAR(22.5, foot->to_float().y, kTolerance);
+    const int line_no = shape.contains_on_border_line_no(*foot);
+    ASSERT_GE(line_no, 0);
+    const IntVector dir = shape.border_line(line_no).direction();
+    EXPECT_EQ(std::abs(dir.x), std::abs(dir.y));
+    EXPECT_NE(0, dir.x);
+}
+
+// Java TileShape.nearestRelativeOutsideLocations, values from the 2.1.0 jar. The Java insertion
+// loop copies slot j into every later slot instead of shifting, so later slots repeat a value.
+TEST(TileShapeNearestRelativeOutsideLocationsTest, BoxMatchesJava)
+{
+    const IntBox box(0, 0, 100, 100);
+    const std::vector<FloatPoint> result = box.nearest_relative_outside_locations(IntBox(80, 40, 120, 60), 4);
+    ASSERT_EQ(result.size(), 4u);
+    EXPECT_DOUBLE_EQ(result[0].x, 20.0);
+    EXPECT_DOUBLE_EQ(result[0].y, 0.0);
+    for (size_t i = 1; i < result.size(); ++i)
+    {
+        EXPECT_DOUBLE_EQ(result[i].x, 0.0);
+        EXPECT_DOUBLE_EQ(result[i].y, -60.0);
+    }
+}
+
+TEST(TileShapeNearestRelativeOutsideLocationsTest, OctagonMatchesJava)
+{
+    const IntOctagon oct = IntBox(0, 0, 100, 100).to_IntOctagon().offset(10);
+    const std::vector<FloatPoint> result = oct.nearest_relative_outside_locations(IntBox(80, 40, 120, 60), 3);
+    ASSERT_EQ(result.size(), 3u);
+    EXPECT_NEAR(result[0].x, 30.0, 0.5);
+    EXPECT_NEAR(result[0].y, 0.0, 0.5);
+    EXPECT_NEAR(result[1].x, 47.0, 0.5);
+    EXPECT_NEAR(result[1].y, -47.0, 0.5);
+    EXPECT_NEAR(result[2].x, 47.0, 0.5);
+    EXPECT_NEAR(result[2].y, -47.0, 0.5);
+}
+
+TEST(TileShapeNearestRelativeOutsideLocationsTest, DisjointShapesGiveNothing)
+{
+    EXPECT_TRUE(IntBox(0, 0, 10, 10).nearest_relative_outside_locations(IntBox(20, 20, 30, 30), 4).empty());
+}
+
+TEST(TileShapeDiagonalCornerSegmentTest, DegenerateOctagonDoorHasACornerSegment)
+{
+    // A horizontal 1-dimensional expansion door as an octagon (Issue026, T611f). Java
+    // TileShape.isEmpty() is only true for IntOctagon.EMPTY, so the 45 degree connection locator
+    // gets the door segment and decides "about horizontal".
+    const IntOctagon door = IntBox(1310751, -913312, 1528751, -913312).to_IntOctagon();
+    ASSERT_FALSE(door.is_empty()); // T611e: Java semantics, only EMPTY is empty
+    const std::optional<FloatLine> segment = static_cast<const TileShape&>(door).diagonal_corner_segment();
+    ASSERT_TRUE(segment.has_value());
+    EXPECT_EQ(segment->a().y, -913312.0);
+    EXPECT_EQ(segment->b().y, -913312.0);
+    EXPECT_NE(segment->a().x, segment->b().x);
+}
+
+TEST(TileShapePolarLineSegmentTest, DegenerateOctagonDoorHasAPolarSegment)
+{
+    // Java TileShape.polarLineSegment only rejects IntOctagon.EMPTY, so the shove check of the maze
+    // search gets the segment of a 1-dimensional door (T611f, Issue026).
+    const IntOctagon door = IntBox(1000, 500, 3000, 500).to_IntOctagon();
+    const std::optional<FloatLine> segment =
+        static_cast<const TileShape&>(door).polar_line_segment(FloatPoint(2000, 0));
+    ASSERT_TRUE(segment.has_value());
+    EXPECT_EQ(segment->a().y, 500.0);
+    EXPECT_EQ(segment->b().y, 500.0);
+    EXPECT_NE(segment->a().x, segment->b().x);
+}
+
+TEST(TileShapeDiagonalCornerSegmentTest, EmptyOctagonHasNoCornerSegment)
+{
+    EXPECT_FALSE(static_cast<const TileShape&>(IntOctagon::EMPTY).diagonal_corner_segment().has_value());
+}
+
+// Java TileShape.contains(TileShape): every corner of the other shape is not outside this one. A
+// Simplex corner is the line intersection, not the rounded corner: (10.4, 0) is outside the box
+// (0,0)-(10,10) although it rounds into it.
+TEST(TileShapeContainsTest, ContainsATileShapeByItsExactCorners)
+{
+    const Simplex triangle = Simplex::get_instance({Line(IntPoint(0, 0), IntPoint(1, 0)),
+        Line(IntPoint(52, -40), IntPoint(0, 10)), Line(IntPoint(0, 10), IntPoint(0, 0))});
+    ASSERT_EQ(2, triangle.dimension());
+    const TileShape& triangle_shape = triangle;
+    const TileShape& small_box = IntBox(10, 10, 100, 100);
+    EXPECT_FALSE(static_cast<const TileShape&>(IntBox(0, 0, 10, 10)).contains(triangle_shape));
+    EXPECT_TRUE(static_cast<const TileShape&>(IntBox(0, 0, 11, 10)).contains(triangle_shape));
+    EXPECT_FALSE(static_cast<const TileShape&>(IntBox(1, 0, 11, 10)).contains(triangle_shape));
+    EXPECT_TRUE(triangle_shape.contains(static_cast<const TileShape&>(IntBox(2, 2, 3, 3))));
+    EXPECT_FALSE(triangle_shape.contains(small_box));
+}
+
+// Java TileShape.intersection(TileShape) dispatches on the types: IntBox with IntBox is an IntBox,
+// with an IntOctagon an IntOctagon, with a Simplex a Simplex that is not simplified.
+TEST(TileShapeIntersectionTest, ResultTypeFollowsJavaDispatch)
+{
+    const IntBox box_a(0, 0, 100, 100);
+    const IntBox box_b(50, 50, 200, 200);
+    const IntOctagon octagon = IntBox(20, 20, 80, 80).to_IntOctagon();
+
+    const std::unique_ptr<TileShape> boxes = TileShape::intersection_of(box_a, box_b);
+    ASSERT_NE(dynamic_cast<const IntBox*>(boxes.get()), nullptr);
+    EXPECT_EQ(*dynamic_cast<const IntBox*>(boxes.get()), IntBox(50, 50, 100, 100));
+
+    // An octagon and a box stay an octagon (cutout and contains dispatch on the type again).
+    const std::unique_ptr<TileShape> box_octagon = TileShape::intersection_of(box_b, octagon);
+    EXPECT_NE(dynamic_cast<const IntOctagon*>(box_octagon.get()), nullptr);
+    EXPECT_EQ(box_octagon->bounding_box(), IntBox(50, 50, 80, 80));
+    EXPECT_NE(dynamic_cast<const IntOctagon*>(TileShape::intersection_of(octagon, box_b).get()), nullptr);
+
+    // A Simplex of axis parallel lines stays a Simplex (the old C++ simplified it to an IntBox).
+    const std::unique_ptr<TileShape> with_simplex = TileShape::intersection_of(box_a.to_Simplex(), box_b);
+    EXPECT_NE(dynamic_cast<const Simplex*>(with_simplex.get()), nullptr);
+    EXPECT_EQ(with_simplex->dimension(), 2);
+}
+
+// Natural_Tone_Preamp net 54: the target shape of the found connection is a pin octagon
+// intersected with an octagon room, one unit wide (the diagonals x + y bound it from both sides).
+// As an IntOctagon (Java) its nearest point from the trace end rounds to the integer corner
+// (1824170, -988511); as a Simplex it was the exact end (1824170.5, -988510.5), which rounded to
+// (1824171, -988510) and moved the trace corner.
+TEST(TileShapeIntersectionTest, DegenerateOctagonIntersectionKeepsTheOctagonCorners)
+{
+    // left, bottom, right, top, x - y lower and upper bound, x + y lower and upper bound
+    const IntOctagon target(1821500, -988511, 1824171, -985840, 2807340, 2812681, 835660, 835660);
+    const IntBox room(1800000, -1000000, 1850000, -980000);
+
+    const std::unique_ptr<TileShape> intersection = TileShape::intersection_of(target, room);
+
+    ASSERT_NE(dynamic_cast<const IntOctagon*>(intersection.get()), nullptr);
+    const std::optional<FloatPoint> nearest = intersection->nearest_point_approx(FloatPoint(1814146, -999786));
+    ASSERT_TRUE(nearest.has_value());
+    EXPECT_EQ(nearest->round(), IntPoint(1824170, -988511));
+}
 
 } // namespace
 } // namespace planar

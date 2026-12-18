@@ -66,8 +66,6 @@ public:
     bool is_front() const { return is_front_; }
     double get_rotation_in_degree() const { return rotation_in_degree_; }
 
-    std::string to_string() const override;
-
 private:
     std::shared_ptr<geometry::planar::Area> relative_area_;
     mutable std::shared_ptr<geometry::planar::Area> precalculated_absolute_area_;

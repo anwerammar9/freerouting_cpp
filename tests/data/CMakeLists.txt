@@ -5,8 +5,7 @@ target_include_directories(run_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/src
 )
 target_link_libraries(run_tests PRIVATE
-    $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
-    freerouting_drc
+    $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_scoring,freerouting_drc,freerouting_interactive,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
     Threads::Threads
 )
 

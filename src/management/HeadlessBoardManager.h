@@ -4,6 +4,7 @@
 #include <memory>
 #include <ostream>
 #include <string>
+#include <vector>
 
 #include "designforms/specctra/BoardReadResult.h"
 
@@ -59,7 +60,42 @@ public:
     /** Writes the routing result as a Specctra session file. Java saveAsSpecctraSessionSes. */
     bool save_as_specctra_session_ses(std::ostream& p_output_stream, const std::string& p_design_name);
 
+    /**
+     * Java applyRouterSettingsForLoadedBoard (784-796): sizes the job's router settings to the board,
+     * applies the board-specific optimizations and then the copper-to-edge, hole-clearance,
+     * plane-nets and plane-as-obstacle overrides. Called after every successful load.
+     */
+    void apply_router_settings_for_loaded_board();
+
+    /**
+     * Java applyImmediatePostLoadProcessing (798-808) followed by the routing-relevant part of the
+     * deferred post-load processing (810-844), run synchronously: reduce the nets of route items,
+     * validate the power planes and the board design, count (and warn about) the clearance
+     * violations of the loaded design. Analytics, the counterpart comparison and the CRC (T204b)
+     * are not ported.
+     */
+    void apply_post_load_processing();
+
+    /** Java validatePowerPlanes; returns the warning text ("" when the planes are valid). */
+    std::string validate_power_planes() const;
+
+    /** Java validateBoardDesignErrors; returns the warnings it logged. */
+    std::vector<std::string> validate_board_design_errors() const;
+
+    /** Java BOARD_EDGE_CLEARANCE_CLASS_NAME. */
+    static constexpr const char* BOARD_EDGE_CLEARANCE_CLASS_NAME = "board_edge";
+    /** Java HOLE_EDGE_CLEARANCE_CLASS_NAME. */
+    static constexpr const char* HOLE_EDGE_CLEARANCE_CLASS_NAME = "hole_edge";
+
 private:
+    void apply_hole_clearance_override();
+    int assign_hole_keepout_clearance_class(int p_hole_clearance_board_units);
+    void apply_copper_to_edge_clearance_override();
+    void apply_plane_nets_override();
+    void apply_plane_as_obstacle_override();
+    /** Java Math.round(Unit.scale(um * resolution, UM, communication.unit)) as an int. */
+    int um_to_board_units(double p_um) const;
+
     core::RoutingJob* routing_job_;
     std::shared_ptr<board::RoutingBoard> board_;
 };

@@ -23,6 +23,8 @@ public:
         BasicBoard* p_board);
 
     bool is_pin() const override { return true; }
+    bool is_selected_by_filter(const ItemSelectionFilter& p_filter) const override;
+    std::unique_ptr<Item> copy(int p_id_no) const override;
 
     /**
      * Returns the center point of this pin. If the center has not been
@@ -53,8 +55,22 @@ public:
      */
     bool drill_allowed() const { return first_layer() == last_layer(); }
 
+    /** Port of Java Pin.isObstacle(Item). */
+    bool is_obstacle(const Item* p_other) const override;
+
     /** Java Pin.isPlacedOnFront: the side of the component, true without a component. */
     bool is_placed_on_front() const override;
+
+    /**
+     * Looks the padstack of this pin up in the board library through its
+     * component package. Port of Java Pin.getPadstack(), which resolves the
+     * padstack dynamically on every call
+     * (board.library.padstacks.get(component.getPackage().getPin(pinIndex).padstackId)).
+     * The C++ DrillItem caches the padstack instead, so the lookup runs in the
+     * constructor - a Pin must never be left without one, or its tree shapes
+     * stay empty and the search trees do not see it at all.
+     */
+    Padstack* lookup_padstack() const;
 
     int get_pin_no() const { return pin_no_; }
     Pin* get_changed_to() const { return changed_to_; }
@@ -110,6 +126,26 @@ public:
      */
     std::optional<geometry::planar::FloatPoint> nearest_trace_exit_corner(
         const geometry::planar::FloatPoint& p_from_point, int p_trace_half_width, int p_layer) const;
+
+    /**
+     * Calculates the pin exit direction nearest to the entry of p_trace_polyline into this pin,
+     * or nothing, if the pin has no trace exit restriction on p_layer or the turn distance of the
+     * board rules is negative. Port of Java Pin.calcNearestExitRestrictionDirection().
+     */
+    std::optional<geometry::planar::IntDirection> calc_nearest_exit_restriction_direction(
+        const geometry::planar::Polyline& p_trace_polyline, int p_trace_half_width, int p_layer) const;
+
+    /** Port of Java Pin.rotateApprox: only invalidates the center and derived data. */
+    void rotate_approx(double p_angle_in_degree, const geometry::planar::FloatPoint& p_pole);
+
+    /** Port of Java Pin.changePlacementSide: only invalidates the center and derived data. */
+    void change_placement_side(const geometry::planar::IntPoint& p_pole);
+
+    /** Port of Java Pin.getSwappablePins (a TreeSet, i.e. ordered by item id). */
+    std::vector<Pin*> get_swappable_pins() const;
+
+    /** Port of Java Pin.swap: swaps the nets and changed_to of this pin and p_other. False on error. */
+    bool swap(Pin* p_other);
 
     std::string to_string() const override;
 

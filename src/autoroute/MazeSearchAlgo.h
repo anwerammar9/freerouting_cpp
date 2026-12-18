@@ -359,7 +359,7 @@ private:
      * used as the connection shape, exactly like in the already ported
      * CompleteFreeSpaceExpansionRoom::calculate_target_doors().
      */
-    const geometry::planar::TileShape* get_trace_connection_shape(board::Item* p_item, int p_index) const;
+    std::shared_ptr<geometry::planar::TileShape> get_trace_connection_shape(board::Item* p_item, int p_index) const;
 
     /** C++ analogue of the Java `instanceof Connectable` guard. */
     static bool is_connectable(const board::Item* p_item);

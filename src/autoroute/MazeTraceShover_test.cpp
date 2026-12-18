@@ -1,3 +1,4 @@
+#include <string>
 #include "autoroute/MazeTraceShover.h"
 
 #include "autoroute/AutorouteControl.h"
@@ -32,6 +33,16 @@ namespace freerouting {
 namespace autoroute {
 
 namespace {
+
+/**
+ * A padstack that lives as long as the test program (T618b): pins and vias do not own their padstack, the board
+ * library does (Java and the DSN path).
+ */
+freerouting::board::Padstack* new_test_padstack(const std::string& p_name)
+{
+    static std::vector<std::unique_ptr<freerouting::board::Padstack>> padstacks;
+    return padstacks.emplace_back(std::make_unique<freerouting::board::Padstack>(p_name)).get();
+}
 
 std::shared_ptr<board::RoutingBoard> make_routing_board()
 {
@@ -75,16 +86,16 @@ board::Pin* insert_smd_pin(board::RoutingBoard* p_board, const geometry::planar:
 {
     auto* pin = new board::Pin(7, 1, p_nets, 1, p_board->generate_item_id(), board::FixedState::NOT_FIXED, p_board);
     pin->set_center(p_center);
-    auto* padstack = new board::Padstack("p1");
+    auto* padstack = new_test_padstack("p1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
-    padstack->add_shape(0, new geometry::planar::PolygonShape(
+    padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(
         std::vector<geometry::planar::IntPoint>{{-100, -100}, {100, -100}, {100, 100}, {-100, 100}}));
     pin->set_padstack(padstack);
     pin->set_bounding_box(geometry::planar::IntBox(p_center.x - 100, p_center.y - 100, p_center.x + 100,
         p_center.y + 100));
     p_board->get_search_tree_manager()->insert(pin);
-    p_board->add_item(pin);
+    p_board->add_item(std::unique_ptr<board::Pin>(pin));
     return pin;
 }
 
@@ -202,7 +213,7 @@ TEST(MazeTraceShoverTest, EndPointsDoNotMatchANonTraceItem) {
     auto* conduction = new board::ConductionArea(area, 0, geometry::planar::IntVector(0, 0), 0.0, false, {1}, 1,
         board->generate_item_id(), 7, "conduction", false, board::FixedState::NOT_FIXED, board.get());
     board->get_search_tree_manager()->insert(conduction);
-    board->add_item(conduction);
+    board->add_item(std::unique_ptr<board::ConductionArea>(conduction));
 
     // A conduction area shares the net, but is neither a drill item nor a
     // polyline trace, so the points cannot match.

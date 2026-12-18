@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -57,6 +58,12 @@ public:
     std::unique_ptr<TileShape> simplify() const override;
     std::unique_ptr<TileShape> clone() const override;
 
+    /**
+     * Java IntOctagon.splitToConvex (RegularTileShape): this octagon is its own
+     * (and only) convex piece, keeping the IntOctagon dynamic type.
+     */
+    std::vector<std::unique_ptr<TileShape>> split_to_convex() const override;
+
     // ---- TileShape derived queries -----------------------------------------
 
     using TileShape::contains;
@@ -70,10 +77,17 @@ public:
 
     IntOctagon bounding_octagon() const { return *this; }
 
-    bool contains(const FloatPoint& p_point) const;
+    bool contains(const FloatPoint& p_point) const override;
     bool is_contained_in(const IntBox& p_box) const override;
     bool is_contained_in(const IntOctagon& p_other) const override;
-    bool intersects(const IntOctagon& p_other) const;
+    // Inline: the search trees call it some 10^8 times per board (T610b).
+    bool intersects(const IntOctagon& p_other) const
+    {
+        if (std::max(p_other.left, left) > std::min(p_other.right, right)) return false;
+        if (std::max(p_other.bottom, bottom) > std::min(p_other.top, top)) return false;
+        if (std::max(p_other.left_bottom, left_bottom) > std::min(p_other.right_top, right_top)) return false;
+        return std::max(p_other.left_top, left_top) <= std::min(p_other.right_bottom, right_bottom);
+    }
     bool intersects(const IntBox& p_other) const;
     bool overlaps(const IntOctagon& p_other) const;
 
@@ -127,6 +141,20 @@ public:
 
     static const IntOctagon EMPTY;
 };
+
+
+/**
+ * Java IntOctagon.isEmpty(): only IntOctagon::EMPTY is empty. The member is_empty() also treats every
+ * degenerate (1-dimensional or point) octagon as empty (01_MEMORY gotcha 15); use this function where
+ * Java code calls isEmpty() on an octagon.
+ */
+bool java_is_empty(const IntOctagon& p_oct);
+
+/** Java TileShape.isEmpty() for any tile shape: java_is_empty() for an octagon, else is_empty(). */
+bool java_is_empty(const TileShape& p_shape);
+
+/** Java IntOctagon.dimension(): -1 for EMPTY, 0 for a point, 1 for a segment, else 2 (gotcha 15). */
+int java_dimension(const IntOctagon& p_oct);
 
 } // namespace planar
 } // namespace geometry

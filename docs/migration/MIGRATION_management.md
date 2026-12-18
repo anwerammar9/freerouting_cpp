@@ -55,3 +55,40 @@
 - **Done**: 2 classes (11% of Java files)
 - **Remaining**: 16 classes (89%)
 - **Blockers**: Most analytics/scoring classes are optional for headless routing. ReflectionUtil is Java-specific and not needed. Gson adapters are Java-specific (C++ would use nlohmann::json or similar). RoutingJobScheduler needed for production job management.
+
+## T124b — settings overrides after load (2026-10-14)
+
+- `HeadlessBoardManager::apply_router_settings_for_loaded_board()` mirrors Java `applyRouterSettingsForLoadedBoard`
+  and runs at the end of `apply_parsed_board_result` for a Success/OutlineMissing result. It reads the job's
+  `router_settings`, so the CLI must set them before the load (it does).
+- Overrides: copper-to-edge (`board_edge` clearance class; with the 250 um default an explicit DSN outline class is
+  kept), hole clearance (`BoardRules` hole clearance + `hole_edge` class for circular package keepouts, as a floor on
+  the AREA clearance), plane nets, plane as obstacle (`RoutingBoard::change_plane_as_obstacle`). With
+  `DefaultSettings` every CLI run gets the `board_edge` class and `plane_as_obstacle = false` (conduction areas on
+  signal layers are not obstacles, `ignore_conduction = true`).
+- Java `createBoard` calls the same overrides, but DSN loads create the board in the parser's MinimalBoardManager, so
+  only the post-load call matters.
+- Oracle: `tools/java_ref/BoardSettingsOracle.java` -> `tests/data/expected/board_settings/`;
+  `HeadlessBoardManagerSettings_test` compares the whole clearance matrix and the reclassified items.
+- Gotcha: a Java `Circle` area is a C++ `geometry::planar::CircleArea`; `dynamic_pointer_cast<Circle>` on an `Area`
+  never matches.
+
+
+## T601 (E2E empty_board)
+- empty_board.dsn headless run matches Java: SES byte-identical, load counts equal, exit 0, e2e_compare row ok (0 wires / 0 vias). No code change was needed.
+
+## T623: job timeout (2026-12-15)
+- `management::RoutingJobSchedulerActionThread` ports the timeout part of Java's `threadAction`. Java runs the whole
+  job on that thread; the C++ CLI calls `start()` before and `finish()` after `RoutingPipeline::run()` on its own
+  thread. The monitor ticks once a second, requests a full stop at `timeoutAt` (`--router.job_timeout`, default
+  12:00:00, capped at 24 h), waits while the job is still RUNNING for up to 30 s past `timeoutAt`, then sets TIMED_OUT.
+- Java logs "Job '...' finished with state: COMPLETED" for a timed-out job: its daemon monitor turns the state into
+  TIMED_OUT only on its next tick. `finish()` keeps that order (log, then stop the monitor, which sets TIMED_OUT).
+  The CLI exit code is 0 for COMPLETED and TIMED_OUT when the SES was written (Java computeCliExitCode).
+- Two stop levels (Java `StoppableThread.StopRequestState`) live in `datastructures::Stoppable`: the routing stage stops
+  and checks with the auto-router level, the maze search, pull-tight and optimizer only with the full level. With the
+  single level the C++ had, a job thread would have skipped the optimizer after every pass-limit or stagnation stop.
+  Java quirk kept: an auto-router stop stays set, so the optimizer's per-item reroutes
+  (`autoroutePassesForOptimizingItem`) run no pass after a batch loop that ended by a stop request.
+- Not ported: the ThreadMXBean CPU/memory monitor, analytics, the stage listener's "Auto-routing stage ..." line, job
+  output into the job object. The job name replaces Java's UUID-based shortName.

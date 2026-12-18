@@ -6,6 +6,7 @@
 #include "autoroute/MazeSearchAlgo.h"
 #include "board/Item.h"
 #include "datastructures/Signum.h"
+#include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/FloatLine.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Side.h"
@@ -33,6 +34,16 @@ FloatPoint round_to_integer(const FloatPoint& p_point)
     return p_point.round().to_float();
 }
 
+/**
+ * The shape of p_object as Java ExpandableObject.getShape() returns it: exact for doors and drills.
+ * get_shape() is only the bounding box, which loses the 45 degree border lines of octagon doors
+ * (T611f: Issue026 net 1 entered a 2-dim door at a different corner).
+ */
+std::unique_ptr<TileShape> exact_expandable_shape(const ExpandableObject& p_object)
+{
+    return p_object.get_shape_exact();
+}
+
 /** Java logs the corner calculation of these nets on trace level. */
 bool is_trace_net(int p_net_no)
 {
@@ -41,15 +52,16 @@ bool is_trace_net(int p_net_no)
 
 } // namespace
 
-std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_corners()
+std::vector<FoundConnectionLocator::NextCorner> FoundConnectionLocator45Degree::calculate_next_trace_corners()
 {
-    std::vector<FloatPoint> result;
+    // All corners are new objects in Java, none is skipped as currentFromPoint itself.
+    std::vector<NextCorner> result;
 
     if (current_to_door_index_ > current_target_door_index_)
     {
         if (is_trace_net(ctrl_->net_no))
         {
-            logger::FRLogger::instance().trace("compare_trace_next_corners_raw net=" + std::to_string(ctrl_->net_no)
+            FR_TRACE("compare_trace_next_corners_raw net=" + std::to_string(ctrl_->net_no)
                                                + ", mode=45, branch=NO_MORE_DOORS, layer="
                                                + std::to_string(current_trace_layer_) + ", from_door="
                                                + std::to_string(current_from_door_index_) + ", to_door="
@@ -96,18 +108,19 @@ std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_cor
     }
     if (is_trace_net(ctrl_->net_no))
     {
-        logger::FRLogger::instance().trace("compare_trace_room_shrink_raw net=" + std::to_string(ctrl_->net_no)
+        FR_TRACE("compare_trace_room_shrink_raw net=" + std::to_string(ctrl_->net_no)
                                            + ", mode=45, layer=" + std::to_string(current_trace_layer_)
                                            + ", from_door=" + std::to_string(current_from_door_index_)
                                            + ", to_door=" + std::to_string(current_to_door_index_) + ", target_door="
                                            + std::to_string(current_target_door_index_) + ", next_room_type="
                                            + MazeSearchAlgo::describe_room(current_from_info.next_room)
                                            + ", shrinkOffset=" + std::to_string(shrink_offset) + ", room_empty="
-                                           + std::to_string(room_shape.is_empty()) + ", shrinked_empty="
-                                           + std::to_string(shrinked_room_shape->is_empty()) + ", current_from="
+                                           + std::to_string(geometry::planar::java_is_empty(room_shape)) + ", shrinked_empty="
+                                           + std::to_string(geometry::planar::java_is_empty(*shrinked_room_shape)) + ", current_from="
                                            + current_from_point_.to_string());
     }
-    if (!shrinked_room_shape->is_empty())
+    // Java isEmpty() (gotcha 15).
+    if (!geometry::planar::java_is_empty(*shrinked_room_shape))
     {
         // enter the shrunk room shape by a 45-degree angle first
         std::optional<FloatPoint> nearest_room_point_optional =
@@ -122,10 +135,10 @@ std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_cor
         bool horizontal_first =
             calc_horizontal_first_from_door(current_from_info.door, current_from_point_, nearest_room_point);
         nearest_room_point = round_to_integer(nearest_room_point);
-        result.push_back(
+        result.push_back(NextCorner{
             calculate_additional_corner(current_from_point_, nearest_room_point, horizontal_first,
-                                        angle_restriction_));
-        result.push_back(nearest_room_point);
+                                        angle_restriction_)});
+        result.push_back(NextCorner{nearest_room_point});
         current_from_point_ = nearest_room_point;
     }
     else
@@ -155,12 +168,12 @@ std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_cor
         {
             add_corner = calculate_additional_corner(current_from_point_, nearest_point, false, angle_restriction_);
         }
-        result.push_back(add_corner);
-        result.push_back(nearest_point);
+        result.push_back(NextCorner{add_corner});
+        result.push_back(NextCorner{nearest_point});
         ++current_to_door_index_;
         if (is_trace_net(ctrl_->net_no))
         {
-            logger::FRLogger::instance().trace("compare_trace_next_corners_raw net=" + std::to_string(ctrl_->net_no)
+            FR_TRACE("compare_trace_next_corners_raw net=" + std::to_string(ctrl_->net_no)
                                                + ", mode=45, branch=TARGET_DOOR, layer="
                                                + std::to_string(current_trace_layer_) + ", from_door="
                                                + std::to_string(current_from_door_index_) + ", to_door="
@@ -179,7 +192,7 @@ std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_cor
         return result;
     }
     const BacktrackElement& current_to_info = backtrack_array_[current_to_door_index_];
-    auto* current_to_door = dynamic_cast<ExpansionDoor*>(current_to_info.door);
+    auto* current_to_door = as_expansion_door(current_to_info.door);
     if (current_to_door == nullptr)
     {
         logger::FRLogger::instance().warn(
@@ -193,9 +206,9 @@ std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_cor
         // May not happen in free angle routing mode because then corners are cut off.
         // The door shape is bound to the TileShape base, so that the Java
         // TileShape.shrink() is used and not the unrelated IntBox.shrink(int).
-        const TileShape& to_door_shape = current_to_door->get_shape();
+        const std::unique_ptr<TileShape> to_door_shape = current_to_door->get_shape_tile();
 
-        std::unique_ptr<TileShape> shrinked_to_door_shape = to_door_shape.shrink(shrink_offset);
+        std::unique_ptr<TileShape> shrinked_to_door_shape = to_door_shape->shrink(shrink_offset);
         std::optional<FloatPoint> nearest_to_door_point_optional =
             shrinked_to_door_shape ? shrinked_to_door_shape->nearest_point_approx(current_from_point_)
                                    : std::nullopt;
@@ -223,7 +236,7 @@ std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_cor
         bool nearest_to_door_point_ok = true;
         if (current_to_info.next_room != nullptr)
         {
-            Simplex next_room_shape = current_to_info.next_room->get_shape_tile();
+            Simplex next_room_shape = current_to_info.next_room->get_shape_tile().to_Simplex();
             // with IntBox or IntOctagon the next calculation will not work, because they have
             // border lines of length 0.
             std::vector<FloatPoint> nearest_points =
@@ -243,13 +256,13 @@ std::vector<FloatPoint> FoundConnectionLocator45Degree::calculate_next_trace_cor
     nearest_to_door_point = round_to_integer(nearest_to_door_point);
     bool horizontal_first =
         calc_horizontal_first_to_door(current_to_info.door, current_from_point_, nearest_to_door_point);
-    result.push_back(calculate_additional_corner(current_from_point_, nearest_to_door_point, horizontal_first,
-                                                 angle_restriction_));
-    result.push_back(nearest_to_door_point);
+    result.push_back(NextCorner{calculate_additional_corner(current_from_point_, nearest_to_door_point,
+                                                            horizontal_first, angle_restriction_)});
+    result.push_back(NextCorner{nearest_to_door_point});
     ++current_to_door_index_;
     if (is_trace_net(ctrl_->net_no))
     {
-        logger::FRLogger::instance().trace("compare_trace_next_corners_raw net=" + std::to_string(ctrl_->net_no)
+        FR_TRACE("compare_trace_next_corners_raw net=" + std::to_string(ctrl_->net_no)
                                            + ", mode=45, branch=EXPANSION_DOOR, layer="
                                            + std::to_string(current_trace_layer_) + ", from_door="
                                            + std::to_string(current_from_door_index_) + ", to_door="
@@ -270,14 +283,14 @@ bool FoundConnectionLocator45Degree::calc_horizontal_first_from_door(const Expan
     {
         return false;
     }
-    IntBox to_door_shape = p_from_door->get_shape();
-    IntBox from_door_box = to_door_shape.bounding_box();
+    const std::unique_ptr<TileShape> door_shape = exact_expandable_shape(*p_from_door);
+    IntBox from_door_box = door_shape->bounding_box();
     if (p_from_door->get_dimension() != 1)
     {
         return from_door_box.height() >= from_door_box.width();
     }
 
-    std::optional<FloatLine> door_line_segment_optional = to_door_shape.diagonal_corner_segment();
+    std::optional<FloatLine> door_line_segment_optional = door_shape->diagonal_corner_segment();
     if (!door_line_segment_optional)
     {
         return false;
@@ -352,14 +365,14 @@ bool FoundConnectionLocator45Degree::calc_horizontal_first_to_door(const Expanda
     {
         return false;
     }
-    IntBox to_door_shape = p_to_door->get_shape();
-    IntBox from_door_box = to_door_shape.bounding_box();
+    const std::unique_ptr<TileShape> door_shape = exact_expandable_shape(*p_to_door);
+    IntBox from_door_box = door_shape->bounding_box();
     if (p_to_door->get_dimension() != 1)
     {
         return from_door_box.height() <= from_door_box.width();
     }
 
-    std::optional<FloatLine> door_line_segment_optional = to_door_shape.diagonal_corner_segment();
+    std::optional<FloatLine> door_line_segment_optional = door_shape->diagonal_corner_segment();
     if (!door_line_segment_optional)
     {
         return false;

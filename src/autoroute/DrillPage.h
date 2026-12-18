@@ -61,13 +61,19 @@ public:
      * Invalidates the drills of this page so that they are recalculated at the
      * next call of get_drills(). Mirrors Java DrillPage.invalidate().
      */
-    void invalidate() { drills_.clear(); }
+    void invalidate()
+    {
+        drills_.clear();
+        drills_calculated_ = false;
+    }
 
 private:
     board::RoutingBoard* board_ = nullptr;
     std::vector<std::unique_ptr<ExpansionDrill>> drills_;
     std::vector<MazeSearchElement> maze_search_elements_;
     int net_no_ = -1;
+    /** False while Java's DrillPage.drills is null (not yet calculated or invalidated). */
+    bool drills_calculated_ = false;
 };
 
 } // namespace freerouting::autoroute

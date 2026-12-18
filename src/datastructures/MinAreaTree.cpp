@@ -1,13 +1,16 @@
 #include "datastructures/MinAreaTree.h"
 
 #include <memory>
+#include <typeinfo>
 
+#include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/RegularTileShape.h"
 #include "logger/FRLogger.h"
 
 namespace freerouting {
 namespace datastructures {
 
+using geometry::planar::IntOctagon;
 using geometry::planar::RegularTileShape;
 
 // ============== MinAreaTree ==============
@@ -24,6 +27,8 @@ std::set<MinAreaTree::Leaf*, MinAreaTree::LeafLess> MinAreaTree::overlaps(const 
     {
         return found_overlaps;
     }
+    const IntOctagon* query_octagon =
+        typeid(p_shape) == typeid(IntOctagon) ? static_cast<const IntOctagon*>(&p_shape) : nullptr;
     this->node_stack.clear();
     this->node_stack.push_back(this->root);
     TreeNode* curr_node = nullptr;
@@ -39,11 +44,17 @@ std::set<MinAreaTree::Leaf*, MinAreaTree::LeafLess> MinAreaTree::overlaps(const 
         {
             continue;
         }
-        if (curr_node->bounding_shape->intersects(p_shape))
+        // Same test as bounding_shape->intersects(p_shape); the octagon/octagon case of a 45-degree tree skips the
+        // double dispatch (T610b: the hottest loop of the router).
+        const RegularTileShape& node_shape = *curr_node->bounding_shape;
+        const bool node_intersects = query_octagon != nullptr && typeid(node_shape) == typeid(IntOctagon)
+            ? static_cast<const IntOctagon&>(node_shape).intersects(*query_octagon)
+            : node_shape.intersects(p_shape);
+        if (node_intersects)
         {
-            if (Leaf* leaf = dynamic_cast<Leaf*>(curr_node))
+            if (curr_node->is_leaf)
             {
-                found_overlaps.insert(leaf);
+                found_overlaps.insert(static_cast<Leaf*>(curr_node));
             }
             else
             {
@@ -140,6 +151,11 @@ void MinAreaTree::remove_leaf(Leaf* p_leaf)
 {
     if (p_leaf == nullptr)
     {
+        return;
+    }
+    if (p_leaf->parent == nullptr && root != p_leaf)
+    {
+        // Java: a leaf that is no longer in the tree; removing it again would empty the tree.
         return;
     }
     // remove the leaf node

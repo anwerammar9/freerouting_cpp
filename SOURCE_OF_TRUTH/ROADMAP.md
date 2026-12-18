@@ -240,7 +240,7 @@ Paste this at the start of a Sonnet / Opus (low or medium effort) session in the
 
 ```text
 You are continuing the Freerouting Java -> C++20 migration in /home/anwer/projects/freerouting_cpp.
-Java in java/app/freerouting/** is the source of truth. Goal: headless DSN -> route -> SES parity,
+The Java source in src/**/*.md (next to each C++ file) is the source of truth. Goal: headless DSN -> route -> SES parity,
 then a Java-vs-C++ benchmark. Work on EXACTLY ONE task this session.
 
 1. Read SOURCE_OF_TRUTH/01_MEMORY.md, SOURCE_OF_TRUTH/CONVENTIONS.md, the "Rules for every task"

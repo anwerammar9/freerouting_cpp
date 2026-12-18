@@ -5,17 +5,18 @@
 #include "logger/FRLogger.h"
 
 #include <set>
+#include <typeinfo>
 
 namespace freerouting::autoroute {
 
-ExpansionDrill::ExpansionDrill(const geometry::planar::IntBox& p_shape,
+ExpansionDrill::ExpansionDrill(const geometry::planar::TileShape& p_shape,
                                const geometry::planar::IntPoint& p_location,
                                int p_first_layer,
                                int p_last_layer)
     : location(p_location),
       first_layer(p_first_layer),
       last_layer(p_last_layer),
-      shape_(p_shape)
+      shape_tile_(p_shape.clone())
 {
     int layer_count = p_last_layer - p_first_layer + 1;
     room_arr.resize(layer_count, nullptr);
@@ -24,7 +25,7 @@ ExpansionDrill::ExpansionDrill(const geometry::planar::IntBox& p_shape,
 
 geometry::planar::IntBox ExpansionDrill::get_shape() const
 {
-    return shape_;
+    return shape_tile_->bounding_box();
 }
 
 int ExpansionDrill::maze_search_element_count() const
@@ -52,7 +53,7 @@ void ExpansionDrill::reset()
 int64_t ExpansionDrill::get_id() const
 {
     // Port of Java ExpansionDrill.getId(): stable hash of location and layers.
-    return 31 * (31 * location.get_id() + first_layer) + last_layer;
+    return geometry::planar::to_java_int(31 * (31 * location.get_id() + first_layer) + last_layer);
 }
 
 bool ExpansionDrill::calculate_expansion_rooms(AutorouteEngine* p_autoroute_engine)
@@ -75,6 +76,7 @@ bool ExpansionDrill::calculate_expansion_rooms(AutorouteEngine* p_autoroute_engi
     const geometry::planar::IntBox search_shape = geometry::planar::TileShape::get_instance(location);
     std::set<board::SearchTreeObject*, board::TreeStorableLess> overlaps =
         search_tree->overlapping_objects(search_shape, -1);
+
 
     for (int i = first_layer; i <= last_layer; ++i)
     {
@@ -105,7 +107,7 @@ bool ExpansionDrill::calculate_expansion_rooms(AutorouteEngine* p_autoroute_engi
             // i.e. the whole plane, and the unit search shape of the location
             // is the contained shape.
             IncompleteFreeSpaceExpansionRoom new_incomplete_room(
-                nullptr, i, kWholePlaneShape, search_shape.to_Simplex());
+                nullptr, i, kWholePlaneShape, search_shape);
             std::vector<CompleteFreeSpaceExpansionRoom*> new_rooms =
                 p_autoroute_engine->complete_expansion_room(&new_incomplete_room);
             if (new_rooms.size() != 1)

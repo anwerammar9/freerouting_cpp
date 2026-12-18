@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+
 #include "board/CalcFromSide.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/IntOctagon.h"
@@ -137,4 +139,18 @@ TEST(CalcFromSideTest, OctagonShoveDirectionAsymmetry)
     EXPECT_EQ(cfs_right.no, 4);
     EXPECT_DOUBLE_EQ(cfs_right.border_intersection->x, 50.0);
     EXPECT_DOUBLE_EQ(cfs_right.border_intersection->y, 100.0);
+}
+// Java ShapeEntrySide(Point, TileShape): the exact border projection always lies
+// on a border line, so `no` is never negative here (the C++ warned
+// "CalcFromSide: this.no >= 0 expected" hundreds of times per board).
+TEST(CalcFromSideTest, FromPointNearestToADiagonalSideHasThatSide)
+{
+    const IntOctagon octagon = IntOctagon(0, 0, 100, 100, -60, 60, 40, 160).normalize();
+    const CalcFromSide cfs(IntPoint(10, 15), octagon);
+    ASSERT_GE(cfs.no, 0);
+    const IntVector dir = octagon.border_line(cfs.no).direction();
+    EXPECT_EQ(std::abs(dir.x), std::abs(dir.y));
+    ASSERT_TRUE(cfs.border_intersection.has_value());
+    EXPECT_NEAR(cfs.border_intersection->x, 17.5, 1e-9);
+    EXPECT_NEAR(cfs.border_intersection->y, 22.5, 1e-9);
 }

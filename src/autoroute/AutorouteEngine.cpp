@@ -1,4 +1,5 @@
 #include "autoroute/AutorouteEngine.h"
+#include <cstdio>
 #include "autoroute/MazeSearchAlgo.h"
 #include "autoroute/LocateFoundConnectionAlgo.h"
 #include "autoroute/FoundConnectionInserter.h"
@@ -32,6 +33,22 @@
 #include <limits>
 
 namespace freerouting::autoroute {
+
+namespace {
+
+// Java AutorouteEngine.describeShapeBounds: the bounding box as "[(llx,lly)..(urx,ury)]", "null" for no shape.
+std::string describe_shape_bounds(const geometry::planar::TileShape* p_shape)
+{
+    if (p_shape == nullptr)
+    {
+        return "null";
+    }
+    const geometry::planar::IntBox bounds = p_shape->bounding_box();
+    return "[(" + std::to_string(bounds.ll.x) + "," + std::to_string(bounds.ll.y) + ")..(" + std::to_string(bounds.ur.x)
+           + "," + std::to_string(bounds.ur.y) + ")]";
+}
+
+} // namespace
 
 AutorouteEngine::AutorouteEngine(board::RoutingBoard* p_board, int p_trace_clearance_class_no, bool p_maintain_database)
     : board_(p_board)
@@ -104,10 +121,7 @@ void AutorouteEngine::set_time_limit(int64_t p_time_ms)
 void AutorouteEngine::reset()
 {
     expansion_room_instance_count_ = 0;
-    incomplete_expansion_rooms_.clear();
-    complete_expansion_rooms_.clear();
-    retired_incomplete_rooms_.clear();
-    retired_complete_rooms_.clear();
+    bury_all_rooms();
     if (drill_page_array_)
     {
         drill_page_array_->reset();
@@ -196,7 +210,8 @@ AutorouteAttemptResult AutorouteEngine::autoroute_connection(const board::ItemSe
     if (maze_search_algo == nullptr)
     {
         return AutorouteAttemptResult(AutorouteAttemptState::FAILED,
-            "Failed to route connection, because the maze search algorithm could not be created.");
+            "Failed to route connection between " + describe_connection(p_start_set, p_dest_set)
+                + ", because the maze search algorithm could not be created.");
     }
 
     MazeSearchAlgo::Result search_result = maze_search_algo->find_connection();
@@ -225,21 +240,29 @@ AutorouteAttemptResult AutorouteEngine::autoroute_connection(const board::ItemSe
     if (!connection_found)
     {
         return AutorouteAttemptResult(AutorouteAttemptState::FAILED,
-            "Failed to route connection, because no connection was found between their nets.");
+            "Failed to route connection between " + describe_connection(p_start_set, p_dest_set)
+                + ", because no connection was found between their nets.");
     }
-    if (autoroute_result == nullptr || !autoroute_result->is_valid())
+    if (autoroute_result == nullptr)
     {
-        // Java distinguishes autorouteResult == null (FAILED) from
-        // connectionItems == null (SKIPPED); the C++ locator reports both as
-        // invalid.
-        return AutorouteAttemptResult(AutorouteAttemptState::FAILED, "Failed to route connection.");
+        return AutorouteAttemptResult(AutorouteAttemptState::FAILED,
+            "Failed to route connection between " + describe_connection(p_start_set, p_dest_set) + ".");
     }
 
     if (!p_ctrl.is_layer_active(autoroute_result->start_layer)
         || !p_ctrl.is_layer_active(autoroute_result->target_layer))
     {
         return AutorouteAttemptResult(AutorouteAttemptState::FAILED,
-            "Failed to route connection, because some of their layers are disabled.");
+            "Failed to route connection between " + describe_connection(p_start_set, p_dest_set)
+                + ", because some of their layers are disabled.");
+    }
+
+    // Java: autorouteResult.connectionItems == null; the C++ locator flags it with is_valid().
+    if (!autoroute_result->is_valid())
+    {
+        logger::FRLogger::instance().debug("AutorouteEngine.autoroute_connection: result_items != null expected");
+        return AutorouteAttemptResult(AutorouteAttemptState::SKIPPED,
+            "No new connections were made between " + describe_connection(p_start_set, p_dest_set) + ".");
     }
 
     // Delete the ripped connections.
@@ -269,9 +292,27 @@ AutorouteAttemptResult AutorouteEngine::autoroute_connection(const board::ItemSe
     if (insert_found_connection_algo == nullptr)
     {
         return AutorouteAttemptResult(AutorouteAttemptState::FAILED,
-            "Failed to route connection, because the new connection could not be inserted.");
+            "Failed to route connection between " + describe_connection(p_start_set, p_dest_set)
+                + ", because the new connection could not be inserted.");
     }
     return AutorouteAttemptResult(AutorouteAttemptState::ROUTED);
+}
+
+std::string AutorouteEngine::describe_connection(const board::ItemSet& p_start_set, const board::ItemSet& p_dest_set)
+{
+    auto join = [](const board::ItemSet& p_set) {
+        std::string result;
+        for (const board::Item* curr_item : p_set)
+        {
+            if (!result.empty())
+            {
+                result += ", ";
+            }
+            result += curr_item->to_string();
+        }
+        return result;
+    };
+    return join(p_start_set) + " and " + join(p_dest_set);
 }
 
 board::AngleRestriction AutorouteEngine::board_angle_restriction() const
@@ -331,21 +372,71 @@ void AutorouteEngine::clear()
             room->remove_from_tree(*autoroute_search_tree_);
         }
     }
+    bury_all_rooms();
+    expansion_room_instance_count_ = 0;
+    // Java parity: clear() leaves the drill pages alone. Their cached drills keep referencing the
+    // buried rooms, so they never match a room of the next search (same as the stale room objects
+    // Java keeps alive).
+    if (board_)
+    {
+        bury_item_expansion_rooms();
+        board_->clear_all_item_temporary_autoroute_data();
+    }
+}
+
+void AutorouteEngine::bury_item_expansion_rooms()
+{
+    for (board::Item* item : board_->get_items())
+    {
+        if (item == nullptr)
+        {
+            continue;
+        }
+        if (const std::shared_ptr<ItemAutorouteInfo> autoroute_info = item->get_autoroute_info_pur())
+        {
+            autoroute_info->release_expansion_rooms(room_graveyard_);
+        }
+    }
+}
+
+bool AutorouteEngine::owns_door(const ExpansionDoor* p_door) const
+{
+    return std::any_of(door_store_.begin(), door_store_.end(),
+        [p_door](const std::unique_ptr<ExpansionDoor>& p_owned) { return p_owned.get() == p_door; });
+}
+
+ExpansionDoor* AutorouteEngine::own_door(std::unique_ptr<ExpansionDoor> p_door)
+{
+    ExpansionDoor* result = p_door.get();
+    if (result != nullptr)
+    {
+        door_store_.push_back(std::move(p_door));
+    }
+    return result;
+}
+
+void AutorouteEngine::bury_all_rooms()
+{
+    for (auto& room : incomplete_expansion_rooms_)
+    {
+        room_graveyard_.push_back(std::move(room));
+    }
+    for (auto& room : complete_expansion_rooms_)
+    {
+        room_graveyard_.push_back(std::move(room));
+    }
+    for (auto& room : retired_incomplete_rooms_)
+    {
+        room_graveyard_.push_back(std::move(room));
+    }
+    for (auto& room : retired_complete_rooms_)
+    {
+        room_graveyard_.push_back(std::move(room));
+    }
     incomplete_expansion_rooms_.clear();
     complete_expansion_rooms_.clear();
     retired_incomplete_rooms_.clear();
     retired_complete_rooms_.clear();
-    expansion_room_instance_count_ = 0;
-    // C++: the cached drills of the drill pages point to the rooms freed above (Java keeps them
-    // alive through the garbage collector), so the pages are recomputed.
-    if (drill_page_array_)
-    {
-        drill_page_array_->reset();
-    }
-    if (board_)
-    {
-        board_->clear_all_item_temporary_autoroute_data();
-    }
 }
 
 void AutorouteEngine::remove_net_dependent_rooms()
@@ -376,7 +467,8 @@ void AutorouteEngine::remove_complete_expansion_room(CompleteFreeSpaceExpansionR
     // free space of the removed room stays reachable from the neighbour rooms.
     // The door of the removed room is removed from the neighbour side only;
     // p_room keeps its doors until remove_all_doors() below clears them.
-    const geometry::planar::Simplex room_shape = p_room->get_shape_tile();
+    // Cloned: the engine destroys p_room below while the shape is still needed.
+    const std::unique_ptr<geometry::planar::TileShape> room_shape = p_room->get_shape_tile().clone();
     const int room_layer = p_room->get_layer();
     // The engine owns p_room and destroys it when it is erased from
     // complete_expansion_rooms_ below, so the shape is copied for the drill
@@ -394,9 +486,9 @@ void AutorouteEngine::remove_complete_expansion_room(CompleteFreeSpaceExpansionR
             continue;
         }
         current_neighbour->remove_door(current_door);
-        const geometry::planar::Simplex neighbour_shape = current_neighbour->get_shape_tile();
+        const geometry::planar::TileShape& neighbour_shape = current_neighbour->get_shape_tile();
         std::unique_ptr<geometry::planar::TileShape> intersection =
-            geometry::planar::TileShape::intersection_of(room_shape, neighbour_shape);
+            geometry::planar::TileShape::intersection_of(*room_shape, neighbour_shape);
         if (intersection == nullptr || intersection->dimension() != 1)
         {
             continue;
@@ -405,7 +497,7 @@ void AutorouteEngine::remove_complete_expansion_room(CompleteFreeSpaceExpansionR
         // removed room along a common border piece. The new incomplete room is
         // the half plane behind that border line of the neighbour, so it
         // contains exactly the part of the removed room outside the neighbour.
-        const std::vector<int> touching_sides = room_shape.touching_sides(neighbour_shape);
+        const std::vector<int> touching_sides = room_shape->touching_sides(neighbour_shape);
         if (touching_sides.size() < 2)
         {
             logger::FRLogger::instance().warn(
@@ -422,12 +514,12 @@ void AutorouteEngine::remove_complete_expansion_room(CompleteFreeSpaceExpansionR
             continue;
         }
         IncompleteFreeSpaceExpansionRoom* new_incomplete_room = add_incomplete_expansion_room(
-            new_room_shape->to_Simplex(), room_layer, intersection->to_Simplex());
+            *new_room_shape, room_layer, *intersection);
         if (new_incomplete_room == nullptr)
         {
             continue;
         }
-        auto* new_door = new ExpansionDoor(current_neighbour, new_incomplete_room, 1);
+        ExpansionDoor* new_door = own_door(std::make_unique<ExpansionDoor>(current_neighbour, new_incomplete_room, 1));
         current_neighbour->add_door(new_door);
         new_incomplete_room->add_door(new_door);
     }
@@ -557,7 +649,7 @@ IncompleteFreeSpaceExpansionRoom* AutorouteEngine::add_incomplete_expansion_room
 }
 
 IncompleteFreeSpaceExpansionRoom* AutorouteEngine::add_incomplete_expansion_room(
-    const geometry::planar::Simplex& p_shape, int p_layer, const geometry::planar::Simplex& p_contained_shape)
+    const geometry::planar::TileShape& p_shape, int p_layer, const geometry::planar::TileShape& p_contained_shape)
 {
     auto* new_room = new IncompleteFreeSpaceExpansionRoom(nullptr, p_layer, p_shape, p_contained_shape);
     incomplete_expansion_rooms_.push_back(
@@ -566,7 +658,7 @@ IncompleteFreeSpaceExpansionRoom* AutorouteEngine::add_incomplete_expansion_room
 }
 
 IncompleteFreeSpaceExpansionRoom* AutorouteEngine::add_incomplete_expansion_room(
-    WholePlaneShapeTag p_shape_kind, int p_layer, const geometry::planar::Simplex& p_contained_shape)
+    WholePlaneShapeTag p_shape_kind, int p_layer, const geometry::planar::TileShape& p_contained_shape)
 {
     auto* new_room = new IncompleteFreeSpaceExpansionRoom(nullptr, p_layer, p_shape_kind, p_contained_shape);
     incomplete_expansion_rooms_.push_back(
@@ -673,7 +765,7 @@ std::vector<CompleteFreeSpaceExpansionRoom*> AutorouteEngine::complete_expansion
     // and use that room as the ignore object and its shape (the from-door
     // shape) as the ignore shape for the shape completion.
     board::SearchTreeObject* ignore_object = nullptr;
-    std::unique_ptr<geometry::planar::IntBox> from_door_shape;
+    std::unique_ptr<geometry::planar::TileShape> from_door_shape;
     for (auto* current_door : p_room->get_doors())
     {
         if (current_door == nullptr)
@@ -684,7 +776,7 @@ std::vector<CompleteFreeSpaceExpansionRoom*> AutorouteEngine::complete_expansion
         auto* free_room = dynamic_cast<CompleteFreeSpaceExpansionRoom*>(other_room);
         if (free_room != nullptr && current_door->get_dimension() == 2)
         {
-            from_door_shape = std::make_unique<geometry::planar::IntBox>(current_door->get_shape());
+            from_door_shape = current_door->get_shape_tile();
             ignore_object = free_room;
             break;
         }
@@ -703,8 +795,8 @@ std::vector<CompleteFreeSpaceExpansionRoom*> AutorouteEngine::complete_expansion
     // TileShape (null = whole plane, expressed as a nullptr input shape) and
     // its contained shape are handed to completeShape(), which starts from the
     // board bounding box intersected with the room shape.
-    const geometry::planar::Simplex room_shape_tile = p_room->get_shape_tile();
-    const geometry::planar::Simplex contained_shape_tile = p_room->get_contained_shape_tile();
+    const geometry::planar::TileShape& room_shape_tile = p_room->get_shape_tile();
+    const geometry::planar::TileShape& contained_shape_tile = p_room->get_contained_shape_tile();
     board::ShapeSearchTree::CompleteShapeInput input;
     input.shape = p_room->is_whole_plane() ? nullptr : &room_shape_tile;
     input.contained_shape = &contained_shape_tile;
@@ -712,8 +804,24 @@ std::vector<CompleteFreeSpaceExpansionRoom*> AutorouteEngine::complete_expansion
     input.net_no = net_no_;
     input.ignore_object = ignore_object;
     input.ignore_shape = from_door_shape.get();
+    FR_TRACE("COMPLETE_ROOM input, net=" + std::to_string(net_no_)
+        + ", layer=" + std::to_string(layer)
+        + ", room_bounds=" + (input.shape != nullptr ? describe_shape_bounds(input.shape) : std::string("null"))
+        + ", contained_bounds=" + describe_shape_bounds(input.contained_shape)
+        + ", from_door_bounds=" + describe_shape_bounds(from_door_shape.get())
+        + ", ignoreObject=" + (ignore_object == nullptr ? "null" : "CompleteFreeSpaceExpansionRoom"));
     std::vector<board::ShapeSearchTree::CompleteShapePiece> completed_shapes =
         search_tree->complete_shape(input);
+    int initial_candidate_index = 0;
+    for (const board::ShapeSearchTree::CompleteShapePiece& initial_candidate : completed_shapes)
+    {
+        FR_TRACE("COMPLETE_ROOM initial_candidate, net=" + std::to_string(net_no_)
+            + ", layer=" + std::to_string(layer) + ", index=" + std::to_string(initial_candidate_index)
+            + ", dimension=" + std::to_string(initial_candidate.shape ? initial_candidate.shape->dimension() : -1)
+            + ", incomplete_bounds=" + describe_shape_bounds(initial_candidate.shape.get())
+            + ", from_door_bounds=" + describe_shape_bounds(from_door_shape.get()));
+        ++initial_candidate_index;
+    }
 
     // Mirrors Java removeIncompleteExpansionRoom(): p_room no longer exists
     // after the completion. No-op if the room was never registered.
@@ -729,6 +837,10 @@ std::vector<CompleteFreeSpaceExpansionRoom*> AutorouteEngine::complete_expansion
         if (is_first_completed_room)
         {
             is_first_completed_room = false;
+            FR_TRACE("COMPLETE_ROOM first_candidate, net=" + std::to_string(net_no_)
+                + ", layer=" + std::to_string(layer)
+                + ", incomplete_bounds=" + describe_shape_bounds(piece.shape.get())
+                + ", from_door_bounds=" + describe_shape_bounds(from_door_shape.get()));
             add_complete_room(layer, piece, result);
         }
         else
@@ -747,6 +859,10 @@ std::vector<CompleteFreeSpaceExpansionRoom*> AutorouteEngine::complete_expansion
                 search_tree->complete_shape(recalc_input);
             for (const board::ShapeSearchTree::CompleteShapePiece& recalc_piece : recalc_shapes)
             {
+                FR_TRACE("COMPLETE_ROOM recalc_candidate, net=" + std::to_string(net_no_)
+                    + ", layer=" + std::to_string(layer)
+                    + ", incomplete_bounds=" + describe_shape_bounds(recalc_piece.shape.get())
+                    + ", from_door_bounds=" + describe_shape_bounds(from_door_shape.get()));
                 add_complete_room(layer, recalc_piece, result);
             }
         }
@@ -765,20 +881,24 @@ CompleteFreeSpaceExpansionRoom* AutorouteEngine::add_complete_room(int p_layer,
     {
         return nullptr;
     }
-    const geometry::planar::Simplex shape = p_piece.shape->to_Simplex();
-    const geometry::planar::Simplex contained_shape = p_piece.contained_shape != nullptr
-        ? p_piece.contained_shape->to_Simplex()
-        : shape;
+    const geometry::planar::TileShape& shape = *p_piece.shape;
+    const geometry::planar::TileShape& contained_shape =
+        p_piece.contained_shape != nullptr ? *p_piece.contained_shape : shape;
     // Java addCompleteRoom() receives an incomplete free space room, which is
     // not part of any database, and the complete room is created from it by
     // SortedRoomNeighbours.calculateNeighbours().
     IncompleteFreeSpaceExpansionRoom incomplete_room(nullptr, p_layer, shape, contained_shape);
     CompleteExpansionRoom* calculated_room = SortedRoomNeighbours::calculate(&incomplete_room, this);
     auto* completed_room = dynamic_cast<CompleteFreeSpaceExpansionRoom*>(calculated_room);
-    if (completed_room == nullptr || completed_room->get_shape().dimension() != 2)
+    if (completed_room == nullptr)
     {
-        // The room was not created by the door calculation, so no ownership is
-        // transferred here.
+        return nullptr;
+    }
+    if (completed_room->get_shape().dimension() != 2)
+    {
+        // Java drops the room, but its neighbours may already hold doors to it, which keep it alive
+        // in Java. Kept until the engine dies, like the rooms dropped by clear() (T618a).
+        room_graveyard_.push_back(std::unique_ptr<ExpansionRoom>(completed_room));
         return nullptr;
     }
     std::unique_ptr<CompleteFreeSpaceExpansionRoom> owned_room(completed_room);
@@ -792,10 +912,10 @@ CompleteFreeSpaceExpansionRoom* AutorouteEngine::add_complete_room(int p_layer,
         search_tree->insert(*room_ptr);
     }
     p_result.push_back(room_ptr);
-    logger::FRLogger::instance().trace("COMPLETE_ROOM added, net=" + std::to_string(net_no_)
+    FR_TRACE("COMPLETE_ROOM added, net=" + std::to_string(net_no_)
         + ", layer=" + std::to_string(p_layer)
         + ", room_id=" + std::to_string(room_ptr->get_room_id())
-        + ", bounds=" + room_ptr->get_shape().to_string());
+        + ", bounds=" + describe_shape_bounds(&room_ptr->get_shape_tile()));
     return room_ptr;
 }
 

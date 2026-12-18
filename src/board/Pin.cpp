@@ -1,4 +1,5 @@
 #include "board/Pin.h"
+#include "board/ItemSelectionFilter.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,10 +8,15 @@
 #include <optional>
 #include <vector>
 
+#include "board/BoardLibrary.h"
 #include "board/Component.h"
 #include "board/Padstack.h"
+#include "board/Trace.h"
+#include "board/ObstacleArea.h"
+#include "board/Padstacks.h"
 #include "board/RoutingBoard.h"
 #include "board/Package.h"
+#include "board/LogicalPart.h"
 #include "geometry/planar/ConvexTileShape.h"
 #include "geometry/planar/Direction.h"
 #include "geometry/planar/FortyfiveDegreeDirection.h"
@@ -39,6 +45,40 @@ Pin::Pin(int p_component_no,
     // pin center is calculated from the component placement on the first
     // get_center() call.
     center_is_set_ = false;
+    // Java Pin.getPadstack() resolves the padstack from the component package
+    // on every call; the C++ DrillItem caches it, so resolve it here. Without
+    // this every Pin created outside RoutingBoard::insert_pin (above all
+    // Pin::copy, used by RoutingBoard::deep_copy) would keep a null padstack,
+    // which makes its tree shapes empty and hides the pin from every search
+    // tree.
+    set_padstack(lookup_padstack());
+}
+
+Padstack* Pin::lookup_padstack() const
+{
+    // Port of Java Pin.getPadstack().
+    const Component* component = get_component();
+    if (component == nullptr)
+    {
+        logger::FRLogger::instance().warn("Pin.get_padstack; component not found");
+        return nullptr;
+    }
+    const Package* lib_package = component->get_package();
+    if (lib_package == nullptr)
+    {
+        return nullptr;
+    }
+    const Package::Pin* package_pin = lib_package->get_pin(pin_no_);
+    if (package_pin == nullptr)
+    {
+        return nullptr;
+    }
+    const auto* routing_board = dynamic_cast<const RoutingBoard*>(board_);
+    if (routing_board == nullptr)
+    {
+        return nullptr;
+    }
+    return routing_board->library().padstacks().get(package_pin->padstack_id);
 }
 
 /**
@@ -283,7 +323,7 @@ std::vector<Pin::TraceExitRestriction> Pin::get_trace_exit_restrictions(int p_la
     const geometry::planar::TileShape* pad_shape = &tile_pad_shape->tile();
 
     const double component_rotation = component->get_rotation();
-    const geometry::planar::IntPoint pin_center = center_;
+    const geometry::planar::IntPoint pin_center = get_center();
     const geometry::planar::FloatPoint center_approx = pin_center.to_float();
 
     for (const auto& padstack_exit_direction : padstack_exit_directions)
@@ -393,7 +433,7 @@ std::optional<geometry::planar::FloatPoint> Pin::nearest_trace_exit_corner(
     }
 
     // Calculate the nearest legal pin exit point to p_from_point
-    const geometry::planar::IntPoint pin_center = center_;
+    const geometry::planar::IntPoint pin_center = get_center();
     double min_exit_corner_distance = std::numeric_limits<double>::max();
     std::optional<geometry::planar::FloatPoint> nearest_exit_corner;
     for (const TraceExitRestriction& current_exit_restriction : trace_exit_restrictions)
@@ -417,6 +457,103 @@ std::optional<geometry::planar::FloatPoint> Pin::nearest_trace_exit_corner(
         }
     }
     return nearest_exit_corner;
+}
+
+std::optional<geometry::planar::IntDirection> Pin::calc_nearest_exit_restriction_direction(
+    const geometry::planar::Polyline& p_trace_polyline, int p_trace_half_width, int p_layer) const
+{
+    // Port of Java Pin.calcNearestExitRestrictionDirection().
+    const std::vector<TraceExitRestriction> trace_exit_restrictions =
+        get_trace_exit_restrictions(p_layer);
+    if (trace_exit_restrictions.empty())
+    {
+        return std::nullopt;
+    }
+    auto* tile_pin_shape = dynamic_cast<const geometry::planar::ConvexTileShape*>(get_shape(p_layer - first_layer()));
+    if (tile_pin_shape == nullptr)
+    {
+        return std::nullopt;
+    }
+    auto* routing_board = dynamic_cast<const RoutingBoard*>(board_);
+    if (routing_board == nullptr)
+    {
+        return std::nullopt;
+    }
+    const double edge_to_turn_dist = routing_board->get_rules().get_pin_edge_to_turn_dist();
+    if (edge_to_turn_dist < 0)
+    {
+        return std::nullopt;
+    }
+    std::unique_ptr<geometry::planar::TileShape> offset_pin_shape =
+        tile_pin_shape->tile().offset(edge_to_turn_dist + p_trace_half_width);
+    if (offset_pin_shape == nullptr)
+    {
+        return std::nullopt;
+    }
+    const std::vector<std::pair<int, int>> entries = offset_pin_shape->entrance_points(p_trace_polyline);
+    if (entries.empty())
+    {
+        return std::nullopt;
+    }
+    const std::pair<int, int>& latest_entry_tuple = entries.back();
+    const geometry::planar::FloatPoint trace_entry_location_approx =
+        p_trace_polyline.arr[static_cast<size_t>(latest_entry_tuple.first)].intersection_approx(
+            offset_pin_shape->border_line(latest_entry_tuple.second));
+    // calculate the nearest legal pin exit point to trace_entry_location_approx
+    double min_exit_corner_distance = std::numeric_limits<double>::max();
+    std::optional<geometry::planar::FloatPoint> nearest_exit_corner;
+    std::optional<geometry::planar::IntDirection> pin_exit_direction;
+    constexpr double tolerance = 1;
+    const geometry::planar::IntPoint pin_center = get_center();
+    for (const TraceExitRestriction& current_exit_restriction : trace_exit_restrictions)
+    {
+        const int current_intersecting_border_line_no =
+            offset_pin_shape->intersecting_border_line_no(pin_center, current_exit_restriction.direction);
+        if (current_intersecting_border_line_no < 0)
+        {
+            continue;
+        }
+        const geometry::planar::Line current_pin_exit_ray =
+            geometry::planar::Line::get_instance(pin_center, current_exit_restriction.direction);
+        const geometry::planar::FloatPoint current_exit_corner = current_pin_exit_ray.intersection_approx(
+            offset_pin_shape->border_line(current_intersecting_border_line_no));
+        const double current_exit_corner_distance =
+            current_exit_corner.distance_square(trace_entry_location_approx);
+        bool new_nearest_corner_found = false;
+        if (current_exit_corner_distance + tolerance < min_exit_corner_distance)
+        {
+            new_nearest_corner_found = true;
+        }
+        else if (current_exit_corner_distance < min_exit_corner_distance + tolerance
+                 && nearest_exit_corner.has_value())
+        {
+            // the distances are near equal, compare to the previous corners of p_trace_polyline
+            for (int i = 1; i < p_trace_polyline.corner_count(); ++i)
+            {
+                const geometry::planar::FloatPoint current_trace_corner = p_trace_polyline.corner_approx(i);
+                const double current_trace_corner_distance =
+                    current_trace_corner.distance_square(current_exit_corner);
+                const double old_trace_corner_distance =
+                    current_trace_corner.distance_square(*nearest_exit_corner);
+                if (current_trace_corner_distance + tolerance < old_trace_corner_distance)
+                {
+                    new_nearest_corner_found = true;
+                    break;
+                }
+                if (current_trace_corner_distance > old_trace_corner_distance + tolerance)
+                {
+                    break;
+                }
+            }
+        }
+        if (new_nearest_corner_found)
+        {
+            min_exit_corner_distance = current_exit_corner_distance;
+            pin_exit_direction.emplace(current_exit_restriction.direction);
+            nearest_exit_corner = current_exit_corner;
+        }
+    }
+    return pin_exit_direction;
 }
 
 bool Pin::is_placed_on_front() const
@@ -546,9 +683,142 @@ std::vector<std::unique_ptr<geometry::planar::Shape>> Pin::calculate_shapes() co
     return result;
 }
 
+std::unique_ptr<Item> Pin::copy(int p_id_no) const
+{
+    return std::make_unique<Pin>(component_no_, pin_no_, net_nos_, clearance_class_,
+                                 p_id_no, fixed_state_, board_);
+}
+
 std::string Pin::to_string() const
 {
-    return "Pin[id=" + std::to_string(id_no_) + ", no=" + std::to_string(pin_no_) + "]";
+    // Port of Java Pin.toString(): "pin #<pinIndex> of component #<componentId>".
+    std::string result = "pin";
+    if (pin_no_ > 0)
+    {
+        result += " #" + std::to_string(pin_no_);
+    }
+    if (get_component_no() > 0)
+    {
+        result += " of component #" + std::to_string(get_component_no());
+    }
+    return result;
+}
+
+bool Pin::is_obstacle(const Item* p_other) const
+{
+    // Port of Java Pin.isObstacle(Item).
+    if (p_other == this || dynamic_cast<const ObstacleArea*>(p_other) != nullptr)
+    {
+        return false;
+    }
+    if (!p_other->shares_net(this))
+    {
+        return true;
+    }
+    if (dynamic_cast<const Trace*>(p_other) != nullptr)
+    {
+        return false;
+    }
+    // Same-net vias must be allowed to contact SMD pins during fanout.
+    return !drill_allowed() || dynamic_cast<const Via*>(p_other) == nullptr;
+}
+
+bool Pin::is_selected_by_filter(const ItemSelectionFilter& p_filter) const
+{
+    if (!is_selected_by_fixed_filter(p_filter))
+    {
+        return false;
+    }
+    return p_filter.is_selected(ItemSelectionFilter::SelectableChoices::PINS);
+}
+
+} // namespace freerouting::board
+
+namespace freerouting::board {
+
+void Pin::rotate_approx(double p_angle_in_degree, const geometry::planar::FloatPoint& p_pole)
+{
+    (void)p_angle_in_degree;
+    (void)p_pole;
+    center_is_set_ = false;
+    clear_derived_data();
+}
+
+void Pin::change_placement_side(const geometry::planar::IntPoint& p_pole)
+{
+    (void)p_pole;
+    center_is_set_ = false;
+    clear_derived_data();
+}
+
+std::vector<Pin*> Pin::get_swappable_pins() const
+{
+    std::vector<Pin*> result;
+    const Component* component = get_component();
+    if (component == nullptr)
+    {
+        return result;
+    }
+    const LogicalPart* logical_part = component->get_logical_part();
+    if (logical_part == nullptr)
+    {
+        return result;
+    }
+    const LogicalPart::PartPin* this_part_pin = logical_part->get_pin(pin_no_);
+    if (this_part_pin == nullptr || this_part_pin->gate_pin_swap_code <= 0)
+    {
+        return result;
+    }
+    // look up all part pins with the same gate name and the same gate pin swap code
+    for (int i = 0; i < logical_part->pin_count(); i++)
+    {
+        if (i == pin_no_)
+        {
+            continue;
+        }
+        const LogicalPart::PartPin* current = logical_part->get_pin(i);
+        if (current != nullptr && current->gate_pin_swap_code == this_part_pin->gate_pin_swap_code
+            && current->gate_name == this_part_pin->gate_name)
+        {
+            Pin* found = nullptr;
+            for (Item* item : get_board()->get_items())
+            {
+                Pin* pin = item->is_pin() ? static_cast<Pin*>(item) : nullptr;
+                if (pin != nullptr && pin->get_component_no() == get_component_no()
+                    && pin->get_pin_no() == current->pin_index)
+                {
+                    found = pin;
+                    break;
+                }
+            }
+            if (found != nullptr)
+            {
+                result.push_back(found);
+            }
+            else
+            {
+                logger::FRLogger::instance().warn("Pin.get_swappable_pins: swappable pin not found");
+            }
+        }
+    }
+    std::sort(result.begin(), result.end(), [](const Pin* a, const Pin* b) { return a->get_id() < b->get_id(); });
+    result.erase(std::unique(result.begin(), result.end()), result.end());
+    return result;
+}
+
+bool Pin::swap(Pin* p_other)
+{
+    if (net_count() > 1 || p_other->net_count() > 1)
+    {
+        logger::FRLogger::instance().warn("Pin.swap not yet implemented for pins belonging to more than 1 net ");
+        return false;
+    }
+    const int this_net_no = net_count() > 0 ? get_net_no(0) : 0;
+    const int other_net_no = p_other->net_count() > 0 ? p_other->get_net_no(0) : 0;
+    assign_net_no(other_net_no);
+    p_other->assign_net_no(this_net_no);
+    std::swap(changed_to_, p_other->changed_to_);
+    return true;
 }
 
 } // namespace freerouting::board

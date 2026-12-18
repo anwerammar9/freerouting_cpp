@@ -12,10 +12,16 @@
 #include "board/ChangedArea.h"
 #include "board/BoardOutline.h"
 #include "board/FixedState.h"
+#include "board/ItemSet.h"
 #include "board/SearchTreeManager.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Polyline.h"
 #include "geometry/planar/TileShape.h"
+
+namespace freerouting::autoroute {
+struct ExpansionCostFactor;
+class RoutingFailureLog;
+} // namespace freerouting::autoroute
 
 namespace freerouting::datastructures {
 class TimeLimit;
@@ -68,10 +74,18 @@ public:
                                      int p_tidy_width,
                                      int p_pull_tight_accuracy);
 
+    /** Java startMarkingChangedArea: creates the changed area if it does not exist yet. */
     void start_marking_changed_area();
+    /**
+     * Java RoutingBoard.optChangedArea(onlyNetNoArr, clipShape, accuracy, traceCosts, thread,
+     * timeLimit): pulls the traces in the changed area tight (clip shape nullptr = no restriction,
+     * IntOctagon::EMPTY = skip) and, when p_trace_costs is given, optimizes the via locations too.
+     * Afterwards the changed area is dropped (Java sets it to null).
+     */
     void opt_changed_area(const std::vector<int>& p_nets_to_optimize,
                           const geometry::planar::IntOctagon* p_tidy_region,
                           int p_pull_tight_accuracy,
+                          const std::vector<autoroute::ExpansionCostFactor>* p_trace_costs,
                           void* p_stoppable,
                           std::function<bool()> p_cancel_callback,
                           int64_t p_time_limit_ms);
@@ -108,15 +122,34 @@ public:
                                                 datastructures::Stoppable* p_stoppable,
                                                 datastructures::TimeLimit* p_time_limit);
 
-    void add_item(Item* p_item);
+    /**
+     * Adds p_item to the item list only (no search tree entries) and takes ownership of it (T618b: the board owns
+     * every item in its item list). Returns the added item.
+     */
+    Item* add_item(std::unique_ptr<Item> p_item);
 
     /**
      * Removes p_item from the board: notifies the change path, evicts the
      * search tree entries and unlinks the item list entry. Items with
      * is_deletion_forbidden() are kept. Mirrors Java
      * BoardItemRepository.removeItem(Item).
+     *
+     * T618b: the board keeps owning a removed item (see release_removed_items), so p_item stays valid for the caller.
      */
     void remove_item(Item* p_item);
+
+    /**
+     * Frees the items removed from this board so far (T618b). Java leaves a removed item to the garbage collector;
+     * the C++ keeps it until this call or the destruction of the board, because removed items stay in use after
+     * remove_item: callers read them (ripped item lists and their log, remove_if_cycle, the optimizer's ripped
+     * item), and the rooms and drills of a live AutorouteEngine still point at them (gotcha 50).
+     * Call it only where no AutorouteEngine of this board is alive and nothing holds a removed item: between two
+     * passes of the batch autorouter.
+     */
+    void release_removed_items();
+
+    /** The number of removed items the board still owns (T618b, see release_removed_items). */
+    int removed_item_count() const { return static_cast<int>(removed_items_.size()); }
 
     // Creates a new PolylineTrace through p_points on p_layer and adds it to
     // the board. Returns the created trace, or nullptr on failure.
@@ -147,11 +180,46 @@ public:
     /** Returns all Pin items on the board. Mirrors Java BasicBoard.get_pins(). */
     std::vector<Pin*> get_pins() const;
 
+    /** Returns the pins on exactly one layer (SMD pins). Mirrors Java BasicBoard.getSmdPins(). */
+    std::vector<Pin*> get_smd_pins() const;
+
     /** Returns all Trace items on the board. Mirrors Java BasicBoard.get_traces(). */
     std::vector<Trace*> get_traces() const;
 
     /** Returns all Via items on the board. Mirrors Java BasicBoard.get_vias(). */
     std::vector<Via*> get_vias() const;
+
+    /** Java BoardItemRepository.getConductionAreas. */
+    std::vector<ConductionArea*> get_conduction_areas() const;
+    /** Java BoardItemRepository.cumulativeTraceLength. */
+    double cumulative_trace_length() const;
+    /**
+     * Java BoardItemRepository.deleteAllTracksAndVias. Java only deletes from the undoable item
+     * list (search tree untouched); here the items are removed with remove_item.
+     */
+    void delete_all_tracks_and_vias();
+    /** Java BoardConnectivityQueries.connectableItemCount. */
+    int connectable_item_count(int p_net_no) const;
+    /** Java BoardConnectivityQueries.getComponentItems. */
+    std::vector<Item*> get_component_items(int p_component_no) const;
+    /** Java BoardConnectivityQueries.getComponentPins. */
+    std::vector<Pin*> get_component_pins(int p_component_no) const;
+    /** Java BoardConnectivityQueries.getPin: nullptr if the component has no such pin. */
+    Pin* get_pin(int p_component_no, int p_pin_no) const;
+    /** Java BoardConnectivityQueries.getConnectedSets (empty if p_net_no <= 0). */
+    std::vector<ItemSet> get_connected_sets(int p_net_no) const;
+    /** Java RoutingBoardOperations.markAllChangedArea. */
+    void mark_all_changed_area();
+    /**
+     * Java RoutingBoardSearchFacade.checkMoveItem; p_ignore_items (may be null) receives p_item.
+     */
+    bool check_move_item(Item* p_item, const geometry::planar::IntVector& p_vector,
+                         std::set<Item*>* p_ignore_items);
+    /** Java RoutingBoardSearchFacade.checkChangeNet. */
+    bool check_change_net(Item* p_item, int p_new_net_no);
+    /** Java RoutingBoardSearchFacade.pickNearestRoutingItem (p_from_item may be null). */
+    Item* pick_nearest_routing_item(const geometry::planar::Point& p_location, int p_layer,
+                                    Item* p_from_item);
 
     /** Returns the board communication information. */
     Communication* communication() const { return board_communication_; }
@@ -165,6 +233,11 @@ public:
 
     /** Returns the components placed on the board. Mirrors Java BasicBoard.components. */
     Components* components() { return components_.get(); }
+    /**
+     * Java RoutingBoard.failureLog: the failed connections of the autorouter on this board. Created with the
+     * board and copied by deep_copy (Java serializes it with the board). Defined in the autoroute module.
+     */
+    autoroute::RoutingFailureLog& failure_log() { return *failure_log_; }
     const Components* components() const { return components_.get(); }
 
     /** The padstacks, packages and via padstacks of the board. Mirrors Java BasicBoard.library. */
@@ -176,7 +249,7 @@ public:
      * The board items in Java item-list order: descending item id (newest first). Java
      * Item.compareTo returns other.id - this.id and the item list is a ConcurrentSkipListMap.
      */
-    std::vector<Item*> get_items() const override { return std::vector<Item*>(items_.rbegin(), items_.rend()); }
+    std::vector<Item*> get_items() const override;
     Item* get_item(int p_index) const;
 
     // Search tree manager access
@@ -270,6 +343,25 @@ public:
 
     // Board outline
     const BoardOutline* get_outline() const;
+    /** Non-const Java getOutline(), for callers that reclassify the outline (HeadlessBoardManager). */
+    BoardOutline* get_outline();
+
+    /**
+     * Java RoutingBoard.changePlaneAsObstacle: sets isObstacle of every conduction area on a signal
+     * layer to p_value and rules.ignoreConduction to !p_value; the search trees are rebuilt when
+     * something changed.
+     */
+    void change_plane_as_obstacle(bool p_value);
+
+    /**
+     * Java RoutingBoard.reduceNetsOfRouteItems: reduces the nets of multi-net traces and vias to the
+     * nets of their contacts (tie pins). Java parity: always returns false (the Java result flag is
+     * never set).
+     */
+    bool reduce_nets_of_route_items();
+
+    /** Java BasicBoard.preExistingClearanceViolationsCount (set by the post-load DRC). */
+    int pre_existing_clearance_violations_count = 0;
 
     // Trace tail handling
     bool contains_trace_tails(const std::vector<Item*>& p_obstacles, const std::vector<int>& p_net_no_arr) const;
@@ -309,6 +401,33 @@ public:
      * RoutingBoard.clearAllItemTemporaryAutorouteData().
      */
     void clear_all_item_temporary_autoroute_data();
+
+    /**
+     * Returns an independent deep copy of the routing state (items + search trees).
+     * Rules, library, and components are shared (they are read-only during routing).
+     * Port of Java RoutingBoardUndoFacade.deepCopy.
+     */
+    std::unique_ptr<RoutingBoard> deep_copy() const;
+
+    /**
+     * Returns a stable hash over items in descending id order (id, type-tag, nets, geometry).
+     * Equal boards produce equal hashes; hashes change on item insert/remove/move.
+     * Port of Java BoardSnapshotManager.getHash (semantically equivalent, not byte-for-byte).
+     */
+    uint64_t state_hash() const;
+
+    /**
+     * Clears the autoroute engine reference (no-op in C++ — engine is not stored on the board).
+     * Mirrors Java RoutingBoard.finishAutoroute (lines 900-906).
+     */
+    void finish_autoroute();
+
+    /**
+     * Drops all transient autoroute scratch: item data, changed area, shove obstacles.
+     * Call after each optimizer candidate so later items are not evaluated against leftover state.
+     * Mirrors Java RoutingBoard.clearTransientAutorouteState (lines 913-917).
+     */
+    void clear_transient_autoroute_state();
 
     // Clearance value access
     int clearance_value(int p_class_1, int p_class_2, int p_layer) const;
@@ -354,9 +473,10 @@ public:
     /**
      * Inserts p_item into the board: item list, search trees, autoroute
      * database update. A clearance class out of range is reset to 0 with a
-     * warning. Port of Java BoardItemRepository.insertItem.
+     * warning. Port of Java BoardItemRepository.insertItem. The board takes
+     * ownership of p_item (T618b); returns the inserted item.
      */
-    void insert_item(Item* p_item);
+    Item* insert_item(std::unique_ptr<Item> p_item);
     /** Java BasicBoard.insertPin: the padstack comes from the component package. */
     Pin* insert_pin(int p_component_id, int p_pin_index, const std::vector<int>& p_net_nos, int p_clearance_class,
         FixedState p_fixed_state);
@@ -422,13 +542,26 @@ private:
 
     geometry::planar::IntBox bounding_box_;
     Communication* board_communication_ = nullptr;
-    std::unique_ptr<Communication> owned_communication_;
-    /** Kept sorted by ascending item id; iterate it in reverse for Java's (descending id) order. */
-    std::vector<Item*> items_;
-    void add_to_item_list(Item* p_item);
-    void remove_from_item_list(Item* p_item);
-    std::unique_ptr<Components> components_;
-    std::unique_ptr<BoardLibrary> library_;
+    /** Shared with deep copies (BoardHistory snapshots), which may outlive the original board. */
+    std::shared_ptr<Communication> owned_communication_;
+    /**
+     * The items on the board, owned by the board (T618b). Kept sorted by ascending item id; iterate it in reverse
+     * for Java's (descending id) order.
+     */
+    std::vector<std::unique_ptr<Item>> items_;
+    /** The items removed from the board, still owned by it until release_removed_items() (T618b). */
+    std::vector<std::unique_ptr<Item>> removed_items_;
+    Item* add_to_item_list(std::unique_ptr<Item> p_item);
+    /** Unlinks p_item from the item list and returns its owner (nullptr if p_item is not in the list). */
+    std::unique_ptr<Item> take_from_item_list(Item* p_item);
+    std::shared_ptr<Components> components_;
+    std::shared_ptr<BoardLibrary> library_;
+    std::unique_ptr<autoroute::RoutingFailureLog> failure_log_;
+
+    /** Private tag for the deep-copy constructor. */
+    struct DeepCopyTag {};
+    /** Constructs a board that shares rules/library/components with the source. */
+    RoutingBoard(const RoutingBoard& source, DeepCopyTag);
 };
 
 } // namespace freerouting::board

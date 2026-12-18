@@ -182,7 +182,7 @@ double ShoveTraceAlgo::check(RoutingBoard* p_board,
         geometry::planar::Direction::get_instance(p_line_segment.get_line().direction());
     for (;;)
     {
-        std::unique_ptr<PolylineTrace> current_substitute_trace(entries.next_substitute_trace_piece());
+        std::unique_ptr<PolylineTrace> current_substitute_trace = entries.next_substitute_trace_piece();
         if (current_substitute_trace == nullptr)
         {
             break;
@@ -266,9 +266,7 @@ bool ShoveTraceAlgo::check(const geometry::planar::TileShape& p_trace_shape,
     }
     if (!p_trace_shape.is_contained_in(board_->get_bounding_box()))
     {
-        // Java board.setShoveFailingObstacle(board.getOutline()); the C++
-        // BoardOutline is not a board::Item, so no obstacle can be reported.
-        board_->set_shove_failing_obstacle(nullptr);
+        board_->set_shove_failing_obstacle(board_->get_outline());
         return false;
     }
     ShapeTraceEntries entries(p_trace_shape, p_layer, p_net_no_arr, p_cl_type, p_from_side, board_);
@@ -350,7 +348,7 @@ bool ShoveTraceAlgo::check(const geometry::planar::TileShape& p_trace_shape,
     const bool is_orthogonal_mode = p_trace_shape.is_IntBox();
     for (;;)
     {
-        std::unique_ptr<PolylineTrace> current_substitute_trace(entries.next_substitute_trace_piece());
+        std::unique_ptr<PolylineTrace> current_substitute_trace = entries.next_substitute_trace_piece();
         if (current_substitute_trace == nullptr)
         {
             break;
@@ -420,9 +418,7 @@ bool ShoveTraceAlgo::insert(const geometry::planar::TileShape& p_trace_shape,
     }
     if (!p_trace_shape.is_contained_in(board_->get_bounding_box()))
     {
-        // Java board.setShoveFailingObstacle(board.getOutline()); the C++
-        // BoardOutline is not a board::Item, so no obstacle can be reported.
-        board_->set_shove_failing_obstacle(nullptr);
+        board_->set_shove_failing_obstacle(board_->get_outline());
         return false;
     }
     if (!MoveDrillItemAlgo::shove_vias(p_trace_shape, p_from_side, p_layer, p_net_no_arr, p_cl_type,
@@ -460,13 +456,12 @@ bool ShoveTraceAlgo::insert(const geometry::planar::TileShape& p_trace_shape,
     const bool is_orthogonal_mode = p_trace_shape.is_IntBox();
     for (;;)
     {
-        std::unique_ptr<PolylineTrace> current_substitute_trace(entries.next_substitute_trace_piece());
+        std::unique_ptr<PolylineTrace> current_substitute_trace = entries.next_substitute_trace_piece();
         if (current_substitute_trace == nullptr)
         {
             break;
         }
-        if (current_substitute_trace->first_corner().to_float() ==
-            current_substitute_trace->last_corner().to_float())
+        if (current_substitute_trace->first_corner().equals(&current_substitute_trace->last_corner()))
         {
             continue;
         }
@@ -507,25 +502,23 @@ bool ShoveTraceAlgo::insert(const geometry::planar::TileShape& p_trace_shape,
         {
             board_->join_changed_area(current_substitute_trace->polyline().corner_approx(i), p_layer);
         }
-        PolylineTrace* inserted_trace =
-            board_->insert_trace_without_cleaning(std::make_shared<geometry::planar::Polyline>(
-                                                     current_substitute_trace->polyline()),
-                                                 p_layer, current_substitute_trace->get_half_width(),
-                                                 current_net_nos, current_substitute_trace->get_clearance_class(),
-                                                 FixedState::NOT_FIXED);
-        if (inserted_trace != nullptr)
+        // Java: board.insertItem(currentSubstituteTrace) inserts the piece itself, which keeps the
+        // id drawn when the piece was created.
+        // Java Point[] endCorners = { firstCorner, lastCorner }, taken before the insertion,
+        // because normalize() may change or remove the piece.
+        const geometry::planar::Polyline& substitute_polyline = current_substitute_trace->polyline();
+        const std::unique_ptr<geometry::planar::Point> end_corners[2] = {
+            substitute_polyline.corner_exact(0),
+            substitute_polyline.corner_exact(substitute_polyline.corner_count() - 1)};
+        PolylineTrace* inserted_trace = current_substitute_trace.get();
+        board_->insert_item(std::move(current_substitute_trace));
+        if (const ChangedArea* changed_area = board_->changed_area())
         {
-            if (const ChangedArea* changed_area = board_->changed_area())
-            {
-                geometry::planar::IntOctagon changed_area_layer = changed_area->get_area(p_layer);
-                inserted_trace->normalize(&changed_area_layer);
-            }
+            geometry::planar::IntOctagon changed_area_layer = changed_area->get_area(p_layer);
+            inserted_trace->normalize(&changed_area_layer);
         }
         if (!tails_exist_before)
         {
-            // Java Point[] endCorners = { firstCorner, lastCorner }
-            const geometry::planar::Point* end_corners[2] = {&current_substitute_trace->first_corner(),
-                                                            &current_substitute_trace->last_corner()};
             for (int i = 0; i < 2; ++i)
             {
                 Trace* tail = board_->get_trace_tail(*end_corners[i], p_layer, current_net_nos);
@@ -714,9 +707,7 @@ ShoveTraceAlgo::SpringOverResult ShoveTraceAlgo::spring_over(const geometry::pla
         return result;
     }
 
-    // Java additionally rejects the board outline here. The C++ BoardOutline is
-    // not a board::Item and therefore can never be the found obstacle.
-    if (p_recursion_depth <= 0 ||
+    if (p_recursion_depth <= 0 || dynamic_cast<const BoardOutline*>(found_obstacle) != nullptr ||
         (dynamic_cast<const Trace*>(found_obstacle) != nullptr && !found_obstacle->is_shove_fixed()))
     {
         board_->set_shove_failing_obstacle(found_obstacle);
@@ -762,10 +753,12 @@ ShoveTraceAlgo::SpringOverResult ShoveTraceAlgo::spring_over(const geometry::pla
         return result;
     }
 
+    // Java enlarge, not offset: an IntBox (a rectangular pad) becomes an octagon with cut corners and
+    // a Simplex is clipped to its enlarged bounding octagon, so the spring over path differs.
     std::unique_ptr<geometry::planar::TileShape> offset_shape;
     if (search_tree->is_clearance_compensation_used())
     {
-        offset_shape = obstacle_shape->offset(p_half_width + 1);
+        offset_shape = obstacle_shape->enlarge(p_half_width + 1);
     }
     else
     {
@@ -773,10 +766,10 @@ ShoveTraceAlgo::SpringOverResult ShoveTraceAlgo::spring_over(const geometry::pla
         const int offset = p_half_width + 1;
         const double half_cl_offset =
             0.5 * board_->clearance_value(found_obstacle->get_clearance_class(), p_cl_type, p_layer);
-        offset_shape = obstacle_shape->offset(offset + half_cl_offset);
+        offset_shape = obstacle_shape->enlarge(offset + half_cl_offset);
         if (offset_shape != nullptr)
         {
-            offset_shape = offset_shape->offset(half_cl_offset);
+            offset_shape = offset_shape->enlarge(half_cl_offset);
         }
     }
     if (offset_shape == nullptr)
@@ -794,8 +787,8 @@ ShoveTraceAlgo::SpringOverResult ShoveTraceAlgo::spring_over(const geometry::pla
         offset_shape = std::make_unique<geometry::planar::IntOctagon>(offset_shape->bounding_octagon());
     }
 
-    if (offset_shape->contains_inside(p_polyline.first_corner()) ||
-        offset_shape->contains_inside(p_polyline.last_corner()))
+    if (offset_shape->contains_inside(*p_polyline.corner_exact(0)) ||
+        offset_shape->contains_inside(*p_polyline.corner_exact(p_polyline.corner_count() - 1)))
     {
         // can happen with clearance compensation off because of asymmetry in
         // calculations with the offset shapes
@@ -896,7 +889,9 @@ std::optional<geometry::planar::Polyline> ShoveTraceAlgo::spring_over_obstacles(
     SpringOverResult counter_clock_wise_result =
         spring_over(p_polyline, p_half_width, p_layer, p_net_no_arr, p_cl_type, true,
                     MAX_SPRING_OVER_RECURSION_DEPTH, p_contact_pins);
-    if (!counter_clock_wise_result.changed)
+    // Java: `counterClockWiseResult == polyline`. A failed spring over (null) is not the input
+    // polyline, so it goes on with the clockwise try; `changed` alone is false for a failure too.
+    if (counter_clock_wise_result.polyline.has_value() && !counter_clock_wise_result.changed)
     {
         return p_polyline; // no obstacle
     }

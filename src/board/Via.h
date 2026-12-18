@@ -63,9 +63,29 @@ public:
     virtual const geometry::planar::Shape* get_shape(int p_index) const;
 
     /** Java Item.getTileShape: the bounding octagon of the default-tree shape. */
-    geometry::planar::IntOctagon get_tile_shape(int p_index) const override;
+
+    /**
+     * Java DrillItem.getTraceConnectionShape: the degenerate shape at the centre,
+     * independent of the tree and the index. A trace must end exactly on the centre
+     * to count as a contact (Trace::get_normal_contacts compares against get_center()).
+     */
+    std::shared_ptr<geometry::planar::TileShape> get_trace_connection_shape(
+        const datastructures::ShapeTree& p_tree, int p_index) const override;
 
     void clear_derived_data() override;
+
+    /**
+     * Port of Java DrillItem.boundingBox(): the union of the bounding boxes of the shapes on all
+     * layers, so it follows the current center (a stored box would go stale on move_by).
+     */
+    geometry::planar::IntBox get_bounding_box() const override;
+
+    /**
+     * Port of Java DrillItem.moveBy (with Item.moveBy): moves this drill item by p_vector in the
+     * search trees and inserts a trace from the old to the new center on every layer where a trace
+     * was connected to it, with a 90/45 degree corner under that angle restriction.
+     */
+    void move_by(const geometry::planar::Vector& p_vector);
 
     Padstack* get_padstack() const { return padstack_; }
     /**
@@ -153,6 +173,12 @@ public:
 
     bool is_via() const override { return true; }
 
+    /** Port of Java Via.isObstacle(Item). */
+    bool is_obstacle(const Item* p_other) const override;
+
+    /** Port of Java Via.isRoutable(): !isUserFixed() && netCount() > 0. */
+    bool is_routable() const override;
+
 protected:
     /** Java Via.getShape: the padstack shapes translated to the via center. */
     std::vector<std::unique_ptr<geometry::planar::Shape>> calculate_shapes() const override;
@@ -166,9 +192,8 @@ public:
      */
     bool is_tail() const override;
 
-    Item* copy(int p_id_no) const;
-
-    std::string to_string() const override;
+    std::unique_ptr<Item> copy(int p_id_no) const override;
+    bool is_selected_by_filter(const ItemSelectionFilter& p_filter) const override;
 
     // Get tree shape for a specific layer (used by shove algorithms)
     const geometry::planar::TileShape* get_tree_shape_on_layer(ShapeSearchTree* p_search_tree, int p_layer);

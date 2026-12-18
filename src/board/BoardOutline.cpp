@@ -1,4 +1,5 @@
 #include "board/BoardOutline.h"
+#include "board/ItemSelectionFilter.h"
 
 #include "board/BasicBoard.h"
 #include "board/ObstacleArea.h"
@@ -140,6 +141,20 @@ bool BoardOutline::contains(const fp::FloatPoint& p_point) const
 std::vector<std::shared_ptr<fp::TileShape>> BoardOutline::calculate_tree_shapes(const ShapeSearchTree& p_search_tree) const
 {
     return p_search_tree.calculate_tree_shapes(*this);
+}
+
+std::unique_ptr<Item> BoardOutline::copy(int p_id_no) const
+{
+    return std::make_unique<BoardOutline>(shapes_, clearance_class_, p_id_no, board_);
+}
+
+bool BoardOutline::is_selected_by_filter(const ItemSelectionFilter& p_filter) const
+{
+    if (!is_selected_by_fixed_filter(p_filter))
+    {
+        return false;
+    }
+    return p_filter.is_selected(ItemSelectionFilter::SelectableChoices::BOARD_OUTLINE);
 }
 
 } // namespace board

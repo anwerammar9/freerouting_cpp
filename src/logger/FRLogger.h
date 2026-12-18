@@ -46,16 +46,27 @@ public:
     void enable_logging();
 
     void trace(std::string_view msg);
+    void trace(std::string_view method, std::string_view operation, std::string_view message,
+               std::string_view impacted_items);
     void debug(std::string_view msg);
     void info(std::string_view msg);
     void warn(std::string_view msg);
     void error(std::string_view msg);
+    void set_granular_trace_enabled(bool enabled);
+    bool is_granular_trace_enabled() const;
 
     void trace_entry(std::string_view perf_id);
     double trace_exit(std::string_view perf_id);
 
     bool is_enabled() const;
     LogLevel current_level() const;
+
+    /** True when a trace() message would be written (logging on and level TRACE). Cheap: two relaxed loads. */
+    bool is_trace_enabled() const
+    {
+        return enabled_.load(std::memory_order_relaxed)
+            && log_level_.load(std::memory_order_relaxed) == LogLevel::Trace;
+    }
 
     const std::vector<LogEntry>& entries() const;
     void clear_entries();
@@ -73,6 +84,7 @@ private:
 
     std::atomic<bool> enabled_{true};
     std::atomic<LogLevel> log_level_{LogLevel::Info};
+    std::atomic<bool> granular_trace_enabled_{false};
 
     std::unordered_map<int64_t, std::chrono::steady_clock::time_point> perf_data_;
     mutable std::mutex perf_mutex_;
@@ -86,6 +98,18 @@ private:
 
 // Convenience macros
 #define FR_LOG_TRACE(msg) freerouting::logger::FRLogger::instance().trace(msg)
+
+// trace() whose arguments are only evaluated when TRACE logging is on (T610b: the maze search built ~100 million
+// message strings per board that nobody wrote). The arguments must not have side effects.
+#define FR_TRACE(...)                                                                                                  \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        auto& fr_trace_logger_ = freerouting::logger::FRLogger::instance();                                           \
+        if (fr_trace_logger_.is_trace_enabled())                                                                       \
+        {                                                                                                              \
+            fr_trace_logger_.trace(__VA_ARGS__);                                                                       \
+        }                                                                                                              \
+    } while (0)
 #define FR_LOG_DEBUG(msg) freerouting::logger::FRLogger::instance().debug(msg)
 #define FR_LOG_INFO(msg) freerouting::logger::FRLogger::instance().info(msg)
 #define FR_LOG_WARN(msg) freerouting::logger::FRLogger::instance().warn(msg)

@@ -47,6 +47,8 @@ public:
     std::string to_string() const;
 
 private:
+    friend class BoardRules; // deep_copy
+
     std::vector<std::unique_ptr<NetClass>> classes_;
     std::vector<std::unique_ptr<NetClass>> removed_;
 };
@@ -68,6 +70,14 @@ public:
     BoardRules(const board::LayerStructure& p_layer_structure, int p_default_clearance_value);
     BoardRules(const BoardRules&) = delete;
     BoardRules& operator=(const BoardRules&) = delete;
+
+    /**
+     * An independent copy: own clearance matrix, nets, net classes, via infos and via rules, with the
+     * internal references remapped (padstacks stay shared). Java copies the rules with the board in
+     * RoutingBoard.deepCopy (serialization), so a rule a worker board changes, e.g. the temporary
+     * pinEdgeToTurnDist of FoundConnectionInserter, never reaches another board.
+     */
+    std::unique_ptr<BoardRules> deep_copy() const;
 
     static int default_clearance_class() { return 1; }
     static int clearance_class_none() { return 0; }

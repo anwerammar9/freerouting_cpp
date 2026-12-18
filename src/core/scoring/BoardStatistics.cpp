@@ -1,5 +1,12 @@
 #include "core/scoring/BoardStatistics.h"
 
+#include <limits>
+
+#include "board/Communication.h"
+#include "board/Unit.h"
+#include "drc/DesignRulesChecker.h"
+#include "settings/ProfileSettings.h"
+
 #include <algorithm>
 #include <cmath>
 #include <sstream>
@@ -17,14 +24,15 @@
 #include "board/Via.h"
 #include "board/ComponentOutline.h"
 #include "constants/Constants.h"
+#include "core/scoring/BoardStatisticsBoundsCalculator.h"
 #include "geometry/planar/Point.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Polyline.h"
 #include "rules/BoardRules.h"
 #include "rules/Net.h"
 #include "rules/NetClass.h"
-#include "interactive/RatsNest.h"
 #include "logger/FRLogger.h"
+#include "settings/sources/DefaultSettings.h"
 
 namespace freerouting {
 namespace core {
@@ -342,9 +350,10 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
     for (board::Trace* curr_trace : all_traces) {
         board::FixedState fixed_state = curr_trace->get_fixed_state();
         if (fixed_state == board::FixedState::NOT_FIXED || fixed_state == board::FixedState::SHOVE_FIXED) {
+            // Java board.clearanceValue(): includes the clearance safety margin.
             double weighted_trace_length = curr_trace->get_length() *
-                (curr_trace->get_half_width() + board->get_rules().get_clearance_matrix().get_value(
-                    curr_trace->get_clearance_class(), default_clearance_class, curr_trace->get_layer(), false));
+                (curr_trace->get_half_width() + board->clearance_value(
+                    curr_trace->get_clearance_class(), default_clearance_class, curr_trace->get_layer()));
             if (fixed_state == board::FixedState::SHOVE_FIXED) {
                 weighted_trace_length /= 2;
             }
@@ -352,11 +361,14 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
         }
     }
 
-    // Connections (RatsNest)
+    // Connections. Java: new DesignRulesChecker(board, null).calculateAllIncompletes(); maxConnections is
+    // the sum over the nets of (pins + conduction areas - 1). RatsNest.max_connections is the older
+    // "items - nets" count (564 vs Java's 147 on Issue034), which shifted every normalized router score.
     {
-        interactive::RatsNest ratsnest(board);
-        connections_.maximumCount = ratsnest.max_connections;
-        connections_.incompleteCount = ratsnest.incomplete_count();
+        drc::DesignRulesChecker connection_drc(board, settings::DesignRulesCheckerSettings{});
+        connection_drc.calculate_all_incompletes();
+        connections_.maximumCount = connection_drc.max_connections;
+        connections_.incompleteCount = connection_drc.get_incomplete_count();
     }
 
     // Bends
@@ -415,12 +427,44 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
         }
     }
 
-    // Clearance violations
-    const board::BoardOutline* outline = board->get_outline();
-    if (outline != nullptr) {
-        clearanceViolations_.totalCount = outline->clearance_violation_count();
-    } else {
-        clearanceViolations_.totalCount = 0;
+    // Clearance violations (Java: DesignRulesChecker.getAllClearanceViolations over every item,
+    // with the shortfall depths converted to micrometres). Java skips this block when the
+    // statistics are created with includeClearanceViolations = false.
+    {
+        const board::Communication* communication = board->communication();
+        const int resolution = communication != nullptr && communication->get_resolution() > 0
+            ? communication->get_resolution()
+            : 1;
+        const board::Unit board_unit = communication != nullptr ? communication->get_unit() : board::Unit::MIL;
+        const double board_unit_to_um_factor =
+            board::UnitHelper::scale(1.0, board_unit, board::Unit::UM) / resolution;
+        drc::DesignRulesChecker clearance_drc(board, settings::DesignRulesCheckerSettings{});
+        const auto violations_list = clearance_drc.get_all_clearance_violations();
+        clearanceViolations_.totalCount = static_cast<int>(violations_list.size());
+        if (!violations_list.empty()) {
+            double min_violation = std::numeric_limits<double>::max();
+            double max_violation = 0.0;
+            double sum_violation = 0.0;
+            for (const auto& cv : violations_list) {
+                const double shortfall = std::max(0.0, cv->get_expected_clearance() - cv->get_actual_clearance());
+                const double shortfall_um = shortfall * board_unit_to_um_factor;
+                min_violation = std::min(min_violation, shortfall_um);
+                max_violation = std::max(max_violation, shortfall_um);
+                sum_violation += shortfall_um;
+            }
+            clearanceViolations_.totalViolationUm = sum_violation;
+            clearanceViolations_.minViolationUm = min_violation;
+            clearanceViolations_.maxViolationUm = max_violation;
+            clearanceViolations_.avgViolationUm = sum_violation / static_cast<double>(violations_list.size());
+        } else {
+            clearanceViolations_.totalViolationUm = 0.0;
+            clearanceViolations_.minViolationUm = 0.0;
+            clearanceViolations_.maxViolationUm = 0.0;
+            clearanceViolations_.avgViolationUm = 0.0;
+        }
+        clearanceViolations_.preExistingCount = board->pre_existing_clearance_violations_count;
+        clearanceViolations_.routerIntroducedCount =
+            std::max(0, clearanceViolations_.totalCount - board->pre_existing_clearance_violations_count);
     }
 
     // Difficulty. Mirrors Java BoardStatistics constructor: C = max(1, pins *
@@ -459,19 +503,26 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
     // Convert board and trace length values from the board unit to the
     // preferred unit. Mirrors the unit-conversion block in the Java
     // constructor.
+    // Java: (float) Unit.scale(value, fromUnit, toUnit), i.e. value * from / to in double.
     if (requested_unit != board_unit) {
-        double factor = board::UnitHelper::scale(1.0, board_unit, requested_unit);
-        board_.boundingBox.x *= static_cast<float>(factor);
-        board_.boundingBox.y *= static_cast<float>(factor);
-        board_.size.x *= static_cast<float>(factor);
-        board_.size.y *= static_cast<float>(factor);
-        traces_.totalLength *= static_cast<float>(factor);
-        traces_.totalWeightedLength *= static_cast<float>(factor);
-        traces_.averageLength *= static_cast<float>(factor);
-        traces_.totalHorizontalLength *= static_cast<float>(factor);
-        traces_.totalVerticalLength *= static_cast<float>(factor);
-        traces_.totalAngledLength *= static_cast<float>(factor);
+        auto scale = [&](auto& p_value) {
+            p_value = static_cast<float>(board::UnitHelper::scale(p_value, board_unit, requested_unit));
+        };
+        scale(board_.boundingBox.x);
+        scale(board_.boundingBox.y);
+        scale(board_.size.x);
+        scale(board_.size.y);
+        scale(traces_.totalLength);
+        scale(traces_.totalWeightedLength);
+        scale(traces_.averageLength);
+        scale(traces_.totalHorizontalLength);
+        scale(traces_.totalVerticalLength);
+        scale(traces_.totalAngledLength);
     }
+
+    // Lower bounds for V2 optimizer score. Computed eagerly from the board
+    // while we still have the board pointer.
+    bounds_ = BoardStatisticsBoundsCalculator::calculate(*board);
 }
 
 std::string BoardStatistics::toString() const {
@@ -529,6 +580,151 @@ float BoardStatistics::getNormalizedScore(const settings::RoutingCostSettings& s
         return 0.0f;
     }
     return std::max(0.0f, calculateScore(scoringSettings) / maximumScore) * 1000.0f;
+}
+
+float BoardStatistics::get_legacy_normalized_score(const settings::RoutingCostSettings& scoring_settings)
+{
+    return getNormalizedScore(scoring_settings);
+}
+
+void BoardStatistics::ensure_difficulty()
+{
+    if (difficulty_.difficultyD != 0.0f)
+        return;
+
+    if (difficulty_.pinCount <= 0)
+    {
+        if (items_.pinCount > 0)
+            difficulty_.pinCount = items_.pinCount;
+        else if (pads_.totalCount > 0)
+            difficulty_.pinCount = pads_.totalCount;
+        else
+            difficulty_.pinCount = 0;
+    }
+
+    if (difficulty_.signalLayerCount <= 0)
+    {
+        if (layers_.signalCount > 0)
+            difficulty_.signalLayerCount = layers_.signalCount;
+        else if (layers_.totalCount > 0)
+            difficulty_.signalLayerCount = layers_.totalCount;
+        else
+            difficulty_.signalLayerCount = 0;
+    }
+
+    if (difficulty_.complexityC <= 0)
+    {
+        int pins   = difficulty_.pinCount;
+        int layers = difficulty_.signalLayerCount;
+        difficulty_.complexityC = std::max(1, pins * layers);
+    }
+
+    difficulty_.difficultyD = static_cast<float>(difficulty_.complexityC);
+}
+
+settings::RoutingCostSettings BoardStatistics::legacy_scoring_or_default(const settings::RouterSettings& settings)
+{
+    // Java parity: if scoring.unroutedNetPenalty is non-null, the caller has configured it;
+    // otherwise fall back to the default settings. The C++ RoutingCostSettings uses optionals:
+    // a default-constructed RouterSettings has all null scoring fields.
+    if (settings.scoring.unrouted_net_penalty.has_value())
+        return settings.scoring;
+    return settings::sources::DefaultSettings::create_settings().scoring;
+}
+
+float BoardStatistics::get_router_score(const settings::RouterSettings& settings)
+{
+    if (settings.router_scoring.version.has_value()
+        && *settings.router_scoring.version == settings::RouterScoringVersion::V2_CONTINUOUS)
+    {
+        return get_v2_router_score(settings.router_scoring);
+    }
+    return get_legacy_normalized_score(legacy_scoring_or_default(settings));
+}
+
+float BoardStatistics::get_optimizer_score(const settings::RouterSettings& settings)
+{
+    if (settings.optimizer_scoring.version.has_value()
+        && *settings.optimizer_scoring.version == settings::OptimizerScoringVersion::V2_LOWER_BOUND)
+    {
+        return get_v2_optimizer_score(settings.optimizer_scoring);
+    }
+    return get_legacy_normalized_score(legacy_scoring_or_default(settings));
+}
+
+float BoardStatistics::get_v2_router_score(const settings::RouterScoreSettings& s)
+{
+    ensure_difficulty();
+    double difficulty    = std::max(1.0, static_cast<double>(difficulty_.difficultyD));
+    double connections   = std::max(0, connections_.maximumCount);
+    double incomplete    = std::max(0, connections_.incompleteCount);
+    double violation_cnt = std::max(0, clearanceViolations_.totalCount);
+    double violation_depth = std::max(0.0, clearanceViolations_.totalViolationUm);
+
+    double split            = std::min(1.0, std::max(0.0, static_cast<double>(value_or_default(s.unrouted_free_fraction, 0.5f))));
+    double first_half_wt    = value_or_default(s.unrouted_first_half_weight,  1000.0f / 3.0f);
+    double second_half_wt   = value_or_default(s.unrouted_second_half_weight, 2000.0f / 3.0f);
+
+    double open_fraction = (connections > 0) ? incomplete / connections : 0.0;
+    double first_half_open, second_half_open;
+    if (connections <= 0)
+    {
+        first_half_open = 0.0;
+        second_half_open = 0.0;
+    }
+    else if (split <= 0.0)
+    {
+        first_half_open = 0.0;
+        second_half_open = open_fraction;
+    }
+    else if (split >= 1.0)
+    {
+        first_half_open = open_fraction;
+        second_half_open = 0.0;
+    }
+    else
+    {
+        first_half_open  = std::min(1.0, std::max(0.0, (open_fraction - split) / (1.0 - split)));
+        second_half_open = std::min(1.0, open_fraction / split);
+    }
+
+    double unrouted_penalty = first_half_wt * first_half_open + second_half_wt * second_half_open;
+    double depth_scale = std::max(1.0, static_cast<double>(value_or_default(s.clearance_violation_depth_scale, 1000.0f)));
+    double drc_penalty =
+        value_or_default(s.clearance_violation_count_weight, 25.0f) * violation_cnt / difficulty
+        + value_or_default(s.clearance_violation_depth_weight, 300.0f) * violation_depth / depth_scale / difficulty;
+
+    return static_cast<float>(std::max(0.0, 1000.0 - unrouted_penalty - drc_penalty));
+}
+
+float BoardStatistics::get_v2_optimizer_score(const settings::OptimizerScoreSettings& s)
+{
+    ensure_difficulty();
+    double difficulty         = std::max(1.0, static_cast<double>(difficulty_.difficultyD));
+    double min_trace_length   = std::max(0.0, static_cast<double>(bounds_.min_trace_length_mm.value_or(0.0f)));
+    double min_via_count      = std::max(0, bounds_.min_via_count.value_or(0));
+    double min_bend_count     = std::max(0, bounds_.min_bend_count.value_or(0));
+    double actual_trace_len   = std::max(0.0, static_cast<double>(traces_.totalLengthMm));
+    double actual_via_count   = std::max(0, vias_.totalCount);
+    double actual_bend_count  = std::max(0, bends_.totalCount);
+
+    double length_floor       = std::max(0.0, static_cast<double>(value_or_default(s.length_floor, 1.0f)));
+    double difficulty_floor   = std::max(1.0, static_cast<double>(value_or_default(s.difficulty_scale_floor, 1.0f)));
+
+    double length_penalty =
+        value_or_default(s.excess_wire_length_weight, 1000.0f)
+        * std::max(0.0, actual_trace_len - min_trace_length)
+        / std::max(min_trace_length, length_floor);
+    double via_penalty =
+        value_or_default(s.excess_via_weight, 2000.0f)
+        * std::max(0.0, actual_via_count - min_via_count)
+        / std::max(difficulty, difficulty_floor);
+    double bend_penalty =
+        value_or_default(s.excess_bend_weight, 500.0f)
+        * std::max(0.0, actual_bend_count - min_bend_count)
+        / std::max(difficulty, difficulty_floor);
+
+    return static_cast<float>(std::max(0.0, 1000.0 - length_penalty - via_penalty - bend_penalty));
 }
 
 } // namespace scoring

@@ -1,0 +1,11 @@
+{
+  "file": "Issue558-dev-board.dsn",
+  "smd_pins": 99,
+  "vias_before": 0,
+  "traces_before": 0,
+  "completed_passes": 6,
+  "total_smd_pins": 99,
+  "escaped": 95,
+  "vias_after": 48,
+  "traces_after": 151
+}

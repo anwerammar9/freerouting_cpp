@@ -64,13 +64,18 @@ bool check_move_item(RoutingBoard* p_board,
     const int shape_count = p_item->tile_shape_count();
     for (int i = 0; i < shape_count; ++i)
     {
-        geometry::planar::IntOctagon moved_shape = p_item->get_tile_shape(i).translate_by(p_vector);
-        if (!moved_shape.bounding_box().is_contained_in(board_box))
+        const geometry::planar::TileShape* tile_shape = p_item->get_tile_shape(i);
+        if (tile_shape == nullptr)
+        {
+            return false;
+        }
+        const std::unique_ptr<geometry::planar::TileShape> moved_shape = tile_shape->translate_by(p_vector);
+        if (!moved_shape->bounding_box().is_contained_in(board_box))
         {
             return false;
         }
         std::set<Item*, TreeStorableLess> obstacles = p_board->overlapping_items_with_clearance(
-            moved_shape, p_item->shape_layer(i), p_item->get_net_nos(), p_item->get_clearance_class());
+            *moved_shape, p_item->shape_layer(i), p_item->get_net_nos(), p_item->get_clearance_class());
         for (Item* curr : obstacles)
         {
             if (curr == p_item)

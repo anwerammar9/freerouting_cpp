@@ -3,11 +3,16 @@
 #include "geometry/planar/Direction.h"
 #include "geometry/planar/Limits.h"
 #include "geometry/planar/Rational.h"
+#include "geometry/planar/Side.h"
+#include "datastructures/BigIntAux.h"
 #include "datastructures/Signum.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <limits>
 #include <numeric>
+#include <optional>
 #include <stdexcept>
 #include <sstream>
 
@@ -33,7 +38,65 @@ namespace {
 // Java parity: Integer.MAX_VALUE is the parallel-lines sentinel of
 // Line.intersection_approx.
 constexpr int64_t INTEGER_MAX_VALUE = 2147483647;
+
+/** p_a * p_b - p_c * p_d, or nullopt when int64 overflows (or would overflow on negation). */
+std::optional<int64_t> checked_cross(int64_t p_a, int64_t p_b, int64_t p_c, int64_t p_d)
+{
+#if defined(__GNUC__) || defined(__clang__)
+    int64_t first = 0;
+    int64_t second = 0;
+    int64_t result = 0;
+    if (__builtin_mul_overflow(p_a, p_b, &first) || __builtin_mul_overflow(p_c, p_d, &second)
+        || __builtin_sub_overflow(first, second, &result) || result == std::numeric_limits<int64_t>::min())
+    {
+        return std::nullopt;
+    }
+    return result;
+#else
+    (void)p_a; (void)p_b; (void)p_c; (void)p_d;
+    return std::nullopt; // no cheap overflow check: always take the exact path
+#endif
 }
+
+/** Java Line.intersection after the BigInteger products: (isX / det, isY / det) if exact and inside CRIT_INT. */
+template <typename Int>
+std::optional<IntPoint> exact_quotient(Int p_is_x, Int p_is_y, Int p_det)
+{
+    if (p_det < 0)
+    {
+        p_det = -p_det;
+        p_is_x = -p_is_x;
+        p_is_y = -p_is_y;
+    }
+    if (p_is_x % p_det != 0 || p_is_y % p_det != 0)
+    {
+        return std::nullopt;
+    }
+    p_is_x /= p_det;
+    p_is_y /= p_det;
+    const Int limit = Limits::CRIT_INT;
+    if (p_is_x > limit || p_is_x < -limit || p_is_y > limit || p_is_y < -limit)
+    {
+        return std::nullopt;
+    }
+    return IntPoint(static_cast<int64_t>(p_is_x), static_cast<int64_t>(p_is_y));
+}
+
+/** The exact integer intersection of two non-parallel lines (p_det != 0), computed like Java's BigInteger code. */
+std::optional<IntPoint> exact_intersection(int64_t p_det_1, int64_t p_det_2, int64_t p_det,
+                                           const IntVector& p_delta_1, const IntVector& p_delta_2)
+{
+    const std::optional<int64_t> is_x = checked_cross(p_det_1, p_delta_2.x, p_det_2, p_delta_1.x);
+    const std::optional<int64_t> is_y = checked_cross(p_det_1, p_delta_2.y, p_det_2, p_delta_1.y);
+    if (is_x && is_y && p_det != std::numeric_limits<int64_t>::min())
+    {
+        return exact_quotient<int64_t>(*is_x, *is_y, p_det);
+    }
+    using datastructures::BigInt;
+    return exact_quotient<BigInt>(BigInt(p_det_1) * p_delta_2.x - BigInt(p_det_2) * p_delta_1.x,
+                                  BigInt(p_det_1) * p_delta_2.y - BigInt(p_det_2) * p_delta_1.y, BigInt(p_det));
+}
+} // namespace
 
 // ============== IntVector Implementation ==============
 
@@ -268,8 +331,23 @@ std::unique_ptr<Direction> IntVector::to_normalized_direction() const
 // ============== Line Implementation ==============
 
 Line::Line(const IntPoint& p_a, const IntPoint& p_b)
-    : a(p_a), b(p_b)
+    : a(p_a), b(p_b), identity_(next_identity())
 {
+}
+
+uint64_t Line::next_identity()
+{
+    // Each thread takes a block of identities, so the optimizer threads do not contend.
+    static std::atomic<uint64_t> s_next_block{0};
+    constexpr uint64_t kBlockSize = uint64_t{1} << 16;
+    thread_local uint64_t t_next = 0;
+    thread_local uint64_t t_block_end = 0;
+    if (t_next == t_block_end)
+    {
+        t_next = s_next_block.fetch_add(kBlockSize, std::memory_order_relaxed);
+        t_block_end = t_next + kBlockSize;
+    }
+    return t_next++;
 }
 
 bool Line::is_vertical() const
@@ -407,7 +485,8 @@ Side Line::side_of(const Point& p_point) const
     }
     if (const RationalPoint* rp = dynamic_cast<const RationalPoint*>(&p_point))
     {
-        return rp->side_of(*this);
+        // Java Line.sideOf(Point) = point.sideOf(this).negate()
+        return SideUtils::negate(rp->side_of(*this));
     }
     return side_of(p_point.to_float());
 }
@@ -424,16 +503,7 @@ Side Line::side_of_intersection(const Line& p_other_1, const Line& p_other_2) co
         std::unique_ptr<Point> intersection = p_other_1.intersection(p_other_2);
         if (intersection)
         {
-            const IntPoint* int_point = dynamic_cast<const IntPoint*>(intersection.get());
-            const FloatPoint* float_point = dynamic_cast<const FloatPoint*>(intersection.get());
-            if (int_point != nullptr)
-            {
-                result = side_of(*int_point);
-            }
-            else if (float_point != nullptr)
-            {
-                result = side_of(*float_point);
-            }
+            result = side_of(*intersection);
         }
         else
         {
@@ -445,11 +515,14 @@ Side Line::side_of_intersection(const Line& p_other_1, const Line& p_other_2) co
 
 Line Line::translate(double p_dist) const
 {
-    if (p_dist == 0.0)
-    {
-        return *this;
-    }
-    const IntVector v = direction();
+    // Java has no shortcut for p_dist == 0: the result is always a new line through a with the
+    // normalized direction (a new Java object, see identity()).
+    // Java parity: Line.direction() is the gcd-normalized direction, so the floating point
+    // arithmetic below runs on the reduced vector (e.g. (1,-1) for a 45 degree line); the raw
+    // difference b - a rounds differently at exact halves.
+    const IntVector raw_v = direction();
+    const int64_t gcd = std::gcd(std::abs(raw_v.x), std::abs(raw_v.y));
+    const IntVector v = gcd > 1 ? IntVector(raw_v.x / gcd, raw_v.y / gcd) : raw_v;
     const double vxvx = static_cast<double>(v.x) * static_cast<double>(v.x);
     const double vyvy = static_cast<double>(v.y) * static_cast<double>(v.y);
     const double length = std::sqrt(vxvx + vyvy);
@@ -662,39 +735,28 @@ std::unique_ptr<Point> Line::intersection(const Line& p_other) const
         }
     }
 
-    // General case. Computed with int64; the coordinates are expected to
-    // stay inside Limits::CRIT_INT so the products do not overflow.
-    int64_t det_1 = a.x * b.y - a.y * b.x;
-    int64_t det_2 = p_other.a.x * p_other.b.y - p_other.a.y * p_other.b.x;
-    int64_t det = delta_2.x * delta_1.y - delta_2.y * delta_1.x;
-    int64_t is_x = det_1 * delta_2.x - det_2 * delta_1.x;
-    int64_t is_y = det_1 * delta_2.y - det_2 * delta_1.y;
+    // General case. det_1, det_2 and det fit in int64 (Java long: products of two ints), but Java computes
+    // isX / isY with BigInteger: det_1 * delta_2.x needs up to ~96 bits and overflowed int64 on large
+    // coordinates (T618, UBSan on Issue208). int64 when it provably fits, else BigInt.
+    const int64_t det_1 = a.x * b.y - a.y * b.x;
+    const int64_t det_2 = p_other.a.x * p_other.b.y - p_other.a.y * p_other.b.x;
+    const int64_t det = delta_2.x * delta_1.y - delta_2.y * delta_1.x;
     if (det != 0)
     {
-        if (det < 0)
+        if (std::optional<IntPoint> exact = exact_intersection(det_1, det_2, det, delta_1, delta_2))
         {
-            det = -det;
-            is_x = -is_x;
-            is_y = -is_y;
-        }
-        if (is_x % det == 0 && is_y % det == 0)
-        {
-            is_x /= det;
-            is_y /= det;
-            if (std::abs(is_x) <= Limits::CRIT_INT && std::abs(is_y) <= Limits::CRIT_INT)
-            {
-                return std::make_unique<IntPoint>(is_x, is_y);
-            }
+            return std::make_unique<IntPoint>(*exact);
         }
     }
-    // Not an exact integer intersection (Java would return a RationalPoint
-    // which is deferred). Fall back to an approximate result.
-    FloatPoint approx = intersection_approx(p_other);
-    if (approx.x == static_cast<double>(INTEGER_MAX_VALUE))
+    if (det == 0)
     {
-        return nullptr; // Lines are parallel
+        return nullptr; // the lines are parallel (Java: a RationalPoint with z = 0)
     }
-    return std::make_unique<FloatPoint>(approx.x, approx.y);
+    using datastructures::BigInt;
+    const int sign = det < 0 ? -1 : 1;
+    return std::make_unique<RationalPoint>((BigInt(det_1) * delta_2.x - BigInt(det_2) * delta_1.x) * sign,
+                                           (BigInt(det_1) * delta_2.y - BigInt(det_2) * delta_1.y) * sign,
+                                           BigInt(det) * sign);
 }
 
 double Line::function_value_approx(double p_x) const

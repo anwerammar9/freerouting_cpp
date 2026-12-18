@@ -1,13 +1,19 @@
 #include "board/Via.h"
+#include "board/ItemSelectionFilter.h"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <set>
 
 #include "board/ConductionArea.h"
+#include "board/Pin.h"
+#include "board/ComponentObstacleArea.h"
 #include "board/Padstack.h"
 #include "board/Trace.h"
+#include "geometry/planar/Polyline.h"
+#include "rules/BoardRules.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Vector.h"
 #include "geometry/planar/Shape.h"
@@ -54,21 +60,114 @@ std::vector<std::unique_ptr<geometry::planar::Shape>> DrillItem::calculate_shape
     return {};
 }
 
-geometry::planar::IntOctagon DrillItem::get_tile_shape(int p_index) const
+std::shared_ptr<geometry::planar::TileShape> DrillItem::get_trace_connection_shape(
+    const datastructures::ShapeTree& p_tree, int p_index) const
 {
-    // Java Item.getTileShape returns the tree shape in the default search tree.
-    if (padstack_ != nullptr && board_ != nullptr && board_->get_search_tree_manager() != nullptr)
+    // Java DrillItem.java:359 — `TileShape.getInstance(this.getCenter())`, the
+    // degenerate box at the centre; the tree and index are ignored.
+    (void)p_tree;
+    (void)p_index;
+    return std::make_shared<geometry::planar::IntBox>(
+        geometry::planar::TileShape::get_instance(get_center()));
+}
+
+geometry::planar::IntBox DrillItem::get_bounding_box() const
+{
+    // Java starts from IntBox.EMPTY = (CRIT_INT, CRIT_INT, -CRIT_INT, -CRIT_INT), whose union with a
+    // box is that box; the C++ IntBox::EMPTY is (0, 0, -1, -1), so the first shape box starts it.
+    std::optional<geometry::planar::IntBox> result;
+    for (int i = 0; i < tile_shape_count(); ++i)
     {
-        const ShapeSearchTree* default_tree = board_->get_search_tree_manager()->get_default_tree();
-        if (default_tree != nullptr)
+        if (const geometry::planar::Shape* curr_shape = get_shape(i))
         {
-            if (const geometry::planar::TileShape* tree_shape = get_tree_shape(*default_tree, p_index))
-            {
-                return tree_shape->bounding_octagon();
-            }
+            const geometry::planar::IntBox curr_box = curr_shape->bounding_box();
+            result = result.has_value() ? result->union_with(curr_box) : curr_box;
         }
     }
-    return Item::get_tile_shape(p_index);
+    return result.value_or(geometry::planar::IntBox::EMPTY);
+}
+
+void DrillItem::move_by(const geometry::planar::Vector& p_vector)
+{
+    namespace fp = geometry::planar;
+    const fp::IntPoint old_center = get_center();
+    // remember the contact situation of this drill item to traces on each layer. Java keeps them
+    // in a TreeSet<TraceInfo> whose compareTo only compares the layer (descending), so the first
+    // contact found on a layer wins.
+    struct TraceInfo
+    {
+        int layer;
+        int half_width;
+        int clearance_class_index;
+    };
+    std::vector<TraceInfo> contact_trace_info;
+    for (Item* curr_contact : get_normal_contacts())
+    {
+        auto* curr_trace = dynamic_cast<Trace*>(curr_contact);
+        if (curr_trace == nullptr)
+        {
+            continue;
+        }
+        const int layer = curr_trace->get_layer();
+        const bool layer_known = std::any_of(contact_trace_info.begin(), contact_trace_info.end(),
+                                             [layer](const TraceInfo& p_info) { return p_info.layer == layer; });
+        if (!layer_known)
+        {
+            contact_trace_info.push_back({layer, curr_trace->get_half_width(), curr_trace->get_clearance_class()});
+        }
+    }
+    std::sort(contact_trace_info.begin(), contact_trace_info.end(),
+              [](const TraceInfo& p_a, const TraceInfo& p_b) { return p_a.layer > p_b.layer; });
+
+    // Java Item.moveBy: remove from the search trees, translate (DrillItem.translateBy clears the
+    // derived shapes) and insert again. No undo in the C++ port.
+    BasicBoard* board = get_board();
+    const fp::FloatPoint float_vector = p_vector.to_float();
+    const fp::IntPoint new_center(old_center.x + static_cast<int64_t>(std::llround(float_vector.x)),
+                                  old_center.y + static_cast<int64_t>(std::llround(float_vector.y)));
+    if (board != nullptr && board->get_search_tree_manager() != nullptr)
+    {
+        board->get_search_tree_manager()->remove(this);
+    }
+    set_center(new_center);
+    clear_derived_data();
+    if (board == nullptr)
+    {
+        return;
+    }
+    if (board->get_search_tree_manager() != nullptr)
+    {
+        board->get_search_tree_manager()->insert(this);
+    }
+
+    // Insert a Trace from the old center to the new center, on all layers, where
+    // this DrillItem was connected to a Trace.
+    std::vector<fp::IntPoint> connect_points;
+    connect_points.push_back(old_center);
+    // Make sure, that the traces will remain 90- or 45-degree.
+    const rules::AngleRestriction angle_restriction = board->get_rules().get_trace_angle_restriction();
+    if (angle_restriction == rules::AngleRestriction::RIGHT)
+    {
+        connect_points.push_back(old_center.ninety_degree_corner(new_center, true));
+    }
+    else if (angle_restriction == rules::AngleRestriction::FORTY_FIVE)
+    {
+        connect_points.push_back(old_center.fortyfive_degree_corner(new_center, true));
+    }
+    connect_points.push_back(new_center);
+    for (const TraceInfo& curr_trace_info : contact_trace_info)
+    {
+        for (const fp::IntPoint& curr_point : connect_points)
+        {
+            if (!board->get_bounding_box().contains(curr_point))
+            {
+                logger::FRLogger::instance().warn("LayeredBoard.insert_trace: input point out of range");
+            }
+        }
+        board->insert_trace(std::make_shared<fp::Polyline>(fp::Polyline::from_corners(connect_points)),
+                            curr_trace_info.layer, curr_trace_info.half_width, get_net_nos(),
+                            curr_trace_info.clearance_class_index, FixedState::NOT_FIXED);
+    }
 }
 
 void DrillItem::clear_derived_data()
@@ -305,15 +404,25 @@ void DrillItem::set_padstack(Padstack* p_padstack)
     }
 }
 
-Item* Via::copy(int p_id_no) const
+bool Via::is_routable() const
 {
-    return new Via(padstack_, get_center(), net_nos_, clearance_class_,
-                   p_id_no, component_no_, fixed_state_, attach_allowed_, board_);
+    // Port of Java Via.isRoutable(): !isUserFixed() && netCount() > 0.
+    return !is_user_fixed() && !net_nos_.empty();
 }
 
-std::string Via::to_string() const
+std::unique_ptr<Item> Via::copy(int p_id_no) const
 {
-    return "Via[id=" + std::to_string(id_no_) + "]";
+    return std::make_unique<Via>(padstack_, get_center(), net_nos_, clearance_class_,
+                                 p_id_no, component_no_, fixed_state_, attach_allowed_, board_);
+}
+
+bool Via::is_selected_by_filter(const ItemSelectionFilter& p_filter) const
+{
+    if (!is_selected_by_fixed_filter(p_filter))
+    {
+        return false;
+    }
+    return p_filter.is_selected(ItemSelectionFilter::SelectableChoices::VIAS);
 }
 
 const geometry::planar::TileShape* Via::get_tree_shape_on_layer(ShapeSearchTree* p_search_tree, int p_layer)
@@ -365,6 +474,29 @@ bool Via::is_tail() const
         }
     }
     return true;
+}
+
+bool Via::is_obstacle(const Item* p_other) const
+{
+    // Port of Java Via.isObstacle(Item).
+    if (p_other == this || dynamic_cast<const ComponentObstacleArea*>(p_other) != nullptr)
+    {
+        return false;
+    }
+    if (const auto* area = dynamic_cast<const ConductionArea*>(p_other); area != nullptr && !area->get_is_obstacle())
+    {
+        return false;
+    }
+    if (!p_other->shares_net(this))
+    {
+        return true;
+    }
+    if (dynamic_cast<const Trace*>(p_other) != nullptr)
+    {
+        return false;
+    }
+    const auto* pin = dynamic_cast<const Pin*>(p_other);
+    return !attach_allowed_ || pin == nullptr || !pin->drill_allowed();
 }
 
 } // namespace freerouting::board

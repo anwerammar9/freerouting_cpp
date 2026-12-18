@@ -6,6 +6,8 @@
 #include <cstdint>
 
 #include "board/RoutingBoard.h"
+#include "core/scoring/BoardStatisticsBounds.h"
+#include "settings/RouterSettings.h"
 #include "settings/RoutingCostSettings.h"
 #include "core/FileFormat.h"
 #include "geometry/planar/Point.h"
@@ -106,6 +108,15 @@ struct BoardStatisticsVias {
 // Sub-struct mirrors Java BoardStatisticsClearanceViolations
 struct BoardStatisticsClearanceViolations {
     int totalCount = 0;
+    /** Sum of clearance-violation depths in micrometres. Java totalViolationUm. */
+    double totalViolationUm = 0.0;
+    /** Java minViolationUm / maxViolationUm / avgViolationUm. */
+    double minViolationUm = 0.0;
+    double maxViolationUm = 0.0;
+    double avgViolationUm = 0.0;
+    /** Java preExistingCount / routerIntroducedCount (the board's post-load DRC count). */
+    int preExistingCount = 0;
+    int routerIntroducedCount = 0;
 };
 
 // Sub-struct mirrors Java BoardStatisticsDifficulty
@@ -137,6 +148,15 @@ public:
     float calculateScore(const settings::RoutingCostSettings& scoringSettings);
     float getMaximumScore(const settings::RoutingCostSettings& scoringSettings);
     float getNormalizedScore(const settings::RoutingCostSettings& scoringSettings);
+
+    /** V2/legacy router score via RouterSettings. Java getRouterScore(RouterSettings). */
+    float get_router_score(const settings::RouterSettings& settings);
+    /** V2/legacy optimizer score via RouterSettings. Java getOptimizerScore(RouterSettings). */
+    float get_optimizer_score(const settings::RouterSettings& settings);
+
+    /** Ensures difficulty metrics are computed from pin/layer counts. Java ensureDifficulty(). */
+    void ensure_difficulty();
+
     std::string toString() const;
 
     // Accessors for sub-sections
@@ -166,6 +186,7 @@ public:
     int maximum_connections() const { return connections_.maximumCount; }
     int incomplete_connections() const { return connections_.incompleteCount; }
     float total_trace_length() const { return traces_.totalLength; }
+    float total_weighted_trace_length() const { return traces_.totalWeightedLength; }
     float average_trace_length() const { return traces_.averageLength; }
     int total_segment_count() const { return traces_.totalSegmentCount; }
     float total_horizontal_length() const { return traces_.totalHorizontalLength; }
@@ -175,11 +196,31 @@ public:
     int ninety_degree_bend_count() const { return bends_.ninetyDegreeCount; }
     int forty_five_degree_bend_count() const { return bends_.fortyFiveDegreeCount; }
     int via_total_count() const { return vias_.totalCount; }
+    /**
+     * Java writes stats.vias.totalCount / stats.traces.totalCount directly (BatchFanout refreshes the
+     * counts of its progress statistics between full recalculations).
+     */
+    void set_via_and_trace_total_counts(int p_via_count, int p_trace_count)
+    {
+        vias_.totalCount = p_via_count;
+        traces_.totalCount = p_trace_count;
+    }
     int via_through_hole_count() const { return vias_.throughHoleCount; }
     int clearance_violation_count() const { return clearanceViolations_.totalCount; }
+    int clearance_violation_pre_existing_count() const { return clearanceViolations_.preExistingCount; }
+    int clearance_violation_router_introduced_count() const { return clearanceViolations_.routerIntroducedCount; }
 
 private:
     void init_from_board(board::RoutingBoard* board, const std::string& unit);
+
+    float get_legacy_normalized_score(const settings::RoutingCostSettings& scoring_settings);
+    float get_v2_router_score(const settings::RouterScoreSettings& settings);
+    float get_v2_optimizer_score(const settings::OptimizerScoreSettings& settings);
+    static settings::RoutingCostSettings legacy_scoring_or_default(const settings::RouterSettings& settings);
+    static float value_or_default(const std::optional<float>& value, float default_value)
+    {
+        return value.has_value() ? *value : default_value;
+    }
 
     BoardStatisticsBoard board_;
     BoardStatisticsLayers layers_;
@@ -194,6 +235,7 @@ private:
     BoardStatisticsClearanceViolations clearanceViolations_;
     BoardStatisticsDifficulty difficulty_;
     BoardStatisticsFanout fanout_;
+    BoardStatisticsBounds bounds_;
     std::string host_;
     std::string unit_;
 };

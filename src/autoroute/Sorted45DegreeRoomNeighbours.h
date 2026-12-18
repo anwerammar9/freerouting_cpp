@@ -101,9 +101,13 @@ public:
      * Sorted45DegreeRoomNeighbours.calculateNeighbours().
      *
      * Returns nullptr if p_room is of an unexpected type.
+     *
+     * The doors created here are owned by p_autoroute_engine (T618a); without an
+     * engine nothing is calculated and nullptr is returned.
      */
     static std::unique_ptr<Sorted45DegreeRoomNeighbours> calculate_neighbours(ExpansionRoom* p_room, int p_net_no,
-        board::ShapeSearchTree* p_autoroute_search_tree, int p_room_id_no);
+        board::ShapeSearchTree* p_autoroute_search_tree, int p_room_id_no,
+        AutorouteEngine* p_autoroute_engine);
 
     /**
      * Checks that each side of the room octagon has at least one touching

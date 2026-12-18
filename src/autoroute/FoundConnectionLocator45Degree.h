@@ -17,10 +17,9 @@ class FoundConnectionLocator45Degree : public FoundConnectionLocator
 public:
     ~FoundConnectionLocator45Degree() override = default;
 
-protected:
-    std::vector<geometry::planar::FloatPoint> calculate_next_trace_corners() override;
+    // The two door direction helpers are pure functions of their arguments and public so that
+    // they can be tested directly.
 
-private:
     /**
      * Calculates if the next 45-degree angle should be horizontal first when
      * coming from p_from_point on p_from_door. Port of Java
@@ -38,6 +37,9 @@ private:
     static bool calc_horizontal_first_to_door(const ExpandableObject* p_to_door,
                                               const geometry::planar::FloatPoint& p_from_point,
                                               const geometry::planar::FloatPoint& p_to_point);
+
+protected:
+    std::vector<NextCorner> calculate_next_trace_corners() override;
 };
 
 } // namespace autoroute

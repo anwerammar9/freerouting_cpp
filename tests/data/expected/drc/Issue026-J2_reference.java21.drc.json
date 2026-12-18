@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schemas.kicad.org/drc.v1.json",
+  "coordinateUnits": "mm",
+  "date": "2026-12-15T22:54:03.982085394+01:00",
+  "kicadVersion": "N/A",
+  "freeroutingVersion": "Freerouting 2.1.0",
+  "source": "Issue026-J2_reference.dsn",
+  "unconnectedItems": [],
+  "violations": [],
+  "schematicParity": [],
+  "qualityScore": 1000.00,
+  "optimizerScore": 606.61
+}

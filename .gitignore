@@ -1,3 +1,6 @@
+# Former Java reference tree: the source now lives in src/**/*.md; keep it from coming back untracked
+/java/
+
 # Java build
 build/
 bin/
@@ -14,6 +17,9 @@ __pycache__/
 !gradlew.bat
 !gradle/wrapper/gradle-wrapper.jar
 !gradle/wrapper/gradle-wrapper.properties
+
+# Generated review site (tools/review_site.py)
+/review/
 
 # Agent worktrees / session dumps
 .kilo/
@@ -35,6 +41,8 @@ Thumbs.db
 
 # C++ build
 build_cpp/
+build-asan/
+build-tsan/
 CMakeCache.txt
 CMakeFiles/
 cmake_install.cmake
@@ -56,3 +64,6 @@ local.properties
 # Migration loop logs
 .migration-logs/
 STOP
+
+# Conan-generated, machine-local
+CMakeUserPresets.json

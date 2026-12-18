@@ -215,11 +215,4 @@ void ComponentOutline::clear_derived_data()
     precalculated_absolute_area_.reset();
 }
 
-std::string ComponentOutline::to_string() const
-{
-    std::string result = "ComponentOutline";
-    result += "[layer=" + std::to_string(get_layer()) + ", rotation=" + std::to_string(rotation_in_degree_) + "]";
-    return result;
-}
-
 } // namespace freerouting::board

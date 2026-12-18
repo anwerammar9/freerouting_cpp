@@ -103,7 +103,8 @@ public:
     std::string to_string() const override;
 
 private:
-    std::vector<std::unique_ptr<TileShape>> split_to_convex_recu() const;
+    /** Appends the convex pieces to p_pieces. Returns false, if the split failed (Java: null). */
+    bool split_to_convex_recu(std::vector<std::unique_ptr<TileShape>>& p_pieces) const;
 
     mutable std::shared_ptr<std::vector<std::unique_ptr<TileShape>>> precalculated_convex_pieces;
 };

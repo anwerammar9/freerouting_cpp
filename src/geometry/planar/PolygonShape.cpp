@@ -274,7 +274,24 @@ IntBox PolygonShape::bounding_box() const
 
 IntOctagon PolygonShape::bounding_octagon() const
 {
-    return bounding_box().bounding_octagon();
+    if (corners.empty())
+    {
+        return IntOctagon::EMPTY;
+    }
+    int64_t lx = std::numeric_limits<int64_t>::max(), ly = lx, ulx = lx, llx = lx;
+    int64_t rx = std::numeric_limits<int64_t>::min(), uy = rx, lrx = rx, urx = rx;
+    for (const IntPoint& corner : corners)
+    {
+        lx = std::min(lx, corner.x);
+        ly = std::min(ly, corner.y);
+        rx = std::max(rx, corner.x);
+        uy = std::max(uy, corner.y);
+        ulx = std::min(ulx, corner.x - corner.y);
+        lrx = std::max(lrx, corner.x - corner.y);
+        llx = std::min(llx, corner.x + corner.y);
+        urx = std::max(urx, corner.x + corner.y);
+    }
+    return IntOctagon(lx, ly, rx, uy, ulx, lrx, llx, urx);
 }
 
 bool PolygonShape::intersects(const Shape& other) const
@@ -508,7 +525,19 @@ bool PolygonShape::is_convex() const
         }
         prev_point = curr_point;
         curr_point = next_point;
-        next_point = (ind == n - 2) ? corners[0] : corners[ind + 2];
+        // Java parity: the last iteration wraps to corners[1] (never used); corners[ind + 2] would read past the end.
+        if (ind == n - 2)
+        {
+            next_point = corners[0];
+        }
+        else if (ind == n - 1)
+        {
+            next_point = corners[1];
+        }
+        else
+        {
+            next_point = corners[ind + 2];
+        }
     }
 
     // Check that the sum of interior angles is at most 2*pi.
@@ -532,62 +561,44 @@ bool PolygonShape::is_convex() const
 
 PolygonShape PolygonShape::convex_hull() const
 {
-    // Java's implementation only removes strict right-turn vertices, so
-    // corners lying on a hull edge are kept (e.g. after removing the notch of
-    // an L-shape the polygon "corner" on the hull boundary survives, making the
-    // hull non-minimal and its area wrong). We compute the true convex hull
-    // with Andrew's monotone chain instead.
-    size_t n = corners.size();
-    if (n <= 2)
+    // Java PolygonShape.convexHull (T621): remove the first corner that is not a strict left turn (collinear corners
+    // go too) and repeat on the PolygonShape built from the remaining corners, whose constructor normalizes them
+    // again (orientation, duplicate and collinear corners, start corner). Java recurses; this loop is the same.
+    PolygonShape current = *this;
+    while (current.corners.size() > 2)
     {
-        return *this;
-    }
-
-    std::vector<IntPoint> sorted = corners;
-    std::sort(sorted.begin(), sorted.end(),
-              [](const IntPoint& a, const IntPoint& b)
-              {
-                  return a.x < b.x || (a.x == b.x && a.y < b.y);
-              });
-    sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
-    if (sorted.size() < 3)
-    {
-        return *this;
-    }
-
-    auto cross = [](const IntPoint& o, const IntPoint& a, const IntPoint& b) -> int64_t
-    {
-        IntVector va(a.x - o.x, a.y - o.y);
-        IntVector vb(b.x - o.x, b.y - o.y);
-        return va.determinant(vb);
-    };
-
-    std::vector<IntPoint> lower;
-    for (const IntPoint& p : sorted)
-    {
-        while (lower.size() >= 2 && cross(lower[lower.size() - 2], lower.back(), p) <= 0)
+        const std::vector<IntPoint>& curr_corners = current.corners;
+        const size_t corner_count = curr_corners.size();
+        IntPoint prev_point = curr_corners[corner_count - 1];
+        IntPoint current_point = curr_corners[0];
+        size_t skip_index = corner_count;
+        for (size_t ind = 0; ind < corner_count; ++ind)
         {
-            lower.pop_back();
+            const IntPoint& next_point = ind == corner_count - 1 ? curr_corners[0] : curr_corners[ind + 1];
+            if (next_point.side_of(prev_point, current_point) != Side::ON_THE_LEFT)
+            {
+                skip_index = ind;
+                break;
+            }
+            prev_point = current_point;
+            current_point = next_point;
         }
-        lower.push_back(p);
-    }
-    std::vector<IntPoint> upper;
-    for (auto it = sorted.rbegin(); it != sorted.rend(); ++it)
-    {
-        while (upper.size() >= 2 && cross(upper[upper.size() - 2], upper.back(), *it) <= 0)
+        if (skip_index == corner_count)
         {
-            upper.pop_back();
+            break; // every corner is a left turn: convex
         }
-        upper.push_back(*it);
+        std::vector<IntPoint> new_corners;
+        new_corners.reserve(corner_count - 1);
+        for (size_t i = 0; i < corner_count; ++i)
+        {
+            if (i != skip_index)
+            {
+                new_corners.push_back(curr_corners[i]);
+            }
+        }
+        current = PolygonShape(new_corners);
     }
-    lower.pop_back();
-    upper.pop_back();
-    lower.insert(lower.end(), upper.begin(), upper.end());
-    if (lower.size() < 3)
-    {
-        return *this;
-    }
-    return PolygonShape(lower);
+    return current;
 }
 
 std::unique_ptr<TileShape> PolygonShape::bounding_tile() const
@@ -823,20 +834,25 @@ const std::vector<std::unique_ptr<TileShape>>& PolygonShape::split_to_convex() c
     if (!precalculated_convex_pieces)
     {
         g_java_random.set_seed(99);
-        precalculated_convex_pieces =
-            std::make_shared<std::vector<std::unique_ptr<TileShape>>>(split_to_convex_recu());
+        // Java returns null, when the split fails; here the list is empty then.
+        auto pieces = std::make_shared<std::vector<std::unique_ptr<TileShape>>>();
+        if (!split_to_convex_recu(*pieces))
+        {
+            pieces->clear();
+        }
+        precalculated_convex_pieces = std::move(pieces);
     }
     return *precalculated_convex_pieces;
 }
 
 // --------------------------------------------------------------------------
 
-std::vector<std::unique_ptr<TileShape>> PolygonShape::split_to_convex_recu() const
+bool PolygonShape::split_to_convex_recu(std::vector<std::unique_ptr<TileShape>>& p_pieces) const
 {
     int n = static_cast<int>(corners.size());
     if (n == 0)
     {
-        return {};
+        return false;
     }
 
     int start_corner_no = g_java_random.next_int(n);
@@ -859,17 +875,18 @@ std::vector<std::unique_ptr<TileShape>> PolygonShape::split_to_convex_recu() con
         start_corner_no = (start_corner_no + 1) % n;
     }
 
-    std::vector<std::unique_ptr<TileShape>> result;
     if (concave_corner_no < 0)
     {
-        result.push_back(TileShape::get_instance(corners));
-        return result;
+        // Java: no concave corner found, TileShape.getInstance(piece.corners). Degenerate pieces (an empty or a line
+        // shape from rounded division points) stay in the result; they do not make the split fail (Issue367).
+        p_pieces.push_back(TileShape::get_instance(corners));
+        return true;
     }
 
     DivisionPoint d(corners, concave_corner_no);
     if (!d.found)
     {
-        return {};
+        return false;
     }
 
     IntPoint projection_rounded = d.projection.round();
@@ -904,17 +921,7 @@ std::vector<std::unique_ptr<TileShape>> PolygonShape::split_to_convex_recu() con
     }
     PolygonShape last_piece(last_arr);
 
-    auto c1 = first_piece.split_to_convex_recu();
-    auto c2 = last_piece.split_to_convex_recu();
-
-    if (c1.empty() || c2.empty())
-    {
-        return {};
-    }
-    result.reserve(c1.size() + c2.size());
-    for (auto& p : c1) result.push_back(std::move(p));
-    for (auto& p : c2) result.push_back(std::move(p));
-    return result;
+    return first_piece.split_to_convex_recu(p_pieces) && last_piece.split_to_convex_recu(p_pieces);
 }
 
 // --------------------------------------------------------------------------

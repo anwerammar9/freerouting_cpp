@@ -22,10 +22,10 @@ class Item;
  * Auxiliary class used by the shove functions (headless).
  * Mirrors Java ShapeTraceEntries.java (806 lines). Ported: store_items,
  * next_substitute_trace_piece, stack levels, entrance points, cutout_trace
- * and cutout_traces. The GUI/server methods of the Java class are not
- * ported, and the Java search tree entry reuse after a cutout
- * (SearchTreeManager.reuseEntriesAfterCutout) is skipped, because it only
- * saves allocations - the inserted pieces get freshly calculated entries.
+ * and cutout_traces, including the search tree entry reuse after a cutout
+ * (SearchTreeManager.reuseEntriesAfterCutout), which keeps the tree order of
+ * the untouched segments. The GUI/server methods of the Java class are not
+ * ported.
  */
 class ShapeTraceEntries
 {
@@ -42,8 +42,9 @@ public:
     bool store_items(const std::vector<Item*>& p_item_list, bool p_is_pad_check,
                      bool p_copper_sharing_allowed);
 
-    // Returns next substitute trace piece or nullptr at end.
-    PolylineTrace* next_substitute_trace_piece();
+    // Returns next substitute trace piece or nullptr at end. The piece is not on the board; the
+    // caller owns it and hands it to the board with RoutingBoard::insert_item (T618b).
+    std::unique_ptr<PolylineTrace> next_substitute_trace_piece();
 
     int stack_depth() const { return max_stack_level_; }
     int substitute_trace_count() const { return trace_piece_count_; }

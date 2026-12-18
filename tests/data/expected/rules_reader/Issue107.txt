@@ -1,0 +1,111 @@
+result true
+angle FORTYFIVE_DEGREE
+default_half_width 1250 1250
+clearance_class 0 null
+clearance_class 1 default
+clearance_class 2 smd
+clearance_class 3 Breiter
+clearance_class 4 board_edge
+matrix 0 0: 0 0 0 0 0
+matrix 0 1: 0 2002 2002 2002 2002
+matrix 0 2: 0 2002 500 2002 2002
+matrix 0 3: 0 2002 2002 2002 2002
+matrix 0 4: 0 2002 2002 2002 2002
+matrix 1 0: 0 0 0 0 0
+matrix 1 1: 0 2002 2002 2002 2002
+matrix 1 2: 0 2002 500 2002 2002
+matrix 1 3: 0 2002 2002 2002 2002
+matrix 1 4: 0 2002 2002 2002 2002
+padstacks 20
+via_info Via[0-1]_1600:800_um | Via[0-1]_1600:800_um | 1 | false
+via_info Via[0-1]_1600:800_um-kicad_default | Via[0-1]_1600:800_um | 1 | false
+via_info Via[0-1]_800:400_um-Breiter | Via[0-1]_800:400_um | 3 | false
+via_info Via[0-1]_1600:800_um-Breiter | Via[0-1]_1600:800_um | 3 | false
+via_info Via[0-1]_800:400_um | Via[0-1]_800:400_um | 1 | false
+via_info Via[0-1]_800:400_um-kicad_default | Via[0-1]_800:400_um | 1 | false
+via_rule default: Via[0-1]_800:400_um
+via_rule Breiter: Via[0-1]_1600:800_um-Breiter
+via_rule default: Via[0-1]_800:400_um
+via_rule kicad_default: Via[0-1]_800:400_um-kicad_default
+net_class default | clearance 1 | via_rule kicad_default | half_width 1250 1250 | active true true | shove_fixed false | pull_tight true
+net_class Breiter | clearance 3 | via_rule Breiter | half_width 2500 2500 | active true true | shove_fixed false | pull_tight true
+net 1 VCC | default
+net 2 Net-(10k1-Pad1) | default
+net 3 Net-(C1-Pad1) | default
+net 4 GND | default
+net 5 Net-(C3-Pad1) | default
+net 6 Net-(C5-Pad1) | default
+net 7 Net-(C7-Pad1) | default
+net 8 Net-(C10-Pad1) | default
+net 9 Net-(C11-Pad1) | default
+net 10 Net-(C13-Pad1) | default
+net 11 Net-(C15-Pad1) | default
+net 12 Net-(C17-Pad1) | default
+net 13 Net-(D1-Pad2) | default
+net 14 Net-(D6-Pad2) | default
+net 15 Net-(J3-Pad1) | default
+net 16 Net-(J4-Pad1) | default
+net 17 Net-(R1-Pad2) | default
+net 18 Net-(R2-Pad2) | default
+net 19 Net-(R3-Pad2) | default
+net 20 Net-(R15-Pad2) | default
+net 21 Net-(R6-Pad2) | default
+net 22 Net-(R13-Pad2) | default
+net 23 Net-(R7-Pad2) | default
+net 24 Net-(R16-Pad2) | default
+net 25 Net-(R8-Pad1) | default
+net 26 Net-(R9-Pad1) | default
+net 27 Net-(R17-Pad2) | default
+net 28 Net-(R10-Pad2) | default
+net 29 Net-(R10-Pad1) | default
+net 30 Net-(R11-Pad1) | default
+net 31 Net-(R11-Pad2) | default
+net 32 Net-(R12-Pad2) | default
+net 33 Net-(R12-Pad1) | default
+net 34 Net-(R13-Pad1) | default
+net 35 Net-(R14-Pad2) | default
+net 36 Net-(D3-Pad1) | default
+net 37 Net-(R22-Pad2) | default
+net 38 Net-(U1-Pad1) | default
+net 39 Net-(U1-Pad3) | default
+net 40 Net-(U4-Pad1) | default
+net 41 Net-(U4-Pad15) | default
+net 42 Net-(U4-Pad10) | default
+net 43 Net-(U4-Pad11) | default
+net 44 Net-(U4-Pad5) | default
+net 45 Net-(U4-Pad6) | default
+net 46 Net-(U6-Pad15) | default
+net 47 Net-(U6-Pad1) | default
+net 48 Net-(U6-Pad6) | default
+net 49 Net-(U6-Pad5) | default
+net 50 Net-(U6-Pad11) | default
+net 51 Net-(U6-Pad10) | default
+net 52 Net-(U1-Pad11) | default
+net 53 Net-(U2-Pad4) | default
+net 54 Net-(U2-Pad13) | default
+net 55 Net-(U2-Pad6) | default
+net 56 Net-(U1-Pad5) | default
+net 57 Net-(U3-Pad1) | default
+net 58 Net-(U3-Pad15) | default
+net 59 Net-(U3-Pad10) | default
+net 60 Net-(U3-Pad11) | default
+net 61 Net-(U3-Pad5) | default
+net 62 Net-(U3-Pad6) | default
+net 63 Net-(U5-Pad15) | default
+net 64 Net-(U5-Pad1) | default
+net 65 Net-(U5-Pad6) | default
+net 66 Net-(U5-Pad5) | default
+net 67 Net-(U5-Pad11) | default
+net 68 Net-(U5-Pad10) | default
+net 69 Net-(J5-Pad1) | default
+net 70 Net-(J6-Pad1) | default
+net 71 Net-(J7-Pad1) | default
+net 72 Net-(J8-Pad1) | default
+net 73 Net-(J9-Pad1) | default
+net 74 Net-(J10-Pad1) | default
+net 75 Net-(J11-Pad1) | default
+net 76 Net-(J12-Pad1) | default
+net 77 Net-(J13-Pad1) | default
+settings via_costs 50 plane_via_costs 5 start_ripup_costs 100 vias_allowed true run_router true run_optimizer true run_fanout true
+settings_layer 0 active false horizontal true costs 100.0000 102.6000
+settings_layer 1 active true horizontal false costs 1.0000 1.6000

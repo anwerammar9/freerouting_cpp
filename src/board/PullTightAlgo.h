@@ -147,13 +147,14 @@ protected:
     geometry::planar::Polyline avoid_acid_traps(const geometry::planar::Polyline& p_polyline);
 
     /**
-     * Returns the contact pins for clearance checks, or nullptr when no pins
-     * are exempt. Preserves the Java null-vs-empty distinction: a cleared or
-     * never-set pin set disables the pin rule entirely.
+     * Returns the contact pins for clearance checks, or nullptr when Java's contactPins is null
+     * (never set, or reset by smoothen_end_corners_at_trace_1). Java parity: an EMPTY set is not
+     * null - with it every overlapping pin is an obstacle (acid traps), while null disables the pin
+     * rule (T611f, Issue558).
      */
     const std::set<Pin*>* contact_pin_set() const
     {
-        return contact_pins_.empty() ? nullptr : &contact_pins_;
+        return contact_pins_.has_value() ? &*contact_pins_ : nullptr;
     }
 
     static constexpr double c_max_cos_angle = 0.999;
@@ -166,7 +167,7 @@ protected:
     std::vector<int> curr_net_no_arr_;
     int curr_cl_type_ = 0;
     std::unique_ptr<geometry::planar::IntOctagon> curr_clip_shape_;
-    std::set<Pin*> contact_pins_;
+    std::optional<std::set<Pin*>> contact_pins_;
     int min_translate_dist_ = 100;
 
 private:
@@ -176,7 +177,7 @@ private:
 
     datastructures::Stoppable* stoppable_thread_ = nullptr;
     std::unique_ptr<datastructures::TimeLimit> time_limit_;
-    std::optional<geometry::planar::FloatPoint> keep_point_;
+    std::unique_ptr<geometry::planar::Point> keep_point_; // an exact copy; nullptr, if there is none
     int keep_point_layer_ = -1;
 };
 

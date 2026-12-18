@@ -338,7 +338,11 @@ TEST(RationalInteropTest, LineSideOfRationalPoint)
 {
     const Line line(IntPoint(0, 0), IntPoint(2, 0));
     const RationalPoint rp(BigInt(1), BigInt(1), BigInt(1));
-    EXPECT_EQ(line.side_of(rp), Side::ON_THE_LEFT);
+    // Java Line.sideOf(Point) is the negated point form: the shipped 2.1.0 jar
+    // gives onTheRight for a RationalPoint above a +x line, the same as for an
+    // IntPoint. This test used to expect ON_THE_LEFT (the C++ returned the point
+    // form for RationalPoints only, T611d).
+    EXPECT_EQ(line.side_of(rp), Side::ON_THE_RIGHT);
 }
 
 TEST(RationalInteropTest, LineIntersectionProducesRationalPoint)
@@ -389,6 +393,26 @@ TEST(RationalInteropTest, DirectionGetInstanceOfRationalVector)
     ASSERT_NE(i, nullptr);
     EXPECT_EQ(i->x, 1);
     EXPECT_EQ(i->y, 1);
+}
+
+
+TEST(RationalInteropTest, LineIntersectionIsARationalPoint)
+{
+    const Line stub(IntPoint(0, 62194), IntPoint(-1, 62194));
+    const Line exit_ray(IntPoint(-79167, 44569), IntPoint(-78731, 49550));
+    const std::unique_ptr<Point> corner = stub.intersection(exit_ray);
+    ASSERT_NE(dynamic_cast<const RationalPoint*>(corner.get()), nullptr);
+    EXPECT_NEAR(corner->to_float().x, -77624.23750250954, 1e-9);
+    EXPECT_DOUBLE_EQ(corner->to_float().y, 62194.0);
+    // exact on both lines, and equal to the intersection from other points and directions of the same lines
+    EXPECT_EQ(stub.side_of(*corner), Side::COLLINEAR);
+    EXPECT_EQ(exit_ray.side_of(*corner), Side::COLLINEAR);
+    const Line exit_ray_2(IntPoint(-78295, 54531), IntPoint(-79167, 44569));
+    EXPECT_TRUE(corner->equals(exit_ray_2.intersection(Line(IntPoint(7, 62194), IntPoint(9, 62194))).get()));
+    const IntPoint rounded(-77624, 62194);
+    EXPECT_FALSE(corner->equals(&rounded));
+    // parallel lines: nullptr (Java: a RationalPoint with z = 0)
+    EXPECT_EQ(stub.intersection(Line(IntPoint(0, 5), IntPoint(1, 5))), nullptr);
 }
 
 } // namespace freerouting::geometry::planar

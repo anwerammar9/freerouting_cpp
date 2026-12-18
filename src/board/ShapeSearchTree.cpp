@@ -1,4 +1,7 @@
 #include "board/ShapeSearchTree.h"
+
+#include <typeinfo>
+
 #include "board/BasicBoard.h"
 #include "board/BoardOutline.h"
 #include "board/ObstacleArea.h"
@@ -23,7 +26,6 @@
 #include "rules/ClearanceMatrix.h"
 
 #include <algorithm>
-#include <climits>
 #include <cmath>
 
 namespace freerouting::board {
@@ -53,20 +55,6 @@ struct EntrySortedByClearanceLess
         return p_a.entry_id_no < p_b.entry_id_no;
     }
 };
-
-int next_entry_id_no()
-{
-    static int last_generated_id_no = 0;
-    if (last_generated_id_no == INT_MAX)
-    {
-        last_generated_id_no = 0;
-    }
-    else
-    {
-        ++last_generated_id_no;
-    }
-    return last_generated_id_no;
-}
 
 } // namespace
 
@@ -266,6 +254,10 @@ void ShapeSearchTree::overlapping_tree_entries_with_clearance_exact(const fp::Ti
     std::set<Leaf*, LeafLess> tmp_list = overlaps(offset_bounds);
     // sort the found items by their clearance to p_cl_type on layer p_layer
     std::set<EntrySortedByClearance, EntrySortedByClearanceLess> sorted_items;
+    // Java numbers the entries of each call from 0 (local nextEntryId). A process-wide counter
+    // is shared by the optimizer worker threads: two threads could draw the same number, and the
+    // set then drops one of two entries with equal clearance.
+    int next_entry_id = 0;
 
     for (Leaf* curr_leaf : tmp_list)
     {
@@ -295,7 +287,7 @@ void ShapeSearchTree::overlapping_tree_entries_with_clearance_exact(const fp::Ti
             {
                 curr_clearance = cl_matrix.get_value(p_cl_type, curr_item->get_clearance_class(), p_layer, true);
             }
-            sorted_items.insert(EntrySortedByClearance{curr_leaf, curr_clearance, next_entry_id_no()});
+            sorted_items.insert(EntrySortedByClearance{curr_leaf, curr_clearance, next_entry_id++});
         }
     }
     int curr_half_clearance = 0;
@@ -383,17 +375,9 @@ std::set<Item*, TreeStorableLess> ShapeSearchTree::overlapping_items_with_cleara
 
 bool ShapeSearchTree::shapes_intersect(const fp::TileShape& p_a, const fp::TileShape& p_b)
 {
-    const auto* a_regular = dynamic_cast<const fp::RegularTileShape*>(&p_a);
-    const auto* b_regular = dynamic_cast<const fp::RegularTileShape*>(&p_b);
-    if (a_regular != nullptr && b_regular != nullptr)
-    {
-        return a_regular->intersects(*b_regular);
-    }
-    // conservative fallback for non-regular shapes (e.g. Simplex): exact
-    // intersection is not yet ported for the tile hierarchy
-    fp::IntOctagon a_bounds = p_a.bounding_shape(fp::FortyfiveDegreeBoundingDirections::INSTANCE);
-    fp::IntOctagon b_bounds = p_b.bounding_shape(fp::FortyfiveDegreeBoundingDirections::INSTANCE);
-    return a_bounds.intersects(b_bounds);
+    // Java Shape.intersects (type dispatch, exact for a Simplex). Comparing bounding octagons
+    // found obstacles near a diagonal trace shape that Java does not see (T616).
+    return p_a.intersects(p_b);
 }
 
 std::unique_ptr<fp::TileShape> ShapeSearchTree::enlarge_tile(const fp::TileShape& p_shape, int p_offset)
@@ -422,16 +406,9 @@ std::unique_ptr<fp::TileShape> ShapeSearchTree::intersection_of_two_shapes(
 
 bool ShapeSearchTree::shape_contains(const fp::TileShape& p_outer, const fp::TileShape& p_inner)
 {
-    const auto* outer_regular = dynamic_cast<const fp::RegularTileShape*>(&p_outer);
-    const auto* inner_regular = dynamic_cast<const fp::RegularTileShape*>(&p_inner);
-    if (outer_regular == nullptr || inner_regular == nullptr)
-    {
-        // Conservative: expansion rooms are only ignored when the containment
-        // is exact. For arbitrary shapes (e.g. Simplex) containment is not
-        // verified here.
-        return false;
-    }
-    return outer_regular->contains(*inner_regular);
+    // Java ignoreShape.contains(intersection): both are TileShapes, so Java resolves it to
+    // TileShape.contains(TileShape) (corner containment), also for a Simplex.
+    return p_outer.contains(p_inner);
 }
 
 void ShapeSearchTree::restrain_shape(const CompleteShapePiece& p_room,
@@ -1118,25 +1095,6 @@ ShapeSearchTree45Degree::ShapeSearchTree45Degree(BasicBoard* p_board, int p_comp
 
 namespace {
 
-/** Java IntOctagon.dimension(): identity with EMPTY gives -1 (01_MEMORY gotcha 15). */
-int java_octagon_dimension(const fp::IntOctagon& p_oct)
-{
-    if (p_oct == fp::IntOctagon::EMPTY)
-    {
-        return -1;
-    }
-    if (p_oct.right > p_oct.left && p_oct.top > p_oct.bottom && p_oct.right_bottom > p_oct.left_top
-        && p_oct.right_top > p_oct.left_bottom)
-    {
-        return 2;
-    }
-    if (p_oct.right == p_oct.left && p_oct.top == p_oct.bottom)
-    {
-        return 0;
-    }
-    return 1;
-}
-
 /**
  * Java TileShape.isEmpty: an IntOctagon is empty only if it is IntOctagon.EMPTY (the C++
  * IntOctagon::is_empty also treats degenerate octagons as empty, 01_MEMORY gotcha 15).
@@ -1155,7 +1113,7 @@ bool java_tile_contains(const fp::TileShape& p_outer, const fp::TileShape& p_inn
 {
     for (int i = 0; i < p_inner.border_line_count(); ++i)
     {
-        if (!p_outer.contains(p_inner.corner(i)))
+        if (p_outer.is_outside(*p_inner.corner_exact(i)))
         {
             return false;
         }
@@ -1340,7 +1298,7 @@ void ShapeSearchTree45Degree::restrain_shape_45(
 
     // There is no cut line, so that all of the shape to be contained is completely on the right
     // side of that line. Search a cut line, so that at least part of it is on the right side.
-    if (java_octagon_dimension(shape_to_be_contained) < 1)
+    if (fp::java_dimension(shape_to_be_contained) < 1)
     {
         // There is already a completed expansion room around the shape to be contained.
         return;
@@ -1366,10 +1324,10 @@ void ShapeSearchTree45Degree::restrain_shape_45(
     }
     const fp::IntOctagon restrained_shape =
         calc_outside_restrained_shape(p_obstacle_shape, restraining_line_no, room_shape);
-    if (java_octagon_dimension(restrained_shape) == 2)
+    if (fp::java_dimension(restrained_shape) == 2)
     {
         const fp::IntOctagon new_shape_to_be_contained = shape_to_be_contained.intersection(restrained_shape);
-        if (java_octagon_dimension(new_shape_to_be_contained) > 0)
+        if (fp::java_dimension(new_shape_to_be_contained) > 0)
         {
             CompleteShapePiece piece;
             piece.shape = std::make_unique<fp::IntOctagon>(restrained_shape);
@@ -1378,10 +1336,10 @@ void ShapeSearchTree45Degree::restrain_shape_45(
         }
     }
     const fp::IntOctagon rest_piece = calc_inside_restrained_shape(p_obstacle_shape, restraining_line_no, room_shape);
-    if (java_octagon_dimension(rest_piece) >= 2)
+    if (fp::java_dimension(rest_piece) >= 2)
     {
         const fp::IntOctagon rest_shape_to_be_contained = shape_to_be_contained.intersection(rest_piece);
-        if (java_octagon_dimension(rest_shape_to_be_contained) >= 0)
+        if (fp::java_dimension(rest_shape_to_be_contained) >= 0)
         {
             CompleteShapePiece rest_room;
             rest_room.shape = std::make_unique<fp::IntOctagon>(rest_piece);
@@ -1470,12 +1428,20 @@ std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree45Degree::comple
     {
         TreeNode* curr_node = stack.back();
         stack.pop_back();
-        if (curr_node == nullptr || curr_node->bounding_shape == nullptr
-            || !curr_node->bounding_shape->intersects(bounding_shape))
+        if (curr_node == nullptr || curr_node->bounding_shape == nullptr)
         {
             continue;
         }
-        auto* curr_leaf = dynamic_cast<Leaf*>(curr_node);
+        // Same test as bounding_shape->intersects(bounding_shape) without the double dispatch for an octagon node
+        // (T610b).
+        const fp::RegularTileShape& node_shape = *curr_node->bounding_shape;
+        if (typeid(node_shape) == typeid(fp::IntOctagon)
+                ? !static_cast<const fp::IntOctagon&>(node_shape).intersects(bounding_shape)
+                : !node_shape.intersects(bounding_shape))
+        {
+            continue;
+        }
+        auto* curr_leaf = curr_node->is_leaf ? static_cast<Leaf*>(curr_node) : nullptr;
         if (curr_leaf == nullptr)
         {
             auto* inner = static_cast<InnerNode*>(curr_node);
@@ -1618,5 +1584,594 @@ std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree45Degree::calculate_t
     return result;
 }
 
+std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree::calculate_tree_shapes(const PolylineTrace& p_trace) const
+{
+    // Port of Java ShapeSearchTree.calculateTreeShapes(PolylineTrace).
+    if (board_ == nullptr)
+    {
+        return {};
+    }
+    const int offset_width =
+        p_trace.get_half_width() + clearance_compensation_value(p_trace.get_clearance_class(), p_trace.get_layer());
+    std::vector<std::shared_ptr<fp::TileShape>> result;
+    const int shape_count = p_trace.tile_shape_count();
+    result.reserve(static_cast<std::size_t>(shape_count));
+    for (int i = 0; i < shape_count; ++i)
+    {
+        result.push_back(std::shared_ptr<fp::TileShape>(offset_shape(p_trace.polyline(), offset_width, i)));
+    }
+    return result;
+}
+
+std::unique_ptr<fp::TileShape> ShapeSearchTree::offset_shape(const fp::Polyline& p_polyline, int p_half_width,
+                                                             int p_no) const
+{
+    return p_polyline.offset_shape(p_half_width, p_no);
+}
+
 } // namespace freerouting::board
 
+
+namespace freerouting::board {
+
+namespace {
+
+/** The current tree shapes of p_item in p_tree (Java item.getTreeShape(tree, i) for every i). */
+std::vector<std::shared_ptr<fp::TileShape>> tree_shapes_of(const Item& p_item, const ShapeSearchTree& p_tree)
+{
+    // tree_shape_count() calculates the shapes, if they are not precalculated yet.
+    if (p_item.tree_shape_count(p_tree) <= 0)
+    {
+        return {};
+    }
+    const auto* shapes = p_item.get_precalculated_tree_shapes(p_tree);
+    return shapes != nullptr ? *shapes : std::vector<std::shared_ptr<fp::TileShape>>{};
+}
+
+/** Moves the tree entries of p_item out of it, one slot per tree shape (missing leaves are null). */
+std::vector<std::unique_ptr<datastructures::ShapeTree::Leaf>> take_entries(Item& p_item, ShapeSearchTree& p_tree,
+                                                                         std::size_t p_shape_count)
+{
+    std::vector<std::unique_ptr<datastructures::ShapeTree::Leaf>> result = p_item.take_search_tree_entries(p_tree);
+    if (result.size() < p_shape_count)
+    {
+        result.resize(p_shape_count);
+    }
+    return result;
+}
+
+void move_leaf(std::unique_ptr<datastructures::ShapeTree::Leaf>& p_target,
+               std::unique_ptr<datastructures::ShapeTree::Leaf>& p_source, PolylineTrace& p_new_object, int p_index)
+{
+    p_target = std::move(p_source);
+    if (p_target != nullptr)
+    {
+        p_target->object = &p_new_object;
+        p_target->shape_index_in_object = p_index;
+    }
+}
+
+} // namespace
+
+std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree::offset_shapes(const fp::Polyline& p_polyline,
+                                                                           int p_half_width, int p_from_no,
+                                                                           int p_to_no) const
+{
+    std::vector<std::shared_ptr<fp::TileShape>> result;
+    for (std::unique_ptr<fp::TileShape>& shape : p_polyline.offset_shapes(p_half_width, p_from_no, p_to_no))
+    {
+        result.emplace_back(std::move(shape));
+    }
+    return result;
+}
+
+void ShapeSearchTree::change_entries(PolylineTrace& p_obj, const fp::Polyline& p_new_polyline,
+                                     int p_keep_at_start_count, int p_keep_at_end_count)
+{
+    // Port of Java ShapeSearchTree.changeEntries.
+    // calculate the shapes of p_new_polyline from p_keep_at_start_count to
+    // new_shape_count - p_keep_at_end_count - 1
+    const int compensated_half_width =
+        p_obj.get_half_width() + clearance_compensation_value(p_obj.get_clearance_class(), p_obj.get_layer());
+    std::vector<std::shared_ptr<fp::TileShape>> changed_shapes =
+        offset_shapes(p_new_polyline, compensated_half_width, p_keep_at_start_count,
+                      static_cast<int>(p_new_polyline.arr.size()) - 1 - p_keep_at_end_count);
+    const std::vector<std::shared_ptr<fp::TileShape>> old_tree_shapes = tree_shapes_of(p_obj, *this);
+    const int old_shape_count = static_cast<int>(old_tree_shapes.size());
+    const int new_shape_count = static_cast<int>(changed_shapes.size()) + p_keep_at_start_count + p_keep_at_end_count;
+    std::vector<std::unique_ptr<Leaf>> old_entries = take_entries(p_obj, *this, old_tree_shapes.size());
+    std::vector<std::unique_ptr<Leaf>> new_leaf_arr(static_cast<std::size_t>(new_shape_count));
+    std::vector<std::shared_ptr<fp::TileShape>> new_precalculated_tree_shapes(static_cast<std::size_t>(new_shape_count));
+    for (int i = 0; i < p_keep_at_start_count; ++i)
+    {
+        new_leaf_arr[i] = std::move(old_entries[i]);
+        new_precalculated_tree_shapes[i] = old_tree_shapes[i];
+    }
+    for (int i = p_keep_at_start_count; i < old_shape_count - p_keep_at_end_count; ++i)
+    {
+        remove_leaf(old_entries[i].get());
+    }
+    for (int i = 0; i < p_keep_at_end_count; ++i)
+    {
+        const int new_index = new_shape_count - p_keep_at_end_count + i;
+        const int old_index = old_shape_count - p_keep_at_end_count + i;
+        move_leaf(new_leaf_arr[new_index], old_entries[old_index], p_obj, new_index);
+        new_precalculated_tree_shapes[new_index] = old_tree_shapes[old_index];
+    }
+    // correct the precalculated tree shapes first, because they are used in insert
+    for (std::size_t i = 0; i < changed_shapes.size(); ++i)
+    {
+        new_precalculated_tree_shapes[p_keep_at_start_count + i] = changed_shapes[i];
+    }
+    p_obj.set_precalculated_tree_shapes(std::move(new_precalculated_tree_shapes), *this);
+    for (int i = p_keep_at_start_count; i < new_shape_count - p_keep_at_end_count; ++i)
+    {
+        new_leaf_arr[i] = datastructures::ShapeTree::insert(p_obj, i);
+    }
+    p_obj.set_search_tree_entries(std::move(new_leaf_arr), *this);
+}
+
+void ShapeSearchTree::merge_entries_in_front(PolylineTrace& p_from_trace, PolylineTrace& p_to_trace,
+                                             const fp::Polyline& p_joined_polyline, int p_from_entry_no,
+                                             int p_to_entry_no)
+{
+    // Port of Java ShapeSearchTree.mergeEntriesInFront.
+    const bool change_order = p_from_trace.polyline().corner_equals(0, p_to_trace.polyline(), 0);
+    const std::vector<std::shared_ptr<fp::TileShape>> from_tree_shapes = tree_shapes_of(p_from_trace, *this);
+    const std::vector<std::shared_ptr<fp::TileShape>> to_tree_shapes = tree_shapes_of(p_to_trace, *this);
+    std::vector<std::unique_ptr<Leaf>> from_trace_entries = take_entries(p_from_trace, *this, from_tree_shapes.size());
+    std::vector<std::unique_ptr<Leaf>> to_trace_entries = take_entries(p_to_trace, *this, to_tree_shapes.size());
+    // remove the last or first tree entry from p_from_trace and the first tree entry from
+    // p_to_trace, because they will be replaced by the new link entries.
+    const int from_shape_count_minus_1 = p_from_trace.tile_shape_count() - 1;
+    const int remove_no = change_order ? 0 : from_shape_count_minus_1;
+    remove_leaf(from_trace_entries[remove_no].get());
+    remove_leaf(to_trace_entries[0].get());
+    const std::vector<std::shared_ptr<fp::TileShape>> link_shapes = offset_shapes(
+        p_joined_polyline,
+        p_to_trace.get_half_width() + clearance_compensation_value(p_to_trace.get_clearance_class(), p_to_trace.get_layer()),
+        p_from_entry_no, p_to_entry_no);
+    const int link_count = static_cast<int>(link_shapes.size());
+    const int new_shape_count =
+        static_cast<int>(from_trace_entries.size()) + link_count + static_cast<int>(to_trace_entries.size()) - 2;
+    std::vector<std::unique_ptr<Leaf>> new_leaf_arr(static_cast<std::size_t>(new_shape_count));
+    const int old_to_shape_count = static_cast<int>(to_trace_entries.size());
+    std::vector<std::shared_ptr<fp::TileShape>> new_precalculated_tree_shapes(static_cast<std::size_t>(new_shape_count));
+    // transfer the tree entries except the last or first from p_from_trace to p_to_trace
+    for (int i = 0; i < from_shape_count_minus_1; ++i)
+    {
+        const int from_no = change_order ? from_shape_count_minus_1 - i : i;
+        new_precalculated_tree_shapes[i] = from_tree_shapes[from_no];
+        move_leaf(new_leaf_arr[i], from_trace_entries[from_no], p_to_trace, i);
+    }
+    for (int i = 1; i < old_to_shape_count; ++i)
+    {
+        const int curr_ind = from_shape_count_minus_1 + link_count + i - 1;
+        new_precalculated_tree_shapes[curr_ind] = to_tree_shapes[i];
+        move_leaf(new_leaf_arr[curr_ind], to_trace_entries[i], p_to_trace, curr_ind);
+    }
+    // correct the precalculated tree shapes first, because they are used in insert
+    for (int i = 0; i < link_count; ++i)
+    {
+        new_precalculated_tree_shapes[from_shape_count_minus_1 + i] = link_shapes[i];
+    }
+    p_to_trace.set_precalculated_tree_shapes(std::move(new_precalculated_tree_shapes), *this);
+    // create the new link entries
+    for (int i = 0; i < link_count; ++i)
+    {
+        const int curr_ind = from_shape_count_minus_1 + i;
+        new_leaf_arr[curr_ind] = datastructures::ShapeTree::insert(p_to_trace, curr_ind);
+    }
+    p_to_trace.set_search_tree_entries(std::move(new_leaf_arr), *this);
+}
+
+void ShapeSearchTree::merge_entries_at_end(PolylineTrace& p_from_trace, PolylineTrace& p_to_trace,
+                                           const fp::Polyline& p_joined_polyline, int p_from_entry_no,
+                                           int p_to_entry_no)
+{
+    // Port of Java ShapeSearchTree.mergeEntriesAtEnd.
+    const bool change_order = p_from_trace.polyline().corner_equals(
+        p_from_trace.polyline().corner_count() - 1, p_to_trace.polyline(), p_to_trace.polyline().corner_count() - 1);
+    const std::vector<std::shared_ptr<fp::TileShape>> from_tree_shapes = tree_shapes_of(p_from_trace, *this);
+    const std::vector<std::shared_ptr<fp::TileShape>> to_tree_shapes = tree_shapes_of(p_to_trace, *this);
+    std::vector<std::unique_ptr<Leaf>> from_trace_entries = take_entries(p_from_trace, *this, from_tree_shapes.size());
+    std::vector<std::unique_ptr<Leaf>> to_trace_entries = take_entries(p_to_trace, *this, to_tree_shapes.size());
+    // remove the last or first tree entry from p_from_trace and the last tree entry from
+    // p_to_trace, because they will be replaced by the new link entries.
+    const int to_shape_count_minus_1 = p_to_trace.tile_shape_count() - 1;
+    remove_leaf(to_trace_entries[to_shape_count_minus_1].get());
+    const int remove_no = change_order ? p_from_trace.tile_shape_count() - 1 : 0;
+    remove_leaf(from_trace_entries[remove_no].get());
+    const std::vector<std::shared_ptr<fp::TileShape>> link_shapes = offset_shapes(
+        p_joined_polyline,
+        p_to_trace.get_half_width() + clearance_compensation_value(p_to_trace.get_clearance_class(), p_to_trace.get_layer()),
+        p_from_entry_no, p_to_entry_no);
+    const int link_count = static_cast<int>(link_shapes.size());
+    const int from_entry_count = static_cast<int>(from_trace_entries.size());
+    const int new_shape_count = from_entry_count + link_count + static_cast<int>(to_trace_entries.size()) - 2;
+    std::vector<std::unique_ptr<Leaf>> new_leaf_arr(static_cast<std::size_t>(new_shape_count));
+    std::vector<std::shared_ptr<fp::TileShape>> new_precalculated_tree_shapes(static_cast<std::size_t>(new_shape_count));
+    // transfer the tree entries except the last from the old shapes of p_to_trace to the new shapes
+    for (int i = 0; i < to_shape_count_minus_1; ++i)
+    {
+        new_precalculated_tree_shapes[i] = to_tree_shapes[i];
+        new_leaf_arr[i] = std::move(to_trace_entries[i]);
+    }
+    for (int i = 1; i < from_entry_count; ++i)
+    {
+        const int curr_ind = to_shape_count_minus_1 + link_count + i - 1;
+        const int from_no = change_order ? from_entry_count - i - 1 : i;
+        new_precalculated_tree_shapes[curr_ind] = from_tree_shapes[from_no];
+        move_leaf(new_leaf_arr[curr_ind], from_trace_entries[from_no], p_to_trace, curr_ind);
+    }
+    // correct the precalculated tree shapes first, because they are used in insert
+    for (int i = 0; i < link_count; ++i)
+    {
+        new_precalculated_tree_shapes[to_shape_count_minus_1 + i] = link_shapes[i];
+    }
+    p_to_trace.set_precalculated_tree_shapes(std::move(new_precalculated_tree_shapes), *this);
+    // create the new link entries
+    for (int i = 0; i < link_count; ++i)
+    {
+        const int curr_ind = to_shape_count_minus_1 + i;
+        new_leaf_arr[curr_ind] = datastructures::ShapeTree::insert(p_to_trace, curr_ind);
+    }
+    p_to_trace.set_search_tree_entries(std::move(new_leaf_arr), *this);
+}
+
+void ShapeSearchTree::reuse_entries_after_cutout(PolylineTrace& p_from_trace, PolylineTrace& p_start_piece,
+                                                 PolylineTrace& p_end_piece)
+{
+    // Port of Java ShapeSearchTree.reuseEntriesAfterCutout.
+    const std::size_t from_shape_count = tree_shapes_of(p_from_trace, *this).size();
+    std::vector<std::unique_ptr<Leaf>> from_trace_entries = take_entries(p_from_trace, *this, from_shape_count);
+    const int start_leaf_count = static_cast<int>(p_start_piece.polyline().arr.size()) - 2;
+    std::vector<std::unique_ptr<Leaf>> start_piece_leaf_arr(static_cast<std::size_t>(start_leaf_count));
+    // transfer the entries at the start of p_from_trace to p_start_piece.
+    for (int i = 0; i < start_leaf_count - 1; ++i)
+    {
+        move_leaf(start_piece_leaf_arr[i], from_trace_entries[i], p_start_piece, i);
+    }
+    // create the last tree entry of the start piece.
+    start_piece_leaf_arr[start_leaf_count - 1] = datastructures::ShapeTree::insert(p_start_piece, start_leaf_count - 1);
+
+    const int end_leaf_count = static_cast<int>(p_end_piece.polyline().arr.size()) - 2;
+    std::vector<std::unique_ptr<Leaf>> end_piece_leaf_arr(static_cast<std::size_t>(end_leaf_count));
+    // create the first tree entry of the end piece.
+    end_piece_leaf_arr[0] = datastructures::ShapeTree::insert(p_end_piece, 0);
+    for (int i = 1; i < end_leaf_count; ++i)
+    {
+        const int from_index = static_cast<int>(from_trace_entries.size()) - end_leaf_count + i;
+        move_leaf(end_piece_leaf_arr[i], from_trace_entries[from_index], p_end_piece, i);
+    }
+    p_start_piece.set_search_tree_entries(std::move(start_piece_leaf_arr), *this);
+    p_end_piece.set_search_tree_entries(std::move(end_piece_leaf_arr), *this);
+    // The middle entries stay with p_from_trace, so that removing it from the board unlinks them.
+    p_from_trace.set_search_tree_entries(std::move(from_trace_entries), *this);
+}
+
+} // namespace freerouting::board
+
+
+// ---------------------------------------------------------------------------------------------
+// ShapeSearchTree90Degree (Java board/searchtree/ShapeSearchTree90Degree.java)
+// ---------------------------------------------------------------------------------------------
+
+namespace freerouting::board {
+
+void ShapeSearchTree90Degree::restrain_shape_90(
+    const CompleteShapePiece& p_room, const fp::IntBox& p_obstacle_shape, std::vector<CompleteShapePiece>& p_result)
+{
+    // Port of Java ShapeSearchTree90Degree.restrainShape.
+    if (p_room.contained_shape == nullptr || p_room.contained_shape->is_empty())
+    {
+        FR_TRACE("BoxShapeSearchTree.restrain_shape: shapeToBeContained is empty");
+        return;
+    }
+    const fp::IntBox room_shape = p_room.shape->bounding_box();
+    const fp::IntBox contained = p_room.contained_shape->bounding_box();
+    const fp::IntBox& obs = p_obstacle_shape;
+    int64_t cut_line_distance = 0;
+    bool have_restrained = false;
+    fp::IntBox restrained_shape;
+
+    if (room_shape.ll.x < obs.ur.x && room_shape.ur.x > obs.ur.x && room_shape.ur.y > obs.ll.y
+        && room_shape.ll.y < obs.ur.y)
+    {
+        // The right line segment of the obstacleShape intersects the interior of shape
+        const int64_t d = contained.ll.x - obs.ur.x;
+        if (d > cut_line_distance)
+        {
+            cut_line_distance = d;
+            restrained_shape = fp::IntBox(obs.ur.x, room_shape.ll.y, room_shape.ur.x, room_shape.ur.y);
+            have_restrained = true;
+        }
+    }
+    if (room_shape.ll.x < obs.ll.x && room_shape.ur.x > obs.ll.x && room_shape.ur.y > obs.ll.y
+        && room_shape.ll.y < obs.ur.y)
+    {
+        // The left line segment
+        const int64_t d = obs.ll.x - contained.ur.x;
+        if (d > cut_line_distance)
+        {
+            cut_line_distance = d;
+            restrained_shape = fp::IntBox(room_shape.ll.x, room_shape.ll.y, obs.ll.x, room_shape.ur.y);
+            have_restrained = true;
+        }
+    }
+    if (room_shape.ll.y < obs.ll.y && room_shape.ur.y > obs.ll.y && room_shape.ur.x > obs.ll.x
+        && room_shape.ll.x < obs.ur.x)
+    {
+        // The lower line segment
+        const int64_t d = obs.ll.y - contained.ur.y;
+        if (d > cut_line_distance)
+        {
+            cut_line_distance = d;
+            restrained_shape = fp::IntBox(room_shape.ll.x, room_shape.ll.y, room_shape.ur.x, obs.ll.y);
+            have_restrained = true;
+        }
+    }
+    if (room_shape.ll.y < obs.ur.y && room_shape.ur.y > obs.ur.y && room_shape.ur.x > obs.ll.x
+        && room_shape.ll.x < obs.ur.x)
+    {
+        // The upper line segment
+        const int64_t d = contained.ll.y - obs.ur.y;
+        if (d > cut_line_distance)
+        {
+            cut_line_distance = d;
+            restrained_shape = fp::IntBox(room_shape.ll.x, obs.ur.y, room_shape.ur.x, room_shape.ur.y);
+            have_restrained = true;
+        }
+    }
+    if (have_restrained)
+    {
+        CompleteShapePiece piece;
+        piece.shape = std::make_unique<fp::IntBox>(restrained_shape);
+        piece.contained_shape = std::make_unique<fp::IntBox>(contained);
+        p_result.push_back(std::move(piece));
+        return;
+    }
+
+    // Now shapeToBeContained intersects with the obstacleShape.
+    // shapeToBeContained and shape evtl. need to be divided in two.
+    const fp::IntBox is = contained.intersection(obs);
+    if (is.is_empty())
+    {
+        logger::FRLogger::instance().warn(
+            "BoxShapeSearchTree.restrain_shape: Intersection between obstacleShape and shapeToBeContained expected");
+        return;
+    }
+    bool have_shapes = false;
+    fp::IntBox new_shape1;
+    fp::IntBox new_shape2;
+    if (is.ll.x > room_shape.ll.x && is.ll.x == obs.ll.x && is.ll.x < room_shape.ur.x)
+    {
+        new_shape1 = fp::IntBox(room_shape.ll.x, room_shape.ll.y, is.ll.x, room_shape.ur.y);
+        new_shape2 = fp::IntBox(is.ll.x, room_shape.ll.y, room_shape.ur.x, room_shape.ur.y);
+        have_shapes = true;
+    }
+    else if (is.ur.x > room_shape.ll.x && is.ur.x == obs.ur.x && is.ur.x < room_shape.ur.x)
+    {
+        new_shape2 = fp::IntBox(room_shape.ll.x, room_shape.ll.y, is.ur.x, room_shape.ur.y);
+        new_shape1 = fp::IntBox(is.ur.x, room_shape.ll.y, room_shape.ur.x, room_shape.ur.y);
+        have_shapes = true;
+    }
+    else if (is.ll.y > room_shape.ll.y && is.ll.y == obs.ll.y && is.ll.y < room_shape.ur.y)
+    {
+        new_shape1 = fp::IntBox(room_shape.ll.x, room_shape.ll.y, room_shape.ur.x, is.ll.y);
+        new_shape2 = fp::IntBox(room_shape.ll.x, is.ll.y, room_shape.ur.x, room_shape.ur.y);
+        have_shapes = true;
+    }
+    else if (is.ur.y > room_shape.ll.y && is.ur.y == obs.ur.y && is.ur.y < room_shape.ur.y)
+    {
+        new_shape2 = fp::IntBox(room_shape.ll.x, room_shape.ll.y, room_shape.ur.x, is.ur.y);
+        new_shape1 = fp::IntBox(room_shape.ll.x, is.ur.y, room_shape.ur.x, room_shape.ur.y);
+        have_shapes = true;
+    }
+    if (have_shapes)
+    {
+        const fp::IntBox new_contained = contained.intersection(new_shape1);
+        if (new_contained.dimension() > 0)
+        {
+            CompleteShapePiece piece;
+            piece.shape = std::make_unique<fp::IntBox>(new_shape1);
+            piece.contained_shape = std::make_unique<fp::IntBox>(new_contained);
+            p_result.push_back(std::move(piece));
+            CompleteShapePiece rest;
+            rest.shape = std::make_unique<fp::IntBox>(new_shape2);
+            rest.contained_shape = std::make_unique<fp::IntBox>(contained.intersection(new_shape2));
+            restrain_shape_90(rest, obs, p_result);
+        }
+    }
+}
+
+std::vector<ShapeSearchTree::CompleteShapePiece> ShapeSearchTree90Degree::complete_shape(
+    const CompleteShapeInput& p_input)
+{
+    // Port of Java ShapeSearchTree90Degree.completeShapeUnlocked.
+    std::vector<CompleteShapePiece> result;
+    if (p_input.contained_shape == nullptr)
+    {
+        logger::FRLogger::instance().warn("BoxShapeSearchTree.complete_shape: unexpected shapeToBeContained");
+        return result;
+    }
+    // The C++ engine may hold a box shaped room as a Simplex; bounding boxes are exact then.
+    const fp::IntBox shape_to_be_contained = p_input.contained_shape->bounding_box();
+    if (root == nullptr)
+    {
+        return result;
+    }
+    BasicBoard* board = get_board();
+    fp::IntBox start_shape = board != nullptr ? board->get_bounding_box() : fp::IntBox::EMPTY;
+    if (p_input.shape != nullptr)
+    {
+        if (!p_input.shape->is_IntBox())
+        {
+            logger::FRLogger::instance().warn("BoxShapeSearchTree.complete_shape: startShape of type IntBox expected");
+            return result;
+        }
+        start_shape = p_input.shape->bounding_box().intersection(start_shape);
+    }
+    fp::IntBox bounding_shape = start_shape;
+    const int room_layer = p_input.layer;
+    {
+        CompleteShapePiece start_room;
+        start_room.shape = std::make_unique<fp::IntBox>(start_shape);
+        start_room.contained_shape = std::make_unique<fp::IntBox>(shape_to_be_contained);
+        result.push_back(std::move(start_room));
+    }
+
+    std::vector<TreeNode*> stack;
+    stack.push_back(root);
+    while (!stack.empty())
+    {
+        TreeNode* curr_node = stack.back();
+        stack.pop_back();
+        if (curr_node == nullptr || curr_node->bounding_shape == nullptr
+            || !curr_node->bounding_shape->intersects(bounding_shape))
+        {
+            continue;
+        }
+        auto* curr_leaf = dynamic_cast<Leaf*>(curr_node);
+        if (curr_leaf == nullptr)
+        {
+            auto* inner = static_cast<InnerNode*>(curr_node);
+            stack.push_back(inner->first_child);
+            stack.push_back(inner->second_child);
+            continue;
+        }
+        auto* curr_object = static_cast<SearchTreeObject*>(curr_leaf->object);
+        if (curr_object == nullptr)
+        {
+            continue;
+        }
+        const int shape_index = curr_leaf->shape_index_in_object;
+        if (!curr_object->is_trace_obstacle(p_input.net_no) || curr_object->shape_layer(shape_index) != room_layer
+            || curr_object == p_input.ignore_object)
+        {
+            continue;
+        }
+        const fp::TileShape* curr_tree_shape = curr_object->get_tree_shape(*this, shape_index);
+        if (curr_tree_shape == nullptr)
+        {
+            continue;
+        }
+        const fp::IntBox curr_object_shape = curr_tree_shape->bounding_box();
+        std::vector<CompleteShapePiece> new_result;
+        fp::IntBox new_bounding_shape = fp::IntBox::EMPTY;
+        for (CompleteShapePiece& curr_room : result)
+        {
+            const fp::IntBox curr_shape = curr_room.shape->bounding_box();
+            if (curr_shape.overlaps(curr_object_shape))
+            {
+                if (curr_object->is_free_space_room() && p_input.ignore_shape != nullptr)
+                {
+                    const fp::IntBox intersection = curr_shape.intersection(curr_object_shape);
+                    if (java_tile_contains(*p_input.ignore_shape, intersection))
+                    {
+                        // ignore also all objects, whose intersection is contained in the
+                        // 2-dim overlap-door with the fromRoom.
+                        continue;
+                    }
+                }
+                restrain_shape_90(curr_room, curr_object_shape, new_result);
+                for (const CompleteShapePiece& tmp_room : new_result)
+                {
+                    new_bounding_shape = new_bounding_shape.union_with(tmp_room.shape->bounding_box());
+                }
+            }
+            else
+            {
+                new_bounding_shape = new_bounding_shape.union_with(curr_shape);
+                new_result.push_back(std::move(curr_room));
+            }
+        }
+        result = std::move(new_result);
+        bounding_shape = new_bounding_shape;
+    }
+    return result;
+}
+
+std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree90Degree::calculate_tree_shapes(
+    const DrillItem& p_drill_item) const
+{
+    // Port of Java ShapeSearchTree90Degree.calculateTreeShapes(DrillItem).
+    std::vector<std::shared_ptr<fp::TileShape>> result;
+    BasicBoard* board = get_board();
+    if (board == nullptr)
+    {
+        return result;
+    }
+    result.resize(static_cast<size_t>(p_drill_item.tile_shape_count()));
+    for (int i = 0; i < static_cast<int>(result.size()); ++i)
+    {
+        const fp::Shape* curr_shape = p_drill_item.get_shape(i);
+        std::unique_ptr<fp::Shape> hole_shape;
+        if (curr_shape == nullptr)
+        {
+            hole_shape = drill_hole_obstacle(board, p_drill_item);
+            curr_shape = hole_shape.get();
+        }
+        if (curr_shape == nullptr)
+        {
+            continue;
+        }
+        int offset_width =
+            clearance_compensation_value(p_drill_item.get_clearance_class(), p_drill_item.shape_layer(i));
+        offset_width += drill_hole_clearance_delta(
+            board, get_compensated_clearance_class_no(), p_drill_item, curr_shape, p_drill_item.shape_layer(i));
+        result[i] = std::make_shared<fp::IntBox>(curr_shape->bounding_box().offset(offset_width));
+    }
+    return result;
+}
+
+std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree90Degree::calculate_tree_shapes(
+    const ObstacleArea& p_obstacle_area) const
+{
+    std::vector<std::shared_ptr<fp::TileShape>> result = ShapeSearchTree::calculate_tree_shapes(p_obstacle_area);
+    for (auto& shape : result)
+    {
+        if (shape != nullptr)
+        {
+            shape = std::make_shared<fp::IntBox>(shape->bounding_box());
+        }
+    }
+    return result;
+}
+
+std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree90Degree::calculate_tree_shapes(
+    const BoardOutline& p_board_outline) const
+{
+    std::vector<std::shared_ptr<fp::TileShape>> result = ShapeSearchTree::calculate_tree_shapes(p_board_outline);
+    for (auto& shape : result)
+    {
+        if (shape != nullptr)
+        {
+            shape = std::make_shared<fp::IntBox>(shape->bounding_box());
+        }
+    }
+    return result;
+}
+
+std::unique_ptr<fp::TileShape> ShapeSearchTree90Degree::offset_shape(
+    const fp::Polyline& p_polyline, int p_half_width, int p_no) const
+{
+    return std::make_unique<fp::IntBox>(p_polyline.offset_box(p_half_width, p_no));
+}
+
+std::vector<std::shared_ptr<fp::TileShape>> ShapeSearchTree90Degree::offset_shapes(
+    const fp::Polyline& p_polyline, int p_half_width, int p_from_no, int p_to_no) const
+{
+    // Port of Java ShapeSearchTree90Degree.offsetShapes.
+    const int from_no = std::max(p_from_no, 0);
+    const int to_no = std::min(p_to_no, static_cast<int>(p_polyline.arr.size()) - 1);
+    const int shape_count = std::max(to_no - from_no - 1, 0);
+    std::vector<std::shared_ptr<fp::TileShape>> result(static_cast<size_t>(shape_count));
+    for (int j = from_no; j < to_no - 1; ++j)
+    {
+        result[static_cast<size_t>(j - from_no)] = std::make_shared<fp::IntBox>(p_polyline.offset_box(p_half_width, j));
+    }
+    return result;
+}
+
+} // namespace freerouting::board

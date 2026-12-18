@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -29,7 +30,9 @@ public:
      */
     class ItemFailureInfo {
     public:
-        const std::shared_ptr<Item> item;
+        /** Java `final Item item`: a reference, not owned (the board owns its items). nullptr in a copied log
+         *  whose item is not on the copied board. */
+        const Item* const item;
         const int net_no;
         int failure_count;
         AutorouteAttemptState last_failure_state;
@@ -41,7 +44,9 @@ public:
          * 
          * @param p_item The item to track failures for
          */
-        explicit ItemFailureInfo(std::shared_ptr<Item> p_item);
+        explicit ItemFailureInfo(const Item* p_item);
+        /** The entry of a copied log (Java serializes the log with the board); p_item is the copied item. */
+        ItemFailureInfo(const ItemFailureInfo& p_other, const Item* p_item);
 
         /**
          * @brief Records a failure for this item (thread-safe)
@@ -73,6 +78,8 @@ public:
         long get_last_attempt_pass() const { return last_attempt_pass; }
 
     private:
+        /** Java item.getClass().getSimpleName() for toString (the class of an item never changes). */
+        std::string item_class_name_;
         mutable std::mutex mutex_;
     };
 
@@ -83,6 +90,13 @@ public:
      * @brief Constructor for RoutingFailureLog
      */
     RoutingFailureLog();
+    /**
+     * The log of a copied board: Java RoutingBoard.deepCopy serializes the failure log with the board, so the
+     * copy keeps the counts. p_item_by_id gives the copied board's item for an id (nullptr if absent).
+     */
+    RoutingFailureLog(const RoutingFailureLog& p_other, const std::function<const Item*(int)>& p_item_by_id);
+    RoutingFailureLog(const RoutingFailureLog&) = delete;
+    RoutingFailureLog& operator=(const RoutingFailureLog&) = delete;
 
     /**
      * @brief Records a routing failure for an item
@@ -92,7 +106,7 @@ public:
      * @param state The failure state
      * @param reason The failure reason/details
      */
-    void record_failure(std::shared_ptr<Item> item, int pass_no, 
+    void record_failure(const Item* item, int pass_no, 
                         AutorouteAttemptState state, const std::string& reason);
 
     /**
@@ -101,7 +115,7 @@ public:
      * @param item The item to check
      * @return true if the item should be skipped
      */
-    bool should_skip(std::shared_ptr<Item> item) const;
+    bool should_skip(const Item* item) const;
 
     /**
      * @brief Gets all items that have exceeded the failure threshold
@@ -123,7 +137,7 @@ public:
      * @param item The item to check
      * @return The number of failures, or 0 if no failures recorded
      */
-    int get_failure_count(std::shared_ptr<Item> item) const;
+    int get_failure_count(const Item* item) const;
 
     /**
      * @brief Clears all failure records
@@ -154,7 +168,7 @@ private:
      * @param item The item to get failure info for
      * @return Shared pointer to the failure info
      */
-    std::shared_ptr<ItemFailureInfo> get_or_create_failure_info(std::shared_ptr<Item> item);
+    std::shared_ptr<ItemFailureInfo> get_or_create_failure_info(const Item* item);
 };
 
 } // namespace autoroute

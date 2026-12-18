@@ -101,8 +101,13 @@ void ShapeTraceEntries::cutout_trace(PolylineTrace* p_trace,
         // nothing cut off
         return;
     }
-    if (pieces.size() == 2 && offset_shape->is_outside(pieces[0].first_corner()) &&
-        offset_shape->is_outside(pieces[1].last_corner()))
+    // exact corners like Java: corner() is rounded and may lie on the other side of the border
+    const auto corner_is_outside = [&offset_shape](const geometry::planar::Polyline& p_piece, int p_no) {
+        const std::unique_ptr<geometry::planar::Point> corner = p_piece.corner_exact(p_no);
+        return corner != nullptr && offset_shape->is_outside(*corner);
+    };
+    if (pieces.size() == 2 && corner_is_outside(pieces[0], 0) &&
+        corner_is_outside(pieces[1], pieces[1].corner_count() - 1))
     {
         fast_cutout_trace(p_trace, pieces[0], pieces[1]);
     }
@@ -128,19 +133,24 @@ void ShapeTraceEntries::fast_cutout_trace(PolylineTrace* p_trace,
     // (ShapeTraceEntries.java:110-151).
     auto* board = dynamic_cast<RoutingBoard*>(p_trace->get_board());
     if (board == nullptr) return;
-    board->insert_trace_without_cleaning(
-        std::make_shared<geometry::planar::Polyline>(p_start_piece), p_trace->get_layer(),
-        p_trace->get_half_width(), p_trace->get_net_nos(), p_trace->get_clearance_class(),
-        FixedState::NOT_FIXED);
-    board->insert_trace_without_cleaning(
-        std::make_shared<geometry::planar::Polyline>(p_end_piece), p_trace->get_layer(),
-        p_trace->get_half_width(), p_trace->get_net_nos(), p_trace->get_clearance_class(),
-        FixedState::NOT_FIXED);
-    // Java board.searchTreeManager.reuseEntriesAfterCutout(trace, start, end)
-    // transfers the precalculated tree entries of the cut-out trace to the two
-    // pieces. That is a pure allocation optimisation - the resulting tree
-    // contents are the same as with freshly inserted entries, which is what
-    // insert_trace_without_cleaning() has done above.
+    board->additional_update_after_change(p_trace);
+    // Java creates both pieces (drawing their ids) and puts them into the item list only; their
+    // tree entries are taken over from the cut out trace, so the reused leaves keep their tree
+    // positions (T611f: the tree positions decide the visiting order of later tree searches).
+    PolylineTrace* pieces[2] = {nullptr, nullptr};
+    const geometry::planar::Polyline* piece_polylines[2] = {&p_start_piece, &p_end_piece};
+    for (int i = 0; i < 2; ++i)
+    {
+        auto piece = std::make_unique<PolylineTrace>(
+            std::make_shared<geometry::planar::Polyline>(*piece_polylines[i]), p_trace->get_layer(),
+            p_trace->get_half_width(), p_trace->get_net_nos(), p_trace->get_clearance_class(),
+            board->generate_item_id(), 0, FixedState::NOT_FIXED);
+        pieces[i] = piece.get();
+        pieces[i]->set_board(board);
+        board->add_item(std::move(piece));
+        pieces[i]->set_on_board(true);
+    }
+    board->get_search_tree_manager()->reuse_entries_after_cutout(*p_trace, *pieces[0], *pieces[1]);
     remove_trace_from_board(board, p_trace);
 }
 
@@ -158,8 +168,11 @@ bool ShapeTraceEntries::store_items(const std::vector<Item*>& p_item_list,
     for (Item* curr_item : p_item_list)
     {
         if (!curr_item) continue;
-        if (!p_is_pad_check &&
-            (dynamic_cast<ViaObstacleArea*>(curr_item) || dynamic_cast<ComponentObstacleArea*>(curr_item)))
+        // Java parity: `!isPadCheck && item instanceof ViaObstacleArea || item instanceof
+        // ComponentObstacleArea` binds as (!isPadCheck && ViaObstacleArea) || ComponentObstacleArea, so a
+        // component keepout is skipped in a pad check too.
+        if ((!p_is_pad_check && dynamic_cast<ViaObstacleArea*>(curr_item) != nullptr)
+            || dynamic_cast<ComponentObstacleArea*>(curr_item) != nullptr)
         {
             continue;
         }
@@ -193,14 +206,12 @@ bool ShapeTraceEntries::store_items(const std::vector<Item*>& p_item_list,
                     found_obstacle_ = curr_item;
                     return false;
                 }
-                if (p_is_pad_check)
+                // Java: an own net item blocks a pad unless it is a pin that allows drills (SMD pin).
+                const auto* pin = dynamic_cast<const Pin*>(curr_item);
+                if (p_is_pad_check && (pin == nullptr || !pin->drill_allowed()))
                 {
-                    // Pin::drill_allowed not yet ported – treat any Pin as non-drillable for pad check (conservative headless)
-                    if (dynamic_cast<Pin*>(curr_item))
-                    {
-                        found_obstacle_ = curr_item;
-                        return false;
-                    }
+                    found_obstacle_ = curr_item;
+                    return false;
                 }
             }
             else
@@ -227,15 +238,9 @@ bool ShapeTraceEntries::store_trace(PolylineTrace* p_trace)
     }
     else
     {
-        // enlarge in 2 steps for symmetry
-        // clearance_value fallback – use BoardRules matrix if available
-        int cl_offset = 0;
-        if (board_)
-        {
-            const auto& cm = board_->get_rules().get_clearance_matrix();
-            // get_value needs p_layer; use stored layer_ for trace vs own
-            cl_offset = cm.get_value(p_trace->get_clearance_class(), cl_class_, p_trace->get_layer());
-        }
+        // enlarge the shape in 2 steps for symmetry reasons. Java uses board.clearanceValue(),
+        // which includes the clearance safety margin.
+        const int cl_offset = board_->clearance_value(p_trace->get_clearance_class(), cl_class_, p_trace->get_layer());
         auto step1 = shape_->offset(p_trace->get_half_width());
         offset_shape = step1->offset(cl_offset + c_offset_add);
     }
@@ -260,10 +265,12 @@ bool ShapeTraceEntries::store_trace(PolylineTrace* p_trace)
         {
             return false;
         }
-        geometry::planar::IntPoint end_corner = p_trace->first_corner().to_float().round();
         for (int i = 0; i < 2; ++i)
         {
-            if (offset_shape->contains(end_corner))
+            // the exact corner like Java, which may be a RationalPoint
+            const geometry::planar::Point& end_corner =
+                (i == 0) ? p_trace->first_corner() : p_trace->last_corner();
+            if (!offset_shape->is_outside(end_corner))
             {
                 ItemSet contact_list = (i == 0) ? p_trace->get_start_contacts()
                                                         : p_trace->get_end_contacts();
@@ -301,14 +308,17 @@ bool ShapeTraceEntries::store_trace(PolylineTrace* p_trace)
                         const geometry::planar::TileShape* via_shape =
                             contact_via->get_tree_shape_on_layer(search_tree, layer_);
                         double via_trace_diff = 0.0;
+                        if (via_shape != nullptr)
+                        {
+                            via_trace_diff = via_shape->smallest_radius()
+                                             - static_cast<double>(p_trace->get_compensated_half_width(*search_tree));
+                        }
                         if (via_shape != nullptr && !search_tree->is_clearance_compensation_used())
                         {
                             const int via_clearance =
                                 board_->clearance_value(contact_item->get_clearance_class(), cl_class_, layer_);
                             const int trace_clearance =
                                 board_->clearance_value(p_trace->get_clearance_class(), cl_class_, layer_);
-                            via_trace_diff = via_shape->smallest_radius()
-                                             - static_cast<double>(p_trace->get_compensated_half_width(*search_tree));
                             if (trace_clearance > via_clearance)
                             {
                                 via_trace_diff += via_clearance - trace_clearance;
@@ -353,7 +363,6 @@ bool ShapeTraceEntries::store_trace(PolylineTrace* p_trace)
                     shape_contains_trace_tails_ = true;
                 }
             }
-            end_corner = p_trace->last_corner().to_float().round();
         }
     }
     found_obstacle_ = p_trace;
@@ -611,7 +620,7 @@ bool ShapeTraceEntries::calculate_stack_levels()
     return cur_level == 1 || list_anchor_ == nullptr;
 }
 
-PolylineTrace* ShapeTraceEntries::next_substitute_trace_piece()
+std::unique_ptr<PolylineTrace> ShapeTraceEntries::next_substitute_trace_piece()
 {
     // Port of Java ShapeTraceEntries.nextSubstituteTracePiece()
     // (ShapeTraceEntries.java:226-282). pop_piece_internal() returns the
@@ -644,11 +653,17 @@ PolylineTrace* ShapeTraceEntries::next_substitute_trace_piece()
 
     const int edge_count = shape_->border_line_count();
     const int edge_diff = last->edge_no - first->edge_no;
-    if (edge_count <= 0 || edge_diff < 0 || first->edge_no < 0 || first->edge_no >= edge_count)
+    // Edge numbers >= edge_count are valid: rotate_entry_list_around_anchor()
+    // adds the edge count to the entries before the from side, and Java reduces
+    // the start edge with `% edgeCount` below.
+    if (edge_count <= 0 || edge_diff < 0 || first->edge_no < 0)
     {
         // Java would use a negative array index here; the C++ port bails out
         // instead of reading out of bounds.
-        logger::FRLogger::instance().warn("ShapeTraceEntries.next_substitute_trace_piece: inconsistent edge numbers");
+        logger::FRLogger::instance().warn("ShapeTraceEntries.next_substitute_trace_piece: inconsistent edge numbers [edge_count="
+            + std::to_string(edge_count) + ", edge_diff=" + std::to_string(edge_diff)
+            + ", first_edge=" + std::to_string(first->edge_no)
+            + ", last_edge=" + std::to_string(last->edge_no) + "]");
         return nullptr;
     }
 
@@ -684,13 +699,16 @@ PolylineTrace* ShapeTraceEntries::next_substitute_trace_piece()
     auto poly = std::make_shared<geometry::planar::Polyline>(piece_lines);
     if (poly->is_empty()) return next_substitute_trace_piece();
 
-    // Create PolylineTrace - Java allocates it with id 0 and hands it to the
-    // board only after the recursion loop of TraceShover.insert() has
-    // finished, so the piece stays off the board while its segments are
-    // inserted (otherwise it would obstruct its own segments).
-    auto* result = new PolylineTrace(poly, layer_, cur_trace->get_half_width(),
-                                     cur_trace->get_net_nos(), cur_trace->get_clearance_class(), 0,
-                                     0, FixedState::NOT_FIXED);
+    // Create PolylineTrace - Java hands it to the board only after the
+    // recursion loop of TraceShover.insert() has finished, so the piece stays
+    // off the board while its segments are inserted (otherwise it would
+    // obstruct its own segments). Java passes id 0 together with the board, so
+    // the Item constructor draws a fresh id here, also for the pieces that
+    // TraceShover.check() only inspects (T611f: item id parity).
+    auto result = std::make_unique<PolylineTrace>(poly, layer_, cur_trace->get_half_width(),
+                                                  cur_trace->get_net_nos(), cur_trace->get_clearance_class(),
+                                                  board_ != nullptr ? board_->generate_item_id() : 0, 0,
+                                                  FixedState::NOT_FIXED);
     result->set_board(board_);
     return result;
 }

@@ -63,7 +63,7 @@ Module targets: `freerouting_core`, `freerouting_board`, `freerouting_autoroute`
 
 ## Porting a Class
 
-1. Read Java source: `java/app/freerouting/<module>/ClassName.java`
+1. Read Java source: the `.md` next to the C++ file (`src/<module>/ClassName.md`); for any other Java path grep `src/**/*.md` for it or look it up in `SOURCE_OF_TRUTH/JAVA_SOURCE_MAP.tsv`
 2. Check if C++ `.h`/`.cpp` already exists (partial port?)
 3. Read dependencies — what C++ classes does this need?
 4. Create 3 files: `.h`, `.cpp`, `_test.cpp`
@@ -84,7 +84,7 @@ Module targets: `freerouting_core`, `freerouting_board`, `freerouting_autoroute`
 
 ## Critical Rules
 
-- **Java `java/**/*.java`** = source of truth
+- **Java source in `src/**/*.md`** (next to each C++ file) = source of truth
 - **3 files per class**: `.h`, `.cpp`, `_test.cpp`
 - **C++20**: smart pointers, RAII, `std::optional`, `#pragma once`
 - **Layering**: `freerouting_core` has NO deps (leaf lib)

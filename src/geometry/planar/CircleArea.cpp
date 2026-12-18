@@ -4,6 +4,12 @@
 
 namespace freerouting::geometry::planar {
 
+std::vector<std::unique_ptr<TileShape>>* CircleArea::split_to_convex_or_null() const
+{
+    split_to_convex();
+    return convex_pieces_.get();
+}
+
 const std::vector<std::unique_ptr<TileShape>>& CircleArea::split_to_convex() const
 {
     if (!convex_pieces_)

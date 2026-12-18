@@ -5,6 +5,7 @@ add_library(freerouting_datastructures STATIC
     UndoableObjects.cpp
     Stoppable.cpp
     TimeLimit.cpp
+    Timespan.cpp
     IdentifierType.cpp
     IndentFileWriter.cpp
     JavaFormat.cpp

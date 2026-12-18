@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "autoroute/DrillPage.h"
+#include "geometry/planar/IntOctagon.h"
 #include "board/RoutingBoard.h"
 
 namespace freerouting::autoroute {
@@ -88,7 +89,7 @@ void DrillPageArray::invalidate(const geometry::planar::IntBox& p_shape)
     }
 }
 
-std::vector<DrillPage*> DrillPageArray::overlapping_pages(const geometry::planar::IntBox& p_shape) const
+std::vector<DrillPage*> DrillPageArray::overlapping_pages(const geometry::planar::TileShape& p_shape) const
 {
     std::vector<DrillPage*> result;
     if (column_count_ == 0 || row_count_ == 0)
@@ -96,7 +97,7 @@ std::vector<DrillPage*> DrillPageArray::overlapping_pages(const geometry::planar
         return result;
     }
 
-    IntBox shape_box = p_shape.intersection(bounds_);
+    IntBox shape_box = p_shape.bounding_box().intersection(bounds_);
     if (shape_box.is_empty())
     {
         return result;
@@ -117,8 +118,22 @@ std::vector<DrillPage*> DrillPageArray::overlapping_pages(const geometry::planar
     {
         for (int i = min_i; i < max_i && i < column_count_; ++i)
         {
-            IntBox intersection = p_shape.intersection(pages_[j][i]->shape);
-            if (intersection.dimension() > 1)
+            // Java shape.intersection(page.shape): a box stays a box, an octagon an octagon.
+            int intersection_dimension;
+            if (const auto* box = dynamic_cast<const IntBox*>(&p_shape))
+            {
+                intersection_dimension = box->intersection(pages_[j][i]->shape).dimension();
+            }
+            else if (const auto* oct = dynamic_cast<const geometry::planar::IntOctagon*>(&p_shape))
+            {
+                intersection_dimension = oct->intersection(pages_[j][i]->shape).dimension();
+            }
+            else
+            {
+                intersection_dimension =
+                    geometry::planar::TileShape::intersection_of(p_shape, pages_[j][i]->shape)->dimension();
+            }
+            if (intersection_dimension > 1)
             {
                 result.push_back(pages_[j][i].get());
             }

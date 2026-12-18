@@ -1,0 +1,18 @@
+{
+  "router": {
+    "max_passes": 101,
+    "strict_drc": true,
+    "scoring": {
+      "via_costs": 111,
+      "start_ripup_costs": 113
+    },
+    "fanout": {
+      "enabled": false,
+      "max_passes": 202
+    },
+    "optimizer": {
+      "enabled": false,
+      "max_passes": 303
+    }
+  }
+}

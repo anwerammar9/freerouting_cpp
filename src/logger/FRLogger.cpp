@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 #include <iomanip>
+#include <ctime>
 #include <sstream>
 
 namespace freerouting {
@@ -100,6 +101,41 @@ void FRLogger::trace(std::string_view msg)
     log(LogLevel::Trace, msg);
 }
 
+void FRLogger::trace(std::string_view method, std::string_view operation, std::string_view message,
+                     std::string_view impacted_items)
+{
+    if (!enabled_.load() || log_level_.load() > LogLevel::Trace)
+    {
+        return;
+    }
+    if (!granular_trace_enabled_.load())
+    {
+        return;
+    }
+    // Simple filtering - for now, always log if enabled; DebugControl not implemented in C++
+    std::string formatted;
+    formatted.reserve(128);
+    formatted += "[";
+    formatted += method;
+    formatted += "] [";
+    formatted += operation;
+    formatted += "] ";
+    formatted += message;
+    formatted += ": ";
+    formatted += impacted_items;
+    log(LogLevel::Trace, formatted);
+}
+
+void FRLogger::set_granular_trace_enabled(bool enabled)
+{
+    granular_trace_enabled_.store(enabled);
+}
+
+bool FRLogger::is_granular_trace_enabled() const
+{
+    return granular_trace_enabled_.load();
+}
+
 void FRLogger::debug(std::string_view msg)
 {
     log(LogLevel::Debug, msg);
@@ -190,8 +226,14 @@ std::string FRLogger::get_timestamp() const
     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
         now.time_since_epoch()) % 1000;
 
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &time);
+#else
+    localtime_r(&time, &local); // std::localtime shares one buffer between threads (T618, TSan)
+#endif
     std::stringstream ss;
-    ss << std::put_time(std::localtime(&time), "%Y-%m-%d %H:%M:%S");
+    ss << std::put_time(&local, "%Y-%m-%d %H:%M:%S");
     ss << '.' << std::setfill('0') << std::setw(3) << ms.count();
     return ss.str();
 }

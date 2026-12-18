@@ -106,13 +106,21 @@ void Nets::add(Net* p_net)
 
     int net_no = p_net->get_net_no();
     if (!is_normal_net_no(net_no))
+    {
+        delete p_net;
         return;
+    }
 
     if (net_no > static_cast<int>(net_arr_.size()))
     {
         net_arr_.resize(net_no, nullptr);
     }
+    if (net_arr_[net_no - 1] == p_net)
+    {
+        return;
+    }
     net_arr_[net_no - 1] = p_net;
+    owned_nets_.emplace_back(p_net);
 }
 
 Net* Nets::get(int p_net_no) const
@@ -182,6 +190,7 @@ Net* Nets::add(const std::string& p_name, int p_subnet_number, bool p_contains_p
     NetClass* default_net_class = rules_ != nullptr ? rules_->get_default_net_class() : nullptr;
     auto* new_net = new Net(new_net_no, p_name, p_subnet_number, default_net_class, p_contains_plane);
     net_arr_.push_back(new_net);
+    owned_nets_.emplace_back(new_net);
     return new_net;
 }
 

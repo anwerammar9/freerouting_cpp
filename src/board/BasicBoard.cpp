@@ -18,21 +18,16 @@
 
 namespace freerouting::board {
 
-namespace {
-
-geometry::planar::IntPoint to_int_point(const geometry::planar::Point& p_point)
-{
-    if (const auto* int_point = dynamic_cast<const geometry::planar::IntPoint*>(&p_point))
-    {
-        return *int_point;
-    }
-    return p_point.to_float().round();
-}
-
-} // namespace
-
 BasicBoard::BasicBoard(const LayerStructure& p_layer_structure,
                        std::unique_ptr<rules::BoardRules> p_rules)
+    : layer_structure_(p_layer_structure)
+    , rules_(std::move(p_rules))
+    , search_tree_manager_(std::make_unique<SearchTreeManager>(this))
+{
+}
+
+BasicBoard::BasicBoard(const LayerStructure& p_layer_structure,
+                       std::shared_ptr<rules::BoardRules> p_rules)
     : layer_structure_(p_layer_structure)
     , rules_(std::move(p_rules))
     , search_tree_manager_(std::make_unique<SearchTreeManager>(this))
@@ -64,17 +59,8 @@ ItemSet BasicBoard::pick_items(const geometry::planar::Point& p_location, int p_
                                        const ItemSelectionFilter* p_filter) const
 {
     using namespace geometry::planar;
-    IntPoint location;
-    if (const auto* int_location = dynamic_cast<const IntPoint*>(&p_location))
-    {
-        location = *int_location;
-    }
-    else
-    {
-        location = p_location.to_float().round();
-    }
-    geometry::planar::IntBox point_shape =
-        geometry::planar::TileShape::get_instance(location);
+    // Java: TileShape.getInstance(location), the surrounding box also for rational points.
+    const IntBox point_shape = p_location.surrounding_box();
     std::set<SearchTreeObject*, TreeStorableLess> overlaps = overlapping_objects(point_shape, p_layer);
     ItemSet result;
     for (SearchTreeObject* curr : overlaps)
@@ -146,8 +132,37 @@ bool BasicBoard::check_trace_shape(const geometry::planar::TileShape& p_shape,
                 break;
             }
         }
-        // TODO: tie-pin exception for foreign-net traces fully inside a
-        // multi-net contact pin shape (needs Pin tile shapes on layer).
+        if (is_obstacle && p_contact_pins != nullptr && dynamic_cast<PolylineTrace*>(curr_item) != nullptr)
+        {
+            // check for traces of foreign nets at tie pins, which will be ignored inside
+            // the pin shape
+            std::unique_ptr<geometry::planar::TileShape> intersection;
+            for (Pin* curr_contact_pin : *p_contact_pins)
+            {
+                if (curr_contact_pin->net_count() <= 1 || !curr_contact_pin->shares_net(curr_item))
+                {
+                    continue;
+                }
+                if (intersection == nullptr)
+                {
+                    const geometry::planar::TileShape* obstacle_trace_shape =
+                        curr_item->get_tile_shape(curr_entry.shape_index_in_object);
+                    if (obstacle_trace_shape == nullptr)
+                    {
+                        break;
+                    }
+                    intersection =
+                        geometry::planar::TileShape::intersection_of(p_shape, *obstacle_trace_shape);
+                }
+                const geometry::planar::TileShape* pin_shape =
+                    curr_contact_pin->get_tile_shape(p_layer - curr_contact_pin->first_layer());
+                if (pin_shape != nullptr && pin_shape->contains_approx(*intersection))
+                {
+                    is_obstacle = false;
+                    break;
+                }
+            }
+        }
         if (is_obstacle)
         {
             return false;
@@ -168,22 +183,26 @@ PolylineTrace* BasicBoard::insert_trace_without_cleaning(
     {
         return nullptr;
     }
-    auto* new_trace = new PolylineTrace(p_polyline, p_layer, p_half_width, p_net_no_arr,
-                                        p_clearance_class, generate_item_id(), 0, p_fixed_state);
-    if (new_trace->first_corner().to_float() == new_trace->last_corner().to_float()
+    auto new_trace_owner = std::make_unique<PolylineTrace>(p_polyline, p_layer, p_half_width, p_net_no_arr,
+                                                           p_clearance_class, generate_item_id(), 0, p_fixed_state);
+    PolylineTrace* new_trace = new_trace_owner.get();
+    if (new_trace->first_corner().equals(&new_trace->last_corner())
         && static_cast<int>(p_fixed_state) < static_cast<int>(FixedState::USER_FIXED))
     {
-        delete new_trace;
         return nullptr;
     }
     new_trace->set_board(this);
     search_tree_manager_->insert(new_trace);
-    // Java insert_item registers the trace in the item list as well; keep the
-    // list in sync when the board maintains one. (add_item callers remain
-    // list-only until the tree/list duality is unified.)
+    // Java insert_item registers the trace in the item list as well, and the item list owns the
+    // trace (T618b). It is the RoutingBoard's: every board is a RoutingBoard. (add_item callers
+    // remain list-only until the tree/list duality is unified.)
     if (auto* routing_board = dynamic_cast<RoutingBoard*>(this))
     {
-        routing_board->add_item(new_trace);
+        routing_board->add_item(std::move(new_trace_owner));
+    }
+    else
+    {
+        new_trace_owner.release(); // the search tree refers to it and a BasicBoard alone has no item list
     }
     if (new_trace->nets_normal())
     {
@@ -230,14 +249,20 @@ bool BasicBoard::check_polyline_trace(const geometry::planar::Polyline& p_polyli
     // Port of Java BasicBoard.checkPolylineTrace(): a temporary trace is built
     // from the polyline to determine the pins at its end corners, which are the
     // contact pins exempted from the clearance check.
+    // Java passes id 0 together with the board, so the temporary trace draws a
+    // fresh item id; keep the id sequence identical to Java (T611f).
     PolylineTrace tmp_trace(std::make_shared<geometry::planar::Polyline>(p_polyline), p_layer,
-                            p_pen_half_width, p_net_no_arr, p_clearance_class, 0, 0,
+                            p_pen_half_width, p_net_no_arr, p_clearance_class,
+                            const_cast<BasicBoard*>(this)->generate_item_id(), 0,
                             FixedState::NOT_FIXED);
+    // Java passes the board to the temporary trace, so getTileShape() yields its exact tree shapes.
+    tmp_trace.set_board(const_cast<BasicBoard*>(this));
     std::set<Pin*> contact_pins = tmp_trace.touching_pins_at_end_corners();
     for (int i = 0; i < tmp_trace.tile_shape_count(); i++)
     {
-        if (!check_trace_shape(tmp_trace.get_tile_shape(i), p_layer, p_net_no_arr,
-                               p_clearance_class, &contact_pins))
+        const geometry::planar::TileShape* tile_shape = tmp_trace.get_tile_shape(i);
+        if (tile_shape == nullptr
+            || !check_trace_shape(*tile_shape, p_layer, p_net_no_arr, p_clearance_class, &contact_pins))
         {
             return false;
         }
@@ -249,9 +274,7 @@ bool BasicBoard::split_traces(const geometry::planar::Point& p_location, int p_l
 {
     ItemSelectionFilter filter(ItemSelectionFilter::SelectableChoices::TRACES);
     ItemSet picked_items = pick_items(p_location, p_layer, &filter);
-    geometry::planar::IntBox location_box =
-        geometry::planar::TileShape::get_instance(to_int_point(p_location));
-    geometry::planar::IntOctagon location_shape = location_box.bounding_octagon();
+    geometry::planar::IntOctagon location_shape = p_location.surrounding_box().bounding_octagon();
     bool trace_split = false;
     for (Item* curr_item : picked_items)
     {

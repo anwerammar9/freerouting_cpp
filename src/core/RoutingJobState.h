@@ -14,6 +14,7 @@ enum class RoutingJobState
     PAUSED,
     COMPLETED,
     TIMED_OUT,
+    STOPPING,
     CANCELLED,
     TERMINATED
 };
@@ -29,6 +30,7 @@ inline std::string to_string(RoutingJobState p_state)
         case RoutingJobState::PAUSED: return "PAUSED";
         case RoutingJobState::COMPLETED: return "COMPLETED";
         case RoutingJobState::TIMED_OUT: return "TIMED_OUT";
+        case RoutingJobState::STOPPING: return "STOPPING";
         case RoutingJobState::CANCELLED: return "CANCELLED";
         case RoutingJobState::TERMINATED: return "TERMINATED";
         default: return "UNKNOWN";

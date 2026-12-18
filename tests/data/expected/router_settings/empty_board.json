@@ -1,0 +1,8 @@
+{
+  "file": "empty_board.dsn",
+  "width": 573500,
+  "height": 510000,
+  "signal": [true, true],
+  "first": {"applied": true, "routable": [true, true], "horizontal": [true, false], "bend": [0.0, 0.0], "preferred": [1.0, 1.0], "undesired": [2.1, 1.9]},
+  "second_after_bump": {"applied": true, "routable": [true, true], "horizontal": [true, false], "bend": [0.0, 0.0], "preferred": [1.5, 1.0], "undesired": [2.1, 1.9]}
+}

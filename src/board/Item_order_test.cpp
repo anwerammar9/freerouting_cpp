@@ -79,7 +79,7 @@ TEST(ItemOrderTest, ItemCreatedEarlierButInsertedLaterIsPlacedByItsId)
     PolylineTrace* a = insert(*board, 100);
     PolylineTrace* b = insert(*board, 200);
     auto* early = new PolylineTrace(segment(300), 0, 10, {1}, 1, early_id, 0, FixedState::NOT_FIXED);
-    board->add_item(early);
+    board->add_item(std::unique_ptr<PolylineTrace>(early));
     EXPECT_EQ((std::vector<int>{b->get_id(), a->get_id(), early_id}), ids(board->get_items()));
 }
 

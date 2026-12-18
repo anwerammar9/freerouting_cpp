@@ -13,6 +13,13 @@ gtest-based companion tests registered in `tests/CMakeLists.txt` (googletest pul
 
 | C++ Class | Test | Notes |
 |-----------|------|-------|
+| AutorouteAirlineCalculator | AutorouteAirlineCalculator_test | Port of Java `autoroute/pipeline/AutorouteAirlineCalculator.java`: `calculate_airline`, `nearest_point_on_trace`, `find_closest_points_between_traces`, `calculate_item_distance`, `calculate_min_distance`, `get_item_reference_point` (T401) |
+| AutorouteBatchLoop (part 1) | AutorouteBatchLoop_test | Port of Java `AutorouteBatchLoop.run()` lines 40–458 + helpers 662–681 (T408a). anyRoutable check, BoardHistory with score lambda, fanout guard (stub // T411), is_router_enabled, main while loop with max_passes + bh.add + autoroute_pass + restore cycle (strict >, restoreBoard(3), rank limit). CMakeLists: freerouting_autoroute PRIVATE-links freerouting_scoring; all RESCAN groups updated to include freerouting_scoring+freerouting_interactive. 4 gtests. |
+| AutorouteBatchLoop (part 2) | AutorouteBatchLoop_test | Port of Java `AutorouteBatchLoop.run()` lines 459–661 (T408b). Stagnation detection: pass-local counter + one-time fanout recovery (remove_tails + recompute stats + reset) + global best tracker; both fire request_stop()+break at STAGNATION_PASS_LIMIT. Post-loop: final best-board restore (bh.get_max_score() vs current), tail cleanup condition, bh.clear() + PerformanceProfiler. 6 gtests total. ctest 1105/1105. |
+| BatchAutorouter (T409 rewire) | — | Deleted interim `route_all()` loop and `RouteResult` struct. `Freerouting.cpp` now calls `AutorouteBatchLoop(&autorouter).run()` directly — stagnation detection stops infinite loops. CMakeLists.txt: `freerouting` binary uses RESCAN link group (freerouting_scoring ↔ freerouting_interactive circular dep). E2E: Issue026 7.9s exit (was timeout), Issue107 64.5s exit (was timeout). ctest 1107/1107. |
+| BatchOptimizer (T414 part 3) | BatchOptimizer_test | Port of Java `autoroute/pipeline/BatchOptimizer.java` lines 280–587: `run_batch_loop()` (preflight bypass, `best_board_` init via `deep_copy`, pass loop with 2.5% improvement threshold, `timeout_string` parsing, per-pass accept/reject), `restore_incumbent_board()` (`owned_board_ = best_board_->deep_copy()`), `optimizer_candidate_rejection_reason()` (CONNECTIVITY_REGRESSION / DRC_COUNT_REGRESSION / OPTIMIZER_SCORE_NOT_IMPROVED), `parse_timespan_seconds()` helper (s/m/h units). 4 new gtests. 18/18 BatchOptimizer tests pass. ctest all pass. |
+| BatchOptimizer (T413 part 2) | BatchOptimizer_test | Added `opt_route_pass` (Java 632–824, sequential — T423 parallelizes), `opt_route_item` (832–852), `opt_route_item_on_board` (854–941, static, rips+reroutes item using a temporary BatchAutorouter), `get_item_position` (943–950). Added `total_weighted_trace_length()` to BoardStatistics. Fixed `class ItemSet` forward-decl bug. 4 new gtests. ctest 1121/1121. |
+| BatchOptimizer (T412 part 1) | BatchOptimizer_test | Port of Java `autoroute/pipeline/BatchOptimizer.java` lines 73–107 (ctor/factory, `createForHeadless`, `normalizeAlgorithm`), 108 (`isTimedOut`), 112 (`containsOnlyUnfixedTraces`), 157–221 (`evaluatePreFlightGuards`, 4 guards), 227–279 (`areAllViasMandatoryLayerTransitions`), 589–631 (`prepareCandidateItems`, SEQUENTIAL + PRIORITIZED), 1146–1157 (`calculateIncompleteCount`), 1158–1250 (`ReadSortedRouteItems` via-prefer ascending-x scan), 1117–1145 (NamedAlgorithm metadata). Deleted stale `OptimizeRouteTask.{h,cpp,_test.cpp}`. Added `freerouting_drc` to autoroute test RESCAN group. 10 gtests. ctest 1117/1117. |
 | AutorouteAttemptState | AutorouteAttemptState_test | Enum + helpers (C++ adds NOT_ROUTED vs Java) |
 | AutorouteControl | - | Routing parameters |
 | AutorouteEngine | - | Routing coordinator |
@@ -899,3 +906,418 @@ inverting its expectation (+1 element) → **ctest 755/755** + run_tests PASSED.
   `MAXIMUM_TRIES_ON_THE_SAME_BOARD = 3`; default scoring is `V2_CONTINUOUS` (router) / `V2_LOWER_BOUND` (optimizer, needs
   `BoardStatisticsBounds`); Java emits `compare_trace_*` records (`--debug.enable_detailed_logging=true`) that the M3
   first-divergence tool consumes — C++ must emit the same records at the same call sites.
+
+- **2026-10-13 (T611 shakedown, 2nd divergence)**: the maze search no longer builds `ObstacleExpansionRoom`s for pins
+  and keepouts — see MIGRATION_board.md for the `Item::is_routable()` fix that caused the
+  `MazeSearchAlgo.room_shape_is_thick: unexpected obstacle item` flood (11701x on Issue026, 0x in Java).
+  Also `FoundConnectionLocator::initialize` now aborts the connection when
+  `TileShape::intersection_of(trace connection shape, start room shape)` is **empty**. Java stores that intersection
+  unchecked and then throws an NPE in `roundToInteger` (its `nearestPointApprox` returns null for
+  `borderLineCount() == 0`), which aborts the connection; the C++ `nearest_point_approx` returns `nullopt` instead, so
+  the corner loop of `calculate_next_trace` kept calling `calculate_next_trace_corners` without ever advancing
+  `current_to_door_index_` — Issue107 span forever (16.7M warnings, OOM-killed) once pins stopped being routable.
+  Why the intersection is empty at all is open as **T611c**. **T611c (2026-10-21):** Fixed. `CompleteFreeSpaceExpansionRoom::calculate_target_doors` used `get_shape()` (bounding box) to test intersection with the target item's trace connection shape; Java uses the exact room shape (`this.getShape()`). A pin centre can be inside the bbox but outside the exact room (cut by a 45° border) → a bogus target door was created whose room did not contain the pin centre, so `FoundConnectionLocator` saw an empty intersection with that start room. Added `TileShape::intersects(const TileShape&)` (regular double-dispatch for IntBox/IntOctagon, else Simplex fallback) and switched to `get_shape_tile().intersects(*connection_shape)`. Issue026 (`-mp 5 -mt 1`) now routes with no "empty target shape at the start item" warnings; ctest and `run_tests` remain green.
+- **2026-10-18 (T611 shakedown, 5th divergence — T611a)**: the trace connection shape used by `MazeSearchAlgo` and
+  `FoundConnectionLocator` is now Java's segment centre line instead of the clearance-compensated tree shape (the
+  blocker was an inverted `LineSegment::to_simplex`, see MIGRATION_geometry.md), and the ForcedPadAlgo from-side check
+  shape is Java's (MIGRATION_board.md). Same-day before -> after, default settings: Issue026 incomplete 22 -> 18
+  (Java 0); Issue107 incomplete 45 -> 45, 243 s -> 29 s, `CalcFromSide: this.no >= 0` 256 -> 3; Issue034 timed out at
+  pass 3 -> finishes 18 passes in 182 s with 107 incomplete (Java 2). The "empty target shape" warning left on Issue026
+  (2x) comes from a **Pin** start item whose start room does not contain the pin centre — T611c.
+
+## BatchAutorouter job settings (found during T307, 2026-10-14)
+
+- The CLI `BatchAutorouter` was built with the default constructor plus `set_board`/`set_settings` and never received
+  the Java constructor's derived values: its trace costs stayed empty (every layer (1, 1) in AutorouteControl, so the
+  preferred directions and per-layer costs had no effect), `startRipupCosts` stayed 1 (Java: `getStartRipupCosts()`,
+  100 from DefaultSettings) and `removeUnconnectedVias` stayed true (Java: `!isFanoutEnabled()`, false by default).
+- `BatchAutorouter::apply_job_settings()` mirrors Java `BatchAutorouter(RoutingJob)`;
+  `init_trace_costs(with_preferred_directions)` mirrors the trace-cost branch of the full constructor
+  (without preferred directions every layer gets `(preferred, preferred)`). `BatchOptimizer` now passes its
+  `with_preferred_directions` (odd passes on, even passes off) and `removeUnconnectedVias = true` like Java
+  `autoroutePassesForOptimizingItem`.
+
+## BatchFanout + router-core fixes (T305, T410, T411, T612 — 2026-10-15)
+
+- `BatchFanout` is ported (see TASKS.md T411) and runs as the SMD fanout pre-pass of `AutorouteBatchLoop`.
+- Router-core bugs it exposed (all fixed, details in TASKS.md T612): `Simplex::min_width/max_width` from the centre of
+  gravity (rooms were all "thin"), faithful `AutorouteControl::init_net`, `opt_changed_area` with a null clip shape
+  and trace costs, exact `Item::get_tile_shape` / trace tree shapes, Pin/Via `is_obstacle`, drill items re-inserted
+  into the trees when moved, and expansion rooms kept alive for the engine lifetime (Java GC) so cached drills never
+  see a recycled address.
+- Gotchas: (a) a cached `ExpansionDrill` may hold rooms from an earlier search of the same engine — compare them, never
+  dereference them; (b) Java `TraceShover.insert` requires an active changed area (`start_marking_changed_area`).
+
+
+## Fanout / maze parity pass (T611, 2026-10-21)
+
+Method: `tools/java_ref/maze_trace.sh <dsn> <dir> -mp 1` routes the board with the jar plus a patched
+`MazeSearchEngine` (one `MAZE_POP` TRACE record per popped element, the same text as the C++) and with the C++ binary;
+`tools/route_trace_diff.py java.log cpp.log` normalises both logs (room completion, `ROOM_COMPLETE_SYNC`, door
+sections, pops, fanout pin outcomes) and prints the first divergence. `--router.enabled=false
+--router.fanout.max_items=N` bisects the fanout pin by pin through the SES. On Issue143 the first divergence moved from
+record 23 to record 2449 (Java 8345 records for `-mp 1`). Fixes, in the order the diff found them:
+
+- Room shapes keep their dynamic type (IntOctagon in the 45 degree tree) instead of being converted to Simplex
+  (`ExpansionRoom::get_shape_tile` returns `const TileShape&`); Java dispatches on it.
+- `ExpansionDoor(room, room)` computes its dimension from the exact room intersection (Java semantics for degenerate
+  octagons); `Sorted45DegreeRoomNeighbours` used the 2-arg ctor in Java but hard-coded 1 in C++, so 2-dim free space
+  overlap doors (the ignore object of `tryRemoveEdgeLine` / `completeExpansionRoom`) never existed.
+- `ExpansionDoor::get_shape_tile()` = Java `getShape()` (exact intersection, Java result type); `get_shape()` is now its
+  bounding box (was the intersection of the room boxes, larger for octagons). Used for the ignore shape of
+  `complete_shape`, `enter_through_small_door` and the drill-page overlap.
+- `ExpansionDoor::get_section_segments` is a real port now (diagonal corner segment shrunk by offset + 2 for 1-dim
+  doors, `calcDoorLineSegment` for 2-dim free space doors, centre of gravity otherwise; `allocateSections` keeps
+  unchanged section arrays). The old code split the unshrunk box diagonal and used 1 centre section for 2-dim doors.
+- `DestinationDistance`: unjoined boxes are Java's `IntBox.EMPTY` (+-CRIT_INT, so they are far away; the C++ used
+  0 deltas, which made "via + 0" the minimum for every point = a constant sorting offset) and `IntBox::weighted_distance`
+  (Euclidean for diagonal separation) instead of weighted Manhattan.
+- The fanout expansion-list filter (`passes_fanout_filter`) existed but three inserts in `MazeSearchAlgo` bypassed it,
+  and it never read `settings.fanout.min/max_escape_length_mm` (always 500/3000 um instead of 2500/4500).
+- `Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms`: the 8-case switch had prev/next swapped in 7 places;
+  it is now a mechanical translation of the Java switch.
+- `DrillItem::move_by` = Java `DrillItem.moveBy` (inserts a trace from the old to the new centre on every contacted
+  layer); `MoveDrillItemAlgo::insert` only re-centred the via, so `opt_plane_or_fanout_via` left a stub and stopped.
+- `DrillPage::get_drills`: Java caches an empty drill list too (`drills == null`), holes keep the Java intersection type
+  (`TileShape::intersection_by_type`, an octagon hole cuts a box page into octagon pieces), drills keep the exact shape
+  (`ExpansionDrill::get_shape_tile`); `expand_to_drill` uses the exact shape, `shrink(viaRadius)` and
+  `nearest_point_approx` and ports the thin-room backtrack-door test; `check_layer_with_any_matching_via` uses the exact
+  room shape and `ConvexShape::max_width`. `DrillPageArray::overlapping_pages` intersects the exact room shape.
+- `Pin::get_trace_exit_restrictions` was always empty: `Padstack::get_trace_exit_directions` cast the `Shape*` to
+  IntBox/IntOctagon, which never succeeds (tile shapes live in `ConvexTileShape`, gotcha 35).
+- `FloatLine::segment_projection` had its two guards transcribed with swapped receivers.
+- `MoveDrillItemAlgo::try_shove_via_points`: the general-shape branch returned the via's own centre (zero move ->
+  "Polyline: must contain at least 2 different points" flood); ported `TileShape::nearest_relative_outside_locations`
+  and Java rounding/clearance (`board.clearanceValue`), `shove_vias` bounds with the pad shape like Java.
+- Not maze code but found on the way: `Polyline::offset_shapes` did not simplify (Java `intersectionWithSimplify`), so
+  every trace obstacle was a Simplex; `DrillItem::get_bounding_box` is computed from the shapes (the stored box went
+  stale on move and pins had `(0,0)` in it because C++ `IntBox::EMPTY` is `(0,0,-1,-1)`); `Pin::to_string` is Java's.
+
+Board numbers (`-mt 1`, defaults, same machine): Issue026 incomplete 18 -> **0** (Java 0, optimizer now runs),
+Issue107 45 -> **4** (Java 5), Issue034 ~107 -> **6** (Java 2; time-limit sensitive), Issue143 -> 0. The disabled
+`BatchFanoutOracleTest.MatchesTheJavaOutcomeExactly` is much closer but not exact yet (Issue143: vias equal, traces 11
+vs 9), so it stays disabled. Next divergence on Issue143 (`-mp 1`): record 2449, net 1 pops two DrillPage elements
+that Java does not have at that point.
+
+## T611f (2026-10-21)
+Partial: located first trace divergence (Issue143 record 2449) - Java completes a layer-1 room at drill (1061400,3106842), C++ skips it; fanout oracle counts still off. No code change. Build/test green.
+
+## T611f (2026-10-21 session 3)
+
+Re-enabled the oracle test to confirm the current mismatches (Issue143 traces 11 vs 9, etc.) and
+re-ran the maze trace diff; first divergence is still record 2449 (Java completes a layer-1
+start room at drill (1061400,3106842), C++ pops DrillPage elements instead). Investigated
+complete_neighbour_rooms, remove_complete_expansion_room and DrillPage::get_drills; no minimal
+fix found within session. Reverted the test to DISABLED to keep ctest green. Root cause
+(drill page / room registration for that contained point) still open.
+
+## T611f (2026-10-21 session 4)
+
+Re-ran maze trace diff (first divergence still record 2449). Instrumented DrillPage (drill
+location + shape), MazeSearchAlgo (start items), AutorouteEngine (add_incomplete). Java creates
+an incomplete (whole-plane) room at (1061400,3106842) during completeNeighbourRooms of the big
+room; no C++ add_incomplete or start item at that center. Fixed DrillPage::tile_contains to
+check all corners (Java TileShape.contains parity) instead of skipping unbounded Simplex
+corners. Reverted test to DISABLED. Build/test green (1315/1315).
+
+## T611f (2026-10-21 session 2)
+Partial: re-ran trace diff; first divergence still record 2449 (Java completes a layer-1 room at drill
+(1061400,3106842), C++ skips). Confirmed complete_neighbour_rooms port matches Java. Enabled
+BatchFanoutOracleTest briefly to capture exact per-board mismatches (Issue143 traces 9 vs 11;
+Issue026 traces 69 vs 86; Issue558 passes 4 vs 6 / escaped 97 vs 95 / vias 50 vs 48 / traces 115 vs 151;
+Issue508 escaped 119 vs 120; Issue034 passes 10 vs 7 / escaped 110 vs 109 / vias 70 vs 69 / traces 162 vs 176).
+Reverted test to DISABLED to keep ctest green. Root cause (DrillPage split / complete_expansion_room for
+the drill point) not yet fixed. Build/test green (1315 passed).
+
+## T611f (2026-10-21 session 5) — record 2449 fixed
+Cause: the drill *set* of the net 1 page `(708334,2793672)..(1063001,3143006)` differed, not the
+room lookup. Holes were identical on both sides, but `IntOctagon::cutout_from(IntOctagon)` split
+the piece right of x=1060440 into one pentagon where Java gives a triangle + rectangle, so the
+C++ got drill (1061400,2950737) instead of Java's (1061400,3106842) + (1061721,2949777). The cutout
+switch guards `!(curr1.isEmpty() || curr2.isEmpty())` use Java `isEmpty()` (`this == EMPTY`); the
+C++ `is_empty()` is true for every degenerate octagon (gotcha 15), so a switch fired when Java's
+didn't. Fix: local `java_is_empty`/`java_dimension` helpers in `IntOctagon.cpp`, used in the eight
+switch guards and the "overlap only at the border" guard of both `cutout_from(IntOctagon)` and
+`cutout_from(IntBox)`. The shared `is_empty()` is unchanged (that's T611e). Test:
+`IntOctagonTest.CutoutFromOctagonUsesJavaEmptinessForSwitches` (fails without the fix).
+New first divergence: record 2799 (net 1). Java pops `ExpansionDrill (968410,3760141)` (back door
+`(976240,3446240)..(976240,4179740)`, 3 sections) at sv 4992451.2, but the C++ never queues it. The
+drill and its rooms are identical on both sides, so the next lead is the maze expansion into the
+drill through that door (MazeSearchAlgo expand-to-drill / door section handling). Debugging
+tip: patching `ExpansionDrill.java`/`DrillPage.java` into the maze_trace.sh javac step (like
+MazeSearchEngine) and logging per-drill rooms, holes and drill shapes found this in a single run.
+Oracle (Java vs C++): Issue143 vias 9/9, traces 11/9 (unchanged); Issue508 traces 221/176 (was 175);
+other boards unchanged.
+
+## T611f (2026-10-21 session 5, cont.) — Issue143 fanout exact
+- `MazeExpansionEngine::shapes_intersect` used `to_Simplex()` on both shapes; C++ `IntOctagon::to_Simplex()`
+  is EMPTY for a degenerate octagon (gotcha 15), so 1-dim backtrack doors never intersected a drill and
+  `expand_to_drill` dropped drills in thin rooms. Now uses `TileShape::intersects` (Java type dispatch).
+- Ported `PolylineTrace.checkConnectionToPin/correctConnectionToPin/swapConnectionToPin` and
+  `Pin.calcNearestExitRestrictionDirection`. Java `PolylineTrace.pullTight` falls back to them when the
+  pull tight algo cannot shorten a trace and `pinEdgeToTurnDist > 0`: the trace then ends on the offset pad
+  border and a SHOVE_FIXED exit stub runs into the pin. Without it every fanout via was optimised to a
+  different place.
+- Item id parity: Java draws an id in every `Item` constructed with id 0 and a board, including the
+  temporary traces of `BasicBoard.checkPolylineTrace` and `ShapeTraceEntries.nextSubstituteTracePiece` (also
+  for pieces `TraceShover.check` only inspects), and inserts the substitute piece object itself. Ids order
+  every item TreeSet (`Item.compareTo` = descending id), so the C++ now draws them at the same moments.
+  Debugging tip: patch `ItemIdGenerator.newId` in the Java trace run to log id + a short stack trace.
+- Fanout oracle: Issue143 exact; the other four boards are within a few traces/vias (see TASKS T611f).
+
+## T611f (2026-10-21 session 5, part 3) — Issue026 trace diff 1142 -> 8013
+- `IntOctagon::EMPTY` now has Java's values (inverted CRIT_INT range): it must be the neutral element of
+  `union_with`, `ShapeSearchTree45Degree::complete_shape` starts its pruning shape from it.
+- Shape tree leaf parity: `ShapeSearchTree::change_entries / merge_entries_in_front / merge_entries_at_end /
+  reuse_entries_after_cutout` are ported (they were "performance optimisations" replaced by remove+reinsert).
+  Reused leaves keep their tree position; the position decides the obstacle visiting order of every tree
+  search, and `complete_shape` restrains rooms in that order, so this changes routing. Do not reintroduce a
+  remove/reinsert shortcut for traces.
+- 45 degree connection locator: use the exact door shape (`get_shape_tile()`), not the bounding box.
+- Debugging tips that found these: dump the DFS leaf order of the 45 degree tree on both sides at the diverging
+  `complete_shape` call; Java's `ShapeSearchTree45Degree.isCompleteShapeDebugAnchor` logs the visited leaves.
+
+## T611f (2026-10-21 session 5, part 4) — Issue026 trace diff 8013 -> 14182
+- `ChangedArea` is now a faithful port of Java's (MutableOctagon with doubles and diagonals). The old integer
+  box lost the area of straight traces, which skipped their optimisation (pin exit correction).
+- Gotcha 15 hits found in this part: `PullTightAlgo::opt_changed_area`, `RoutingBoard::opt_changed_area`
+  (tidy region) and `TileShape::diagonal_corner_segment`. When a Java `isEmpty()` / `dimension()` on an
+  IntOctagon is ported, compare with `IntOctagon::EMPTY` instead of calling `is_empty()`.
+
+## T611f (2026-10-21 session 5, part 5) — Issue026 trace diff 14182 -> 20374
+- Java `getId()` hashes are 32-bit int arithmetic; use `geometry::planar::to_java_int` on every ported id
+  hash that can exceed int range (board coordinates do). The maze list breaks ties by door id.
+- `MazeTraceShover` now uses exact door/room shapes; with exact (degenerate) octagon doors,
+  `TileShape::polar_line_segment` needed the Java emptiness test as well.
+- `ForcedPadAlgo` inserts the substitute piece with `insert_item` (item list + trees), like Java `insertItem`.
+
+## T611f (2026-10-21 session 5, part 7) — Issue026 fanout oracle exact
+- `MazeSearchAlgo::expand_to_target_doors` now calls `check_forced_trace_polyline` for thin rooms (was a stub).
+- `MazeSearchAlgo::init` start entry = centroid of exact connection shape ∩ exact room shape.
+- `PullTightAlgo` contact pins: null (no pin rule) vs empty set (all pins are obstacles) kept apart like Java (Issue558 exact).
+
+## T611f (2026-10-21 session 5, part 10) — Issue034, rational corners (T611h)
+- `PullTightAlgo::opt_changed_area` now calls `smoothen_end_corners_at_trace` (net filter + per-trace setup).
+- MAZE_POP values are formatted like Java `%.1f` (half up on the shortest decimal), logging only.
+- Blocker found: Java `Polyline.corner()` returns an exact `Point` (RationalPoint for non-integral line
+  intersections); C++ `Polyline::corner()` rounds to IntPoint. Filed T611h.
+
+## T611h (2026-10-21 session 5, part 11) — exact polyline corners; Issue034 exact
+- `Polyline::corner_exact(i)` returns Java's `corner(i)` (IntPoint or rational); `corner_is_int_point(i)` is
+  the Java `instanceof IntPoint` test. `corner(i)` still rounds, as before.
+- `PolylineTrace` caches exact corners: `first_corner()`, `last_corner()` and `corners()` can be rational.
+  `combine_at_start/end` compare them with `Point::equals` (exact, type sensitive like Java `equals`).
+- `PullTightAlgo45::reduce_corners` returns the polyline unchanged at a non IntPoint corner (Java
+  TraceTightener45 `instanceof IntPoint` checks).
+- `LineSegment::border_intersections` uses the exact segment end points and keeps at most two
+  intersections (Java warns and drops the rest).
+- `ShapeTraceEntries::store_trace` offsets the shape by `board.clearance_value()` (includes the
+  clearance safety margin 16), like Java `storeTrace`; the C++ used the plain matrix value.
+- `Polyline::from_corners` end line: Java turns the direction last -> previous corner, so the line points
+  the other way than a turn of the last segment's direction. Line directions decide offset sides.
+- Debug method that found the last two: log `DBG_PTNEW id lines` in both PolylineTrace constructors
+  (Java via the patched PolylineTrace.java) for an id window, and log Java `ItemIdGenerator.newId` /
+  C++ `BasicBoard::generate_item_id` stacks (`backtrace_symbols` + `addr2line -f -C`).
+- Result: Issue034 matches Java exactly in the BatchFanout oracle. Remaining: Issue508.
+
+## T611f (2026-10-22 session 5, part 12) — Issue508 trace diff 1382 -> 6387
+- `check_ripup`: Java `(int) ripupCost` saturates (fanout via factor of a zero length trace is
+  infinite); use `geometry::planar::java_double_to_int`, never `static_cast<int>` on a double that
+  can overflow.
+- `PolylineTrace::split`: after splitting the found trace Java re-reads the overlapping tree entries
+  into the same list (no clear) and restarts the iterator; the stale entries matter. Removed items
+  stay alive in C++, so this is memory safe.
+- `spring_over_obstacles`: "no obstacle" is Java `result == polyline`; a failed try (null) is not.
+- `java_is_empty(const TileShape&)` (IntOctagon.h): Java `isEmpty()` for any tile shape; used by
+  `FoundConnectionLocator::adjust_start_corner`, the target shape shrink and the 45 degree room
+  shrink. A room shrunk to a line moves the start corner onto it in Java.
+- Debug aids used: `DBG_NETTR` dumps of the net's traces at the end of `insert_trace` (Java via
+  patched FoundConnectionInserter), per-segment spring over obstacle logs (patched TraceShover),
+  and the Java FoundConnectionLocator trace records enabled for the net.
+
+## T611g
+Exact door/target shapes: `ExpandableObject::get_shape_exact()` replaces the IntBox `get_shape()` in the maze search (bend-cost cog, door_is_small), locators and ripup resolver; TargetItemExpansionDoor keeps the exact tile.
+
+## T611i (partial)
+Issue034 full route (13 dangling vias, 1 incomplete vs Java 1 / 0): the tail cleanup is not at fault, it is a routing divergence in pass 1. Ported `Connection::get()` (was a stub returning nullptr, so ripup costs used detour 1); `ItemAutorouteInfo` now owns the precalculated connection through a `shared_ptr`. Pass-1 ripup costs match Java now; the Issue034 board is still not equal (3 incomplete, 17 dangling). First remaining divergence: a fanout via of net 14 (pin JP4-1) is 1 unit off, (891906,-465147) vs Java (891907,-465148) after a later fanout pass re-inserts the trace from a rational corner; the fanout oracle compares counts only. See the progress line of T611i in TASKS.md for the exact trace-diff recipe.
+## T611f (done)
+Fanout oracle exact on all 5 boards. Java deviations found by the Issue508 trace diff: `Line::translate(double)` must use the gcd-normalized direction (rounding of exact .5 shifts); `Polyline::corner()` rounds like Math.round; `expandable_shape()` uses `get_shape_exact()` (target doors); `TargetItemExpansionDoor` is-a `ExpansionDoor` in C++ but not in Java, use `as_expansion_door()` instead of `dynamic_cast<ExpansionDoor*>` wherever Java has `instanceof ExpansionDoor`. Remaining trace-diff divergence on Issue508: record 108649 (net 22, ObstacleExpansionRoom door cost).
+
+## T611i (done, 2026-11-01)
+Issue034 full route (`-mt 1`, default passes) is byte-identical to Java 2.1: 368 wires / 49 vias, 2 unrouted on both
+sides (the task's "Java 0 incomplete" was not reproducible; docs/migration/baseline.json has the same 368/49). The
+pass-1 TRACE logs are equal over all 630942 records. The last divergences were not in the autoroute code itself but
+in object identity and line construction (MIGRATION_board.md / MIGRATION_geometry.md, T611i): `PolylineTrace.change`
+must compare `Line::identity()`, and lines built from a direction must use the normalized Java `direction()`
+(`MazeTraceShover::check_shove_trace_line` had the raw-vector variant too). Pass-1 status of the other boards:
+Issue143/Issue558 equal to Java (full route still differs, T613), Issue026/Issue107 differ in pass 1 (T604/T603).
+
+## T613 (done, 2026-11-01) — optimizer parity on Issue143 / Issue558
+Full route (`-mt 1`, defaults) byte-identical to Java 2.1: Issue143 15 wires / 2 vias, Issue558 196 / 32, Issue034
+still 368 / 49. The routing stage was already equal (`--router.optimizer.enabled=false`); every divergence was in
+`BatchOptimizer`.
+- `-mt 1` sets only `router.max_threads`; `router.optimizer.max_threads` keeps its default (cores - 1) on both sides,
+  so the optimizer runs candidates concurrently. Java gives the same SES with 1 or 11 optimizer threads, the C++
+  did only with 1. Bisect with `--router.optimizer.max_threads=1` vs `2` before looking at routing records.
+- Cause: `RoutingBoard::deep_copy` shared the `BoardRules` (Java serializes them with the board), and
+  `FoundConnectionInserter` sets `pin_edge_to_turn_dist = -1` while it inserts: a concurrent worker pulled tight
+  without pin exit correction, and a worker that saved -1 restored -1 for good. `BoardRules::deep_copy` (rules
+  module) now gives every copy its own rules. Guard: `RoutingBoardFacadeTest.DeepCopyHasItsOwnRules`.
+- `ItemRouteResult`: Java's improvement percentage divides the via counts as ints (8 / 9 == 0, i.e. one via less
+  counts 50 %), and `compareTo` breaks a tie by item id. The percentage decides `useIncreasedRipupCosts` (0.0 ends
+  it), which decides whether a non-improving pass stops the optimizer (Issue143 pass 6).
+- `BoardStatistics` weighted trace length: `board.clearanceValue()` includes the safety margin 16 (gotcha 27), and
+  the unit rescale is `(float) Unit.scale(value, ...)` in double, not float * float factor.
+- `ShapeSearchTree::overlapping_tree_entries_with_clearance_exact` numbers its sorted entries per call (Java local
+  `nextEntryId`); the process-wide non-atomic counter was a data race between optimizer workers.
+- Method: a patched copy of Java `BatchOptimizer` (compiled against the jar, first on the class path) and the C++ both
+  print one `CSD_OPT item=… imp=… vias=… len=… inc=… pct=…` line per candidate result in consumption order; diff
+  them. Patching `WorkerBoardState.acquire` to deep-copy every candidate makes Java's records identical to the C++
+  (65/65 on Issue143); unpatched Java still differs per candidate because its reused worker board is undone, not
+  copied (T614).
+
+## T614 (done, 2026-11-02) — optimizer worker boards: per-candidate copy kept
+Java `BatchOptimizer.WorkerBoardState` deep-copies the baseline once per pool thread and undoes every rejected candidate
+on it; the undo keeps the id generator advanced and re-inserts restored items at new tree positions, so a candidate's
+result depends on what its thread ran before. The C++ copies the baseline per candidate. Decision: keep that.
+- It is Java's own behaviour whenever each candidate starts a new pool thread (`ThreadPoolExecutor` starts a thread for
+  each of the first `max_threads` tasks): Java `--router.optimizer.max_threads=1024` and the C++ write identical
+  per-candidate records on Issue558 (210/210); Java with 1 thread differs in 4 records.
+- Java's default (cores - 1 threads) hands later tasks to whichever thread is free, so the reuse history is scheduling
+  dependent; exact emulation is only possible for 1 thread and needs the board item list on `UndoableObjects`.
+- Measured: Java SES identical for default / 1 / 1024 optimizer threads and equal to the C++ SES on Issue143, Issue558,
+  Issue026 and Issue155-CH376_MCP795_Module (the only screened mid-size board that reaches the optimizer; Issue367,
+  Issue035, Issue163, Issue110-testPCB, Issue217 end with unrouted connections, Issue027/Issue297 take > 240 s).
+- E2E oracle rule: when an SES differs only after the optimizer, compare against Java with
+  `--router.optimizer.max_threads=1024` before hunting a C++ bug.
+
+## T602 (done, 2026-11-02) — E2E Issue034
+G4 holds and the SES is byte-identical to Java 2.1 with the M5 spec flags (see TASKS.md T602). First divergences of
+the detailed logs:
+- `tools/first_divergence.py` compares every `compare_trace_*` record type; Java writes several the C++ does not
+  (`split_called`, `split_corners`, `remove_item`, `insert_forced_fail`, `dump_net_item(s)`, `found_trace_split`), so
+  without a filter it stops at record 0. Count the types per side
+  (`grep -o "\[compare_trace_[a-z_]*\]" log | sort | uniq -c`) and pass the shared ones with their full names:
+  `--ops compare_trace_insert_segment,compare_trace_remove_tails,compare_trace_ripped_item,compare_trace_route_item,compare_trace_stub_cleanup`.
+- Fixed: the `AutorouteEngine::autoroute_connection` failure details lacked Java's `describeConnection` ("between
+  pin #3 of component #5 and pin #6 of component #37"). Ported as `AutorouteEngine::describe_connection` on Java's
+  `Item.toString` (board: `Item::to_string` / `Item::simple_class_name`). An invalid locator is Java's
+  `connectionItems == null`, i.e. SKIPPED with "No new connections were made between …", not FAILED; that also
+  keeps the neckdown retry in `AutorouteConnectionRouter` (FAILED or INSERT_ERROR only) Java-like.
+- Open: failure counts in "Failed to route" lines (T615) and item id drift from pass 2 (T616).
+- Java's `-drc` report orders the two items of an unconnected pair differently from run to run on the same SES;
+  compare DRC reports by counts and scores, not byte for byte.
+
+## T615 (done, 2026-11-02) — routing failure log on the board
+- Java `RoutingBoard.failureLog` (a `RoutingFailureLog`, keyed by item id, serialized with the board) is now
+  `RoutingBoard::failure_log()`; `deep_copy` copies the entries and points them at the copied items. Optimizer
+  candidates therefore start from the baseline's counts, as Java's worker boards do (per T614 the C++ copies per
+  candidate, so counts never carry over between candidates, like Java with one thread per candidate).
+- `AutoroutePassRunner` records each failed connection and logs Java's `Pass #N: Failed to route <type> on net '<n>'
+  (<k> items remaining, <f> failures). State: <s>` whenever `itemsToGo <= 5 || failures >= 3`; on Issue034 all 110
+  lines equal Java's.
+- `RoutingFailureLog` takes `const Item*` (the board owns its items) and `ItemFailureInfo::to_string` is Java's format.
+
+## T616 (done, 2026-11-09) — item id parity through the whole Issue034 route
+The ids drifted from pass 2 on (C++ fewer). Causes and fixes in MIGRATION_board.md (T616). Recipe that found them:
+1. Compare the `compare_trace_insert_forced_sub` / `compare_trace_shove_shape` / `compare_trace_route_item` messages
+   (Java writes them as plain TRACE text; strip everything before `compare_trace_`); the first differing `idMax`
+   bounds the id window.
+2. Log every id in the window with its call stack on both sides: a patched copy of Java `ItemIdGenerator.newId`
+   (`new Throwable().getStackTrace()`, first on the class path) and a temporary trace in
+   `BasicBoard::generate_item_id` (`backtrace_symbols`; resolve the `(+0x…)` offsets with `nm -C` of the binary, the
+   Release build has no line info). Compare the sequences of method names (lower case, no `_`) with difflib: the
+   inserted/deleted run names the call that one side makes and the other does not.
+3. Trace that call's decision points on both sides (exit number of every `return` in `TraceShover.check`, obstacle
+   ids, from-side inputs) until the first differing value.
+Result: all 64139 records equal to Java over the full route, SES unchanged (byte-identical).
+
+## T619 (done, 2026-11-11) — parity regression test in ctest
+`ctest --test-dir build -L parity` routes Issue143, Issue558, Issue026, Issue155 and Issue034 with `-mt 1` and compares
+the SES byte for byte with `tests/data/expected/parity/<board>.java21.ses` (Java 2.1 output, made by
+`tools/parity_regen.sh`). Test `Parity.<board>` runs `cmake -P tests/parity/compare_ses.cmake`: the binary sees a copy of
+the DSN only (no sibling `.rules`/`.ses`), a fresh `--user_data_path` and a scratch dir `build/parity/<board>/`; on a
+difference it prints the first differing line, line counts and the wire/via counts of both files. Labels: `parity` on all
+five, `slow` on Issue034; `RUN_SERIAL` (TraceTightener's 1000 ms limit). Times: 4 fast boards 35 s, Issue034 35 s.
+- **Sanitizer and other slow builds (T618):** run `ctest -LE parity`; 2–15x slower binaries change the routes.
+- **Regenerating** (`tools/parity_regen.sh [board ...]`, no arguments = every existing expected file): needs the Java 2.1
+  jar and JDK 25, runs Java twice per board with `-mt 1` and a fresh user data dir and refuses to overwrite the file
+  when the two runs differ. Do it only for a deliberate behaviour change (a Java-parity fix that changes the route, a
+  new Java version), review `git diff --stat tests/data/expected/parity`, and say in the commit message why the routes
+  moved. Never regenerate to make a red test green without knowing which routing change caused the difference.
+- **New parity board:** run `tools/parity_regen.sh <board>` once, add `add_parity_test(<board> <timeout> [slow])` in
+  `tests/CMakeLists.txt`, check `grep -E '/home|/tmp|20[0-9][0-9]'` finds nothing the DSN did not put there (the SES
+  holds no paths or dates; the session name is the DSN's design name, not the output file name).
+- **Checked that it can fail:** reverting T613's `BoardStatistics` weighted trace length to the clearance matrix value
+  (without the safety margin of `board.clearanceValue()`) turns `Parity.Issue143` red (Java 15 wires / 2 vias, C++
+  16 / 4; first difference at line 37) and leaves the other three fast boards green. Reverting the T613 int division
+  in `ItemRouteResult::calculate_improvement_percentage` or the tie-break by item id does *not* change any of the five
+  SES (Issue034 included), so those two are guarded by `ItemRouteResult_test`, not by the parity set.
+- **Timing:** the expected files hold on this machine because no TraceTightener call reaches its 1000 ms limit. Run
+  times vary by 2x with machine load (Issue558: 8 s alone, 16 s after other jobs); if a parity test fails on a loaded
+  or slower machine with a few lines of difference, rerun it alone before looking for a routing bug (T620: CI runners).
+
+## T618a (done, 2026-11-21) — owners for the expansion rooms and doors
+Java creates rooms and doors with `new` and leaves them to the garbage collector; the C++ leaked every door, every target
+door and every obstacle room (LSan: ~10 MB direct + most of 35–77 MB indirect per board). Ownership rule now: **every
+room and door created for an `AutorouteEngine` is freed with that engine, never earlier.**
+- **Doors:** `AutorouteEngine::own_door(std::unique_ptr<ExpansionDoor>)` stores every door and target door in
+  `door_store_` and returns the raw pointer the rooms keep. All creation sites go through it: the three
+  `Sorted*RoomNeighbours` (their `calculate_neighbours` takes the engine as last parameter, nullptr = nothing
+  calculated), `ObstacleExpansionRoom::create_overlap_door(other, engine)`,
+  `CompleteFreeSpaceExpansionRoom::calculate_target_doors(…, engine)` and `remove_complete_expansion_room`.
+- **Why not free a door in `remove_all_doors()` / `clear()` (Java's lifetime):** after a door leaves both rooms it can
+  still be in the maze list, in a `MazeSearchElement::backtrack_door`, or reachable from a cached drill of the drill
+  pages, which `clear()` keeps (Java parity, see `room_graveyard_`). Engines are locals that live for one connection
+  (`AutorouteConnectionRouter`, `RoutingBoard::autoroute_item`; fanout reuses one for ≤ 3 searches), so the extra
+  lifetime is bounded and nothing is ever freed while the search that made it still runs.
+- **Obstacle rooms:** `ItemAutorouteInfo` owns them (`unique_ptr`); rooms dropped when an item's tree shape count shrinks
+  stay in the info. `clear()` moves them into `room_graveyard_` (`ItemAutorouteInfo::release_expansion_rooms`) before
+  `board->clear_all_item_temporary_autoroute_data()` drops the infos: via drills hold them in `room_arr`, and a freed
+  room whose address is reused would make a stale drill compare equal to a new room (same trap as the free space rooms).
+- **Completed room with dimension < 2** (`add_complete_room`): Java drops it, but the neighbours may already hold doors
+  to it, so it goes into `room_graveyard_` too.
+- Item deletion (T618b): an item deleted while an engine still has doors/drills pointing at its obstacle rooms would free
+  them early. Today the board modifies items only after `clear()` (which harvests the rooms), keep it that way.
+- Tests: `AutorouteEngineTest.OwnedDoorsLiveUntilTheEngineIsDestroyed` (counting door), `…RoomCalculationDoorsAreOwned…`,
+  `…ClearKeepsTheObstacleRoomsOfTheItems…`, `ItemAutorouteInfoTest.ReleaseExpansionRoomsHandsOverTheRooms`; tests that
+  call `calculate_neighbours` directly pass a board-less `AutorouteEngine door_owner(nullptr, 0, false)`.
+- Result: no LSan site in src/autoroute on Issue143/026/558 (`-mt 1`, build-asan); BBD_Mars-64 Release max RSS
+  1507 MB -> 962 MB with a byte-identical SES, no run-time change. The leaks left are board items (T618b).
+
+## T610a: items queued per pass (2026-12-16)
+- `BatchAutorouter::get_autoroute_items_for_pass` skips only routable items, so user-fixed traces and vias are queued as
+  in Java (`!isRoutable()`), and items with ignored nets are left out (`Item.hasIgnoredNets`).
+- Known difference, log text only: `AutorouteUnroutedReport` words its report differently from Java.
+
+## T610d: exact corners in rooms and doors (2026-12-17)
+- `SortedRoomNeighbours` compares exact neighbour corners; `ExpansionDoor::calc_door_line_segment` tests the exact door
+  corners (a rounded corner could move into a room, which lost the diagonal of the door).
+## T610e: reference equality in the found connection locator (2026-12-18)
+- Java `FoundConnectionLocator` compares points with `!=`/`==` on the objects. A next corner is skipped only when it
+  *is* `currentFromPoint` (the same object), and `adjustStartCorner` adds no corner when it returns `currentFromPoint`
+  itself. A value comparison also dropped a new corner that happens to equal the from point. The C++ marks these
+  corners instead: `NextCorner::is_current_from_point`, `adjust_start_corner` returns `std::nullopt`, and the any angle
+  turn helpers set `turn_result_is_from_corner_`. Test:
+  `FoundConnectionLocatorTest.NextCornersAreSkippedOnlyWhenTheyAreTheCurrentFromPointItself`. The any angle path is
+  tested by this test only, not on a board.
+
+## T610b: router speed on DAC2020_bm11 (2026-12-18)
+- gprof (`-DCMAKE_CXX_FLAGS="-pg -g"`, own build dir) showed ~10^8 trace message strings per board: most router
+  `trace(...)` calls built their message (`describe_expandable`, `describe_room`, shape strings) with TRACE logging off.
+  Use `FR_TRACE(...)` (logger/FRLogger.h) for any trace message that costs more than a literal; its arguments must have
+  no side effects. Guard `MazeFanoutDiagnostics::trace` calls with `enabled()`.
+- The search-tree walks (`MinAreaTree::overlaps`, `ShapeSearchTree45Degree::complete_shape`) are the hottest loops:
+  octagon/octagon node tests skip the virtual double dispatch, leaves are found by `TreeNode::is_leaf`.
+- gprof names the `std::sort` comparator of `Simplex::intersection`/`get_instance` `Simplex::to_string` (folded code):
+  that is not string building.
+- bm11: 71 s -> 40 s on a quiet machine, SES byte-identical. Timing on this machine depends heavily on other jobs; compare
+  binaries A/B in the same minute, not against an older log.
+
+## T610c: fixed-work comparison of the 61 slow boards (2026-12-18)
+- `tools/e2e_sweep.py` supports `--max-passes` and `--no-optimizer` so both routers do the same fixed work.
+- Sweep (T610d binary, `--max-passes 1 --no-optimizer --java-timeout 900`) over the 61 boards Java did not finish in 60 s:
+  49 byte-identical to Java; 7 differ (CNH_Functional_Tester_1, Issue555-CNH, Issue145-smoothieboard,
+  Issue178-KeebMaker_Sofle_Choc, Issue214-freerouting, Issue269-z10_module, Natural_Tone_Preamp; T610e). Not compared
+  because Java >= 900 s: Issue289-VGA, Issue219-LogicBoard_smt, Issue420-contribution-board, Issue179-Autorouter_PCB1_2023-3-24.
+  C++ slower at fixed work: Issue289-8086 (C++ 905 s vs Java 541 s). No router code changed.

@@ -1,5 +1,6 @@
 // Tests for the port of Java RoutingBoard.fanout().
 
+#include <string>
 #include "board/RoutingBoard.h"
 
 #include "autoroute/AutorouteAttemptResult.h"
@@ -29,6 +30,16 @@ namespace board {
 
 namespace {
 
+/**
+ * A padstack that lives as long as the test program (T618b): pins and vias do not own their padstack, the board
+ * library does (Java and the DSN path).
+ */
+freerouting::board::Padstack* new_test_padstack(const std::string& p_name)
+{
+    static std::vector<std::unique_ptr<freerouting::board::Padstack>> padstacks;
+    return padstacks.emplace_back(std::make_unique<freerouting::board::Padstack>(p_name)).get();
+}
+
 std::shared_ptr<RoutingBoard> make_routing_board(Communication* p_communication = nullptr)
 {
     std::vector<std::shared_ptr<Layer>> layers;
@@ -52,18 +63,18 @@ Pin* insert_smd_pin(RoutingBoard* p_board, const geometry::planar::IntPoint& p_c
     auto* pin = new Pin(p_component_no, p_pin_no, p_nets, 1, p_board->generate_item_id(),
         FixedState::NOT_FIXED, p_board);
     pin->set_center(p_center);
-    auto* padstack = new Padstack("p1");
+    auto* padstack = new_test_padstack("p1");
     padstack->set_from_layer(p_from_layer);
     padstack->set_to_layer(p_to_layer);
     const int64_t half = p_pad_half_width;
-    padstack->add_shape(p_from_layer, new geometry::planar::PolygonShape(
+    padstack->add_shape(p_from_layer, std::make_unique<geometry::planar::PolygonShape>(
         std::vector<geometry::planar::IntPoint>{
             { -half, -half }, { half, -half }, { half, half }, { -half, half } }));
     pin->set_padstack(padstack);
     pin->set_bounding_box(
         geometry::planar::IntBox(p_center.x - half, p_center.y - half, p_center.x + half, p_center.y + half));
     p_board->get_search_tree_manager()->insert(pin);
-    p_board->add_item(pin);
+    p_board->add_item(std::unique_ptr<Pin>(pin));
     return pin;
 }
 
@@ -114,17 +125,17 @@ TEST(RoutingBoardFanoutTest, PinConnectedToAMultilayerItemIsAlreadyConnected)
     auto board = make_routing_board();
     // A via of net 1 overlaps the pin, so the connected set of the pin is not
     // on a single layer any more.
-    auto* via_padstack = new Padstack("v1");
+    auto* via_padstack = new_test_padstack("v1");
     via_padstack->set_from_layer(0);
     via_padstack->set_to_layer(1);
-    via_padstack->add_shape(0, new geometry::planar::PolygonShape(
+    via_padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(
         std::vector<geometry::planar::IntPoint>{ { -50, -50 }, { 50, -50 }, { 50, 50 }, { -50, 50 } }));
     auto* via = new Via(via_padstack, geometry::planar::IntPoint(1000, 1000),
         std::vector<int>{ 1 }, 1, board->generate_item_id(), 0, FixedState::NOT_FIXED, true,
         board.get());
     via->set_bounding_box(geometry::planar::IntBox(950, 950, 1050, 1050));
     board->get_search_tree_manager()->insert(via);
-    board->add_item(via);
+    board->add_item(std::unique_ptr<Via>(via));
     auto* pin = insert_smd_pin(board.get(), geometry::planar::IntPoint(1000, 1000), { 1 }, 100);
     ASSERT_EQ(pin->get_connected_set(1).size(), 2u);
 

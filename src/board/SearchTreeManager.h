@@ -11,6 +11,14 @@ class Item;
 class ShapeSearchTree;
 class PolylineTrace;
 
+} // namespace freerouting::board
+
+namespace freerouting::geometry::planar {
+class Polyline;
+} // namespace freerouting::geometry::planar
+
+namespace freerouting::board {
+
 class SearchTreeManager {
 public:
     SearchTreeManager(BasicBoard* p_board);
@@ -18,6 +26,19 @@ public:
 
     void insert(Item* p_item);
     void remove(Item* p_item);
+
+    // Ports of the Java SearchTreeManager methods of the same names: they apply the
+    // ShapeSearchTree operation to every compensated search tree.
+    void change_entries(PolylineTrace& p_obj, const geometry::planar::Polyline& p_new_polyline,
+                        int p_keep_at_start_count, int p_keep_at_end_count);
+    void merge_entries_in_front(PolylineTrace& p_from_trace, PolylineTrace& p_to_trace,
+                                const geometry::planar::Polyline& p_joined_polyline, int p_from_entry_no,
+                                int p_to_entry_no);
+    void merge_entries_at_end(PolylineTrace& p_from_trace, PolylineTrace& p_to_trace,
+                              const geometry::planar::Polyline& p_joined_polyline, int p_from_entry_no,
+                              int p_to_entry_no);
+    void reuse_entries_after_cutout(PolylineTrace& p_from_trace, PolylineTrace& p_start_piece,
+                                    PolylineTrace& p_end_piece);
 
     ShapeSearchTree* get_default_tree() const { return default_tree_; }
 

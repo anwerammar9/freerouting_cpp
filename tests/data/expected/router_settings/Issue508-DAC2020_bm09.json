@@ -1,0 +1,8 @@
+{
+  "file": "Issue508-DAC2020_bm09.dsn",
+  "width": 565880,
+  "height": 865604,
+  "signal": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true],
+  "first": {"applied": true, "routable": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], "horizontal": [false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true], "bend": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "preferred": [4.2, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 4.2], "undesired": [5.7, 1.7000000000000002, 2.5, 1.7000000000000002, 2.5, 1.7000000000000002, 2.5, 1.7000000000000002, 2.5, 1.7000000000000002, 2.5, 1.7000000000000002, 2.5, 1.7000000000000002, 2.5, 4.9]},
+  "second_after_bump": {"applied": true, "routable": [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], "horizontal": [false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true], "bend": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "preferred": [4.7, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 4.2], "undesired": [5.7, 1.7000000000000002, 2.5, 1.7000000000000002, 2.5, 1.7000000000000002, 2.5, 1.7000000000000002, 2.5, 1.7000000000000002, 2.5, 1.7000000000000002, 2.5, 1.7000000000000002, 2.5, 4.9]}
+}

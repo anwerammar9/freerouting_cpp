@@ -1,0 +1,8 @@
+{
+  "file": "Issue289-Autorouter_PCB_FHT-8086_2024-03-08.dsn",
+  "width": 431440,
+  "height": 532000,
+  "signal": [true, true, true, true, true, true],
+  "first": {"applied": true, "routable": [true, true, true, true, true, true], "horizontal": [false, true, false, true, false, true], "bend": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "preferred": [2.2, 1.0, 1.0, 1.0, 1.0, 2.2], "undesired": [3.4000000000000004, 1.8, 2.2, 1.8, 2.2, 3.0]},
+  "second_after_bump": {"applied": true, "routable": [true, true, true, true, true, true], "horizontal": [false, true, false, true, false, true], "bend": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "preferred": [2.7, 1.0, 1.0, 1.0, 1.0, 2.2], "undesired": [3.4000000000000004, 1.8, 2.2, 1.8, 2.2, 3.0]}
+}

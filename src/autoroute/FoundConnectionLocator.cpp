@@ -9,6 +9,7 @@
 #include "board/ConductionArea.h"
 #include "board/Item.h"
 #include "board/ShapeSearchTree.h"
+#include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/FloatLine.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/Side.h"
@@ -181,12 +182,12 @@ bool FoundConnectionLocator::initialize(const MazeSearchAlgo::Result& p_maze_res
 
     if (is_trace_net(ctrl_->net_no))
     {
-        logger::FRLogger::instance().trace("compare_trace_backtrack_raw net=" + std::to_string(ctrl_->net_no)
+        FR_TRACE("compare_trace_backtrack_raw net=" + std::to_string(ctrl_->net_no)
                                            + ", size=" + std::to_string(backtrack_array_.size()));
         for (size_t i = 0; i < backtrack_array_.size(); i++)
         {
             const BacktrackElement& element = backtrack_array_[i];
-            logger::FRLogger::instance().trace(
+            FR_TRACE(
                 "compare_trace_backtrack_raw net=" + std::to_string(ctrl_->net_no) + ", idx=" + std::to_string(i)
                 + ", door_type=" + MazeSearchAlgo::describe_expandable(element.door) + ", section="
                 + std::to_string(element.section_no_of_door) + ", next_room="
@@ -299,7 +300,7 @@ bool FoundConnectionLocator::initialize(const MazeSearchAlgo::Result& p_maze_res
             // the next trace leads to the final target
             connection_done = true;
             current_target_door_index_ = static_cast<int>(backtrack_array_.size()) - 1;
-            const geometry::planar::TileShape* target_shape =
+            const std::shared_ptr<geometry::planar::TileShape> target_shape =
                 get_trace_connection_shape(start_item, start_door_->tree_entry_no, p_search_tree);
             if (target_shape == nullptr)
             {
@@ -308,9 +309,30 @@ bool FoundConnectionLocator::initialize(const MazeSearchAlgo::Result& p_maze_res
             }
             current_target_shape_ = geometry::planar::TileShape::intersection_of(
                 *target_shape, start_door_->get_complete_room()->get_shape_tile());
-            if (!current_target_shape_)
+            // Java parity (divergence): Java does not check the intersection here, it
+            // just stores it. An empty shape makes Java TileShape.nearestPointApprox
+            // return null (borderLineCount() == 0) and the locator throws a
+            // NullPointerException in roundToInteger, which aborts this connection.
+            // The C++ nearest_point_approx returns no value instead, and the corner
+            // loop of calculate_next_trace then spins forever without advancing
+            // current_to_door_index_, so abort the connection like Java does.
+            if (!current_target_shape_ || current_target_shape_->is_empty())
             {
-                logger::FRLogger::instance().warn("FoundConnectionLocator: empty target shape at the start item");
+                const geometry::planar::IntBox conn_bounds = target_shape->bounding_box();
+                const geometry::planar::IntBox room_bounds =
+                    start_door_->get_complete_room()->get_shape_tile().bounding_box();
+                logger::FRLogger::instance().warn(
+                    "FoundConnectionLocator: empty target shape at the start item (item="
+                    + std::to_string(start_item != nullptr ? start_item->get_id() : 0)
+                    + ", net=" + std::to_string(ctrl_->net_no)
+                    + ", tree_entry=" + std::to_string(start_door_->tree_entry_no)
+                    + ", connection_bounds=[(" + std::to_string(conn_bounds.ll.x) + ","
+                    + std::to_string(conn_bounds.ll.y) + ")..(" + std::to_string(conn_bounds.ur.x) + ","
+                    + std::to_string(conn_bounds.ur.y) + ")]/dim=" + std::to_string(target_shape->dimension())
+                    + ", room_bounds=[(" + std::to_string(room_bounds.ll.x) + ","
+                    + std::to_string(room_bounds.ll.y) + ")..(" + std::to_string(room_bounds.ur.x) + ","
+                    + std::to_string(room_bounds.ur.y) + ")]/dim="
+                    + std::to_string(start_door_->get_complete_room()->get_shape_tile().dimension()) + ")");
                 return false;
             }
             if (current_target_shape_->dimension() >= 2)
@@ -320,7 +342,8 @@ bool FoundConnectionLocator::initialize(const MazeSearchAlgo::Result& p_maze_res
                 double trace_half_width = compensated_trace_half_width(start_door_->get_complete_room()->get_layer());
                 std::unique_ptr<geometry::planar::TileShape> shrinked_shape =
                     current_target_shape_->offset(-trace_half_width);
-                if (shrinked_shape && !shrinked_shape->is_empty())
+                // Java isEmpty(): a degenerate octagon is not empty (gotcha 15).
+                if (shrinked_shape && !geometry::planar::java_is_empty(*shrinked_shape))
                 {
                     current_target_shape_ = std::move(shrinked_shape);
                 }
@@ -431,7 +454,7 @@ std::vector<FoundConnectionLocator::BacktrackElement> FoundConnectionLocator::ba
             {
                 obstacle_id = obst->get_item() != nullptr ? obst->get_item()->get_id() : -1;
             }
-            logger::FRLogger::instance().trace(
+            FR_TRACE(
                 "BACKTRACK_STEP net=" + std::to_string(p_net_no) + ", door_type="
                 + MazeSearchAlgo::describe_expandable(current_backtrack_door) + ", section="
                 + std::to_string(current_section_no) + ", roomRipped="
@@ -460,7 +483,7 @@ std::vector<FoundConnectionLocator::BacktrackElement> FoundConnectionLocator::ba
 std::optional<FloatPoint> FoundConnectionLocator::calculate_starting_point(TargetItemExpansionDoor* p_from_door,
                                                                           board::ShapeSearchTree* p_search_tree)
 {
-    const geometry::planar::TileShape* connection_shape =
+    const std::shared_ptr<geometry::planar::TileShape> connection_shape =
         get_trace_connection_shape(p_from_door->item, p_from_door->tree_entry_no, p_search_tree);
     if (connection_shape == nullptr)
     {
@@ -476,7 +499,7 @@ std::optional<FloatPoint> FoundConnectionLocator::calculate_starting_point(Targe
     return round_to_integer(intersection->centre_of_gravity());
 }
 
-const geometry::planar::TileShape* FoundConnectionLocator::get_trace_connection_shape(
+std::shared_ptr<geometry::planar::TileShape> FoundConnectionLocator::get_trace_connection_shape(
     board::Item* p_item, int p_index, board::ShapeSearchTree* p_search_tree)
 {
     if (p_item == nullptr || p_search_tree == nullptr)
@@ -487,7 +510,10 @@ const geometry::planar::TileShape* FoundConnectionLocator::get_trace_connection_
     {
         return nullptr;
     }
-    return p_item->get_tree_shape(*p_search_tree, p_index);
+    // Java Connectable.getTraceConnectionShape — per item type, NOT the tree shape.
+    // For a DrillItem this is the degenerate shape at the centre, so the connection
+    // point rounds to the pin centre exactly and Trace::get_normal_contacts finds it.
+    return p_item->get_trace_connection_shape(*p_search_tree, p_index);
 }
 
 bool FoundConnectionLocator::is_connectable(const board::Item* p_item)
@@ -528,33 +554,34 @@ FoundConnectionLocator::ResultItem FoundConnectionLocator::calculate_next_trace(
     corner_list.push_back(current_from_point_);
     if (!p_at_fanout_end)
     {
-        FloatPoint adjusted_start_corner = adjust_start_corner();
-        if (!(adjusted_start_corner == current_from_point_))
+        // Java `adjustedStartCorner != this.currentFromPoint` compares references.
+        std::optional<FloatPoint> adjusted_start_corner = adjust_start_corner();
+        if (adjusted_start_corner)
         {
-            FloatPoint add_corner = calculate_additional_corner(current_from_point_, adjusted_start_corner, true,
+            FloatPoint add_corner = calculate_additional_corner(current_from_point_, *adjusted_start_corner, true,
                                                                 angle_restriction_);
             corner_list.push_back(add_corner);
-            corner_list.push_back(adjusted_start_corner);
+            corner_list.push_back(*adjusted_start_corner);
             previous_from_point_ = current_from_point_;
-            current_from_point_ = adjusted_start_corner;
+            current_from_point_ = *adjusted_start_corner;
         }
     }
-    FloatPoint prev_corner = current_from_point_;
+    // Java `currentNextCorner != prevCorner` compares references: prevCorner is the object
+    // currentFromPoint, so only a corner that is currentFromPoint itself is skipped.
     for (;;)
     {
-        std::vector<FloatPoint> next_corners = calculate_next_trace_corners();
+        std::vector<NextCorner> next_corners = calculate_next_trace_corners();
         if (next_corners.empty())
         {
             break;
         }
-        for (const FloatPoint& current_next_corner : next_corners)
+        for (const NextCorner& current_next_corner : next_corners)
         {
-            if (!(current_next_corner == prev_corner))
+            if (!current_next_corner.is_current_from_point)
             {
-                corner_list.push_back(current_next_corner);
+                corner_list.push_back(current_next_corner.point);
                 previous_from_point_ = current_from_point_;
-                current_from_point_ = current_next_corner;
-                prev_corner = current_next_corner;
+                current_from_point_ = current_next_corner.point;
             }
         }
     }
@@ -599,7 +626,7 @@ FoundConnectionLocator::ResultItem FoundConnectionLocator::calculate_next_trace(
 
     if (is_trace_net(ctrl_->net_no))
     {
-        logger::FRLogger::instance().trace(
+        FR_TRACE(
             "compare_trace_next_trace_raw net=" + std::to_string(ctrl_->net_no) + ", traceLayer="
             + std::to_string(current_trace_layer_) + ", nextLayer=" + std::to_string(next_layer)
             + ", cornerCount=" + std::to_string(result.corners.size()) + ", from_door="
@@ -611,28 +638,31 @@ FoundConnectionLocator::ResultItem FoundConnectionLocator::calculate_next_trace(
     return result;
 }
 
-FloatPoint FoundConnectionLocator::adjust_start_corner() const
+std::optional<FloatPoint> FoundConnectionLocator::adjust_start_corner() const
 {
     if (current_from_door_index_ < 0 || current_from_door_index_ >= static_cast<int>(backtrack_array_.size()))
     {
-        return current_from_point_;
+        return std::nullopt;
     }
     const BacktrackElement& current_from_info = backtrack_array_[current_from_door_index_];
     if (current_from_info.next_room == nullptr)
     {
-        return current_from_point_;
+        return std::nullopt;
     }
     double trace_half_width = compensated_trace_half_width(current_trace_layer_);
     const geometry::planar::TileShape& room_shape = current_from_info.next_room->get_shape_tile();
     std::unique_ptr<geometry::planar::TileShape> shrinked_room_shape = room_shape.offset(-trace_half_width);
-    if (!shrinked_room_shape || shrinked_room_shape->is_empty() || shrinked_room_shape->contains(current_from_point_))
+    // Java isEmpty(): a room shrinked to a line is not empty, the start corner moves onto that
+    // line (gotcha 15, Issue508 T611f).
+    if (!shrinked_room_shape || geometry::planar::java_is_empty(*shrinked_room_shape)
+        || shrinked_room_shape->contains(current_from_point_))
     {
-        return current_from_point_;
+        return std::nullopt;
     }
     std::optional<FloatPoint> nearest = shrinked_room_shape->nearest_point_approx(current_from_point_);
     if (!nearest)
     {
-        return current_from_point_;
+        return std::nullopt;
     }
     return round_to_integer(*nearest);
 }

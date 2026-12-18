@@ -26,6 +26,9 @@ public:
     BoardOutline(std::vector<std::shared_ptr<geometry::planar::PolylineShape>> p_shapes, int p_clearance_class_no,
         int p_id_no, BasicBoard* p_board);
 
+    std::unique_ptr<Item> copy(int p_id_no) const override;
+    bool is_selected_by_filter(const ItemSelectionFilter& p_filter) const override;
+
     int tile_shape_count() const override;
     int shape_layer(int p_index) const override;
     bool is_obstacle(const Item* p_other) const override;
@@ -52,8 +55,6 @@ public:
     /** Number of clearance violations recorded for this outline (C++ DRC helper). */
     int clearance_violation_count() const { return clearance_violation_count_; }
     void set_clearance_violation_count(int p_count) { clearance_violation_count_ = p_count; }
-
-    std::string to_string() const override { return "BoardOutline"; }
 
 protected:
     std::vector<std::shared_ptr<geometry::planar::TileShape>> calculate_tree_shapes(

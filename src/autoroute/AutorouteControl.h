@@ -119,8 +119,8 @@ public:
     /**
      * Minimum physical escape wire length of the fanout pass in micrometres.
      * Vias are not placed closer than this distance from the fanout pin center.
-     * The C++ RouterSettings has no fanout settings yet, so the Java default of
-     * the maze search (500 um) is used when the value is not engaged.
+     * C++-only override: when it is not engaged, the maze search reads
+     * settings->fanout.min_escape_length_mm like Java (default 500 um).
      * Port of Java MazeSearchEngine `minEscapeLengthMm * 1000`.
      */
     std::optional<double> min_escape_length_um;
@@ -140,7 +140,8 @@ public:
     int via_lower_bound = 0;
     int via_upper_bound = 0;
     double max_via_radius = 0;
-    int tidy_region_width = 1000000; // Simplified Integer.MAX_VALUE
+    /** Java Integer.MAX_VALUE: "no tidy region" (a smaller value makes callers compute one). */
+    int tidy_region_width = 2147483647;
     int pull_tight_accuracy = 500;
     int max_shove_trace_recursion_depth = 20;
     int max_shove_via_recursion_depth = 5;

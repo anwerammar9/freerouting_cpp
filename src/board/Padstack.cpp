@@ -94,13 +94,18 @@ Padstack::Padstack(const std::string& p_name, int p_id,
     }
 }
 
-void Padstack::add_shape(int p_layer, geometry::planar::Shape* p_shape)
+void Padstack::add_shape(int p_layer, std::unique_ptr<geometry::planar::Shape> p_shape)
 {
     if (p_layer >= static_cast<int>(shapes_.size()))
     {
         shapes_.resize(p_layer + 1, nullptr);
     }
-    shapes_[p_layer] = p_shape;
+    if (p_layer >= static_cast<int>(owned_shapes_.size()))
+    {
+        owned_shapes_.resize(p_layer + 1);
+    }
+    shapes_[p_layer] = p_shape.get();
+    owned_shapes_[p_layer] = std::move(p_shape);
     cached_drill_radius_.reset();
 }
 
@@ -162,9 +167,13 @@ std::vector<std::unique_ptr<geometry::planar::Direction>> Padstack::get_trace_ex
     {
         return result;
     }
-    // Currently implemented only for box shapes, mirroring Java.
-    if (dynamic_cast<const geometry::planar::IntBox*>(curr_shape) == nullptr
-        && dynamic_cast<const geometry::planar::IntOctagon*>(curr_shape) == nullptr)
+    // Currently implemented only for box shapes, mirroring Java (`instanceof IntBox ||
+    // instanceof IntOctagon`). Tile shapes are not Shapes in the C++ port: a padstack keeps them
+    // in a ConvexTileShape adapter (01_MEMORY gotcha 35).
+    const auto* tile_shape = dynamic_cast<const geometry::planar::ConvexTileShape*>(curr_shape);
+    if (tile_shape == nullptr
+        || (dynamic_cast<const geometry::planar::IntBox*>(&tile_shape->tile()) == nullptr
+            && dynamic_cast<const geometry::planar::IntOctagon*>(&tile_shape->tile()) == nullptr))
     {
         return result;
     }

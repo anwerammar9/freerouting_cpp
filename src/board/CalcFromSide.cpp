@@ -84,9 +84,11 @@ CalcFromSide::CalcFromSide(const geometry::planar::Polyline& p_polyline, int p_n
 CalcFromSide::CalcFromSide(const geometry::planar::IntPoint& p_from_point,
                            const geometry::planar::TileShape& p_shape)
 {
-    const std::optional<geometry::planar::IntPoint> border_projection =
+    // Java nearestBorderPoint is exact (a RationalPoint for a non-integral
+    // projection), so the projection lies exactly on its border line.
+    const std::unique_ptr<geometry::planar::Point> border_projection =
         p_shape.nearest_border_point(p_from_point);
-    if (border_projection.has_value())
+    if (border_projection != nullptr)
     {
         no = p_shape.contains_on_border_line_no(*border_projection);
         border_intersection = border_projection->to_float();

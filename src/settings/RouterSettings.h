@@ -111,6 +111,42 @@ public:
     /** Java areBoardSpecificTraceCostsApplied(). */
     bool are_board_specific_trace_costs_applied() const { return board_specific_trace_costs_applied_.value_or(false); }
 
+    // ---- board-specific optimizations (Java RouterSettings 279-475) ----
+    /**
+     * Java applyBoardSpecificOptimizations(RoutingBoard) on the board facts it reads:
+     * board.boundingBox.width()/height() and layerStructure.layers[i].isSignal. The settings library
+     * does not link the board library, so the RoutingBoard overload below extracts these facts.
+     */
+    void apply_board_specific_optimizations(double p_horizontal_width, double p_vertical_width,
+                                            const std::vector<bool>& p_is_signal_layer);
+
+    /** Java applyBoardSpecificOptimizationsIfNeeded on the same board facts. */
+    void apply_board_specific_optimizations_if_needed(double p_horizontal_width, double p_vertical_width,
+                                                      const std::vector<bool>& p_is_signal_layer);
+
+    /** Java applyBoardSpecificOptimizations(RoutingBoard). p_board is a board::BasicBoard (or subclass). */
+    template <typename Board>
+    void apply_board_specific_optimizations(const Board& p_board)
+    {
+        const auto box = p_board.get_bounding_box();
+        apply_board_specific_optimizations(static_cast<double>(box.width()), static_cast<double>(box.height()),
+                                           signal_layer_flags(p_board));
+    }
+
+    /** Java applyBoardSpecificOptimizationsIfNeeded(RoutingBoard); a null board is a no-op like Java. */
+    template <typename Board>
+    void apply_board_specific_optimizations_if_needed(const Board* p_board)
+    {
+        if (p_board == nullptr)
+        {
+            return;
+        }
+        const auto box = p_board->get_bounding_box();
+        apply_board_specific_optimizations_if_needed(static_cast<double>(box.width()),
+                                                     static_cast<double>(box.height()),
+                                                     signal_layer_flags(*p_board));
+    }
+
     // ---- autorouter ----
     /** Java setMaxPasses. */
     void set_max_passes(std::optional<int> p_value) { autorouter.max_passes = p_value; }
@@ -248,6 +284,19 @@ public:
     friend int copy_fields(const RouterSettings& p_source, RouterSettings& p_target);
 
 private:
+    template <typename Board>
+    static std::vector<bool> signal_layer_flags(const Board& p_board)
+    {
+        const auto& layer_structure = p_board.get_layer_structure();
+        std::vector<bool> flags;
+        flags.reserve(static_cast<std::size_t>(layer_structure.layer_count()));
+        for (int i = 0; i < layer_structure.layer_count(); ++i)
+        {
+            flags.push_back(layer_structure.get_layer(i)->is_signal);
+        }
+        return flags;
+    }
+
     /**
      * Java private transient boardSpecificTraceCostsApplied: true once the per-layer trace costs
      * were initialized from the board (or set explicitly) and must not be overwritten.

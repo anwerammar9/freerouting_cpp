@@ -3,20 +3,26 @@
 #include "drc/drc_json_internal.h"
 
 #include <chrono>
+#include <ctime>
 #include <iomanip>
 #include <sstream>
 
 namespace freerouting {
 namespace drc {
 
-namespace detail = freerouting::drc::detail;
 
 std::string DrcReport::get_current_datetime()
 {
     auto now = std::chrono::system_clock::now();
     auto time_t = std::chrono::system_clock::to_time_t(now);
+    std::tm utc{};
+#if defined(_WIN32)
+    gmtime_s(&utc, &time_t);
+#else
+    gmtime_r(&time_t, &utc); // std::gmtime shares one buffer between threads (T618)
+#endif
     std::stringstream ss;
-    ss << std::put_time(std::gmtime(&time_t), "%Y-%m-%dT%H:%M:%SZ");
+    ss << std::put_time(&utc, "%Y-%m-%dT%H:%M:%SZ");
     return ss.str();
 }
 
@@ -33,11 +39,11 @@ std::string DrcViolationItem::to_json() const
     json.push_back('{');
     detail::json_append_string(json, "x");
     json += ":";
-    detail::json_append_double(json, pos.x);
+    detail::json_append_gson_double(json, pos.x);
     json += ",";
     detail::json_append_string(json, "y");
     json += ":";
-    detail::json_append_double(json, pos.y);
+    detail::json_append_gson_double(json, pos.y);
     json += "},";
     detail::json_append_string(json, "uuid");
     json += ":";
@@ -133,17 +139,18 @@ std::string DrcReport::to_json() const
         json += ",";
         detail::json_append_string(json, "qualityScore");
         json += ":";
-        detail::json_append_double(json, *quality_score);
+        detail::json_append_gson_double(json, *quality_score);
     }
     if (optimizer_score.has_value())
     {
         json += ",";
         detail::json_append_string(json, "optimizerScore");
         json += ":";
-        detail::json_append_double(json, *optimizer_score);
+        detail::json_append_gson_double(json, *optimizer_score);
     }
     json += "}";
-    return json;
+    // Java GsonProvider.GSON pretty-prints.
+    return detail::gson_pretty(json);
 }
 
 DrcReport::DrcReport(const std::string& p_coordinate_units,

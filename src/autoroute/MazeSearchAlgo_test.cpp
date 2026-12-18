@@ -1,3 +1,4 @@
+#include <string>
 #include "autoroute/MazeSearchAlgo.h"
 
 #include "autoroute/AutorouteControl.h"
@@ -29,6 +30,16 @@ namespace freerouting {
 namespace autoroute {
 
 namespace {
+
+/**
+ * A padstack that lives as long as the test program (T618b): pins and vias do not own their padstack, the board
+ * library does (Java and the DSN path).
+ */
+freerouting::board::Padstack* new_test_padstack(const std::string& p_name)
+{
+    static std::vector<std::unique_ptr<freerouting::board::Padstack>> padstacks;
+    return padstacks.emplace_back(std::make_unique<freerouting::board::Padstack>(p_name)).get();
+}
 
 /**
  * The board communication of the fanout tests: a resolution of 1 mil, which
@@ -73,10 +84,10 @@ board::Pin* insert_tie_pin(board::RoutingBoard* p_board, const geometry::planar:
     auto* pin = new board::Pin(7, 1, p_nets, 1, p_board->generate_item_id(),
         board::FixedState::NOT_FIXED, p_board);
     pin->set_center(p_center);
-    auto* padstack = new board::Padstack("p1");
+    auto* padstack = new_test_padstack("p1");
     padstack->set_from_layer(0);
     padstack->set_to_layer(0);
-    padstack->add_shape(0, new geometry::planar::PolygonShape(
+    padstack->add_shape(0, std::make_unique<geometry::planar::PolygonShape>(
         std::vector<geometry::planar::IntPoint>{
             geometry::planar::IntPoint(-p_pad_half_width, -p_pad_half_width),
             geometry::planar::IntPoint(p_pad_half_width, -p_pad_half_width),
@@ -87,7 +98,7 @@ board::Pin* insert_tie_pin(board::RoutingBoard* p_board, const geometry::planar:
         p_center.y - p_pad_half_width, p_center.x + p_pad_half_width,
         p_center.y + p_pad_half_width));
     p_board->get_search_tree_manager()->insert(pin);
-    p_board->add_item(pin);
+    p_board->add_item(std::unique_ptr<board::Pin>(pin));
     return pin;
 }
 
@@ -465,3 +476,48 @@ TEST(MazeSearchAlgoTest, FanoutDiagnosticsFollowTheControlOfTheSearch) {
 
 } // namespace autoroute
 } // namespace freerouting
+
+namespace freerouting::autoroute {
+
+// Java MazeSearchEngine.init starts each start door at the centre of gravity of the trace connection
+// shape intersected with the exact room shape, which lies on the trace segment. The C++ intersected
+// bounding boxes, so the start point of a diagonal segment cut by a room border moved off the
+// segment (T611f, Issue026).
+TEST(MazeSearchAlgoTest, InitStartsADiagonalTraceOnTheSegment)
+{
+    namespace fp = geometry::planar;
+    auto board = make_routing_board();
+    board::PolylineTrace* start_trace = insert_trace(board.get(), {fp::IntPoint(1000, 1000), fp::IntPoint(5000, 5000)}, {1});
+    ASSERT_NE(start_trace, nullptr);
+    // foreign obstacles cutting the free space around the diagonal into rooms
+    ASSERT_NE(insert_trace(board.get(), {fp::IntPoint(3500, 500), fp::IntPoint(3500, 2600)}, {2}), nullptr);
+    ASSERT_NE(insert_trace(board.get(), {fp::IntPoint(500, 3700), fp::IntPoint(2700, 3700)}, {2}), nullptr);
+    board::PolylineTrace* dest_trace = insert_trace(board.get(), {fp::IntPoint(8000, 8000), fp::IntPoint(9000, 8000)}, {1});
+    ASSERT_NE(dest_trace, nullptr);
+
+    AutorouteEngine engine(board.get(), 1, true);
+    engine.set_net_no(1);
+    AutorouteControl control = make_control();
+    board::ItemSet start_items{start_trace};
+    board::ItemSet dest_items{dest_trace};
+    std::unique_ptr<MazeSearchAlgo> algo =
+        MazeSearchAlgo::get_instance(start_items, dest_items, &engine, control, nullptr);
+    ASSERT_NE(algo, nullptr);
+
+    int start_elements = 0;
+    for (const MazeListElement& element : algo->maze_expansion_list())
+    {
+        auto* door = dynamic_cast<TargetItemExpansionDoor*>(element.door);
+        if (door == nullptr || door->item != start_trace)
+        {
+            continue;
+        }
+        ++start_elements;
+        const fp::FloatPoint entry = element.shape_entry.a();
+        EXPECT_NEAR(entry.x, entry.y, 1.0) << "entry " << entry.to_string();
+    }
+    EXPECT_GE(start_elements, 2);
+    engine.clear();
+}
+
+} // namespace freerouting::autoroute

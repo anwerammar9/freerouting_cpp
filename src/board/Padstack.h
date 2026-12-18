@@ -61,7 +61,8 @@ public:
     bool is_placed_absolute() const { return placed_absolute_; }
     void set_placed_absolute(bool p_value) { placed_absolute_ = p_value; }
 
-    void add_shape(int p_layer, geometry::planar::Shape* p_shape);
+    /** Sets the shape on p_layer; the padstack owns it (T618b). */
+    void add_shape(int p_layer, std::unique_ptr<geometry::planar::Shape> p_shape);
     const geometry::planar::Shape* get_shape(int p_layer) const;
 
     int board_layer_count() const { return static_cast<int>(shapes_.size()); }
@@ -99,6 +100,7 @@ private:
     int to_layer_ = 0;
     int drill_ = 0;
     bool placed_absolute_ = false;
+    /** The shape per layer (nullptr: no shape on that layer); views of owned_shapes_, same size. */
     std::vector<geometry::planar::Shape*> shapes_;
     std::vector<std::unique_ptr<geometry::planar::Shape>> owned_shapes_;
     int id_ = 0;

@@ -3,6 +3,9 @@
 #include <string>
 #include <locale>
 #include <chrono>
+#include <optional>
+
+#include "datastructures/Timespan.h"
 
 namespace freerouting {
 namespace management {
@@ -26,6 +29,12 @@ public:
      * characters. Mirrors Java TextManager.unescapeUnicode().
      */
     static std::string unescape_unicode(const std::string& p_text);
+
+    /** Java TextManager.parseTimespanString (seconds of "HH:mm:ss", "mm:ss" or "ss"). */
+    static std::optional<long long> parse_timespan_string(const std::string& p_timespan)
+    {
+        return datastructures::parse_timespan_string(p_timespan);
+    }
     
 private:
     std::locale current_locale_;

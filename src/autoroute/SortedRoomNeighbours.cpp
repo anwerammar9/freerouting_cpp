@@ -85,7 +85,7 @@ int SortedRoomNeighbour::compare_to(const SortedRoomNeighbour& p_other) const
     if (std::abs(delta_distance) <= C_DIST_TOLERANCE)
     {
         // check corners for equality
-        if (first_corner() == p_other.first_corner())
+        if (first_corner().equals(&p_other.first_corner()))
         {
             // in this case compare the last corners
             double this_distance2 = last_corner().to_float().distance(compare_corner);
@@ -127,61 +127,61 @@ int SortedRoomNeighbour::compare_to(const SortedRoomNeighbour& p_other) const
     return res;
 }
 
-const fp::IntPoint& SortedRoomNeighbour::first_corner() const
+const fp::Point& SortedRoomNeighbour::first_corner() const
 {
     if (!precalculated_first_corner_)
     {
         if (room_touch_is_corner)
         {
-            precalculated_first_corner_ = room_shape_->corner(touching_side_no_of_room);
+            precalculated_first_corner_ = room_shape_->corner_exact(touching_side_no_of_room);
         }
         else if (neighbour_room_touch_is_corner)
         {
-            precalculated_first_corner_ = neighbour_shape->corner(touching_side_no_of_neighbour_room);
+            precalculated_first_corner_ = neighbour_shape->corner_exact(touching_side_no_of_neighbour_room);
         }
         else
         {
-            fp::IntPoint current_first_corner =
-                neighbour_shape->corner(neighbour_shape->next_no(touching_side_no_of_neighbour_room));
+            std::unique_ptr<fp::Point> current_first_corner =
+                neighbour_shape->corner_exact(neighbour_shape->next_no(touching_side_no_of_neighbour_room));
             fp::Line prev_line = room_shape_->border_line(room_shape_->prev_no(touching_side_no_of_room));
-            if (prev_line.side_of(current_first_corner) == fp::Side::ON_THE_RIGHT)
+            if (prev_line.side_of(*current_first_corner) == fp::Side::ON_THE_RIGHT)
             {
-                precalculated_first_corner_ = current_first_corner;
+                precalculated_first_corner_ = std::move(current_first_corner);
             }
             else
             {
                 // current_first_corner is outside the door shape
-                precalculated_first_corner_ = room_shape_->corner(touching_side_no_of_room);
+                precalculated_first_corner_ = room_shape_->corner_exact(touching_side_no_of_room);
             }
         }
     }
     return *precalculated_first_corner_;
 }
 
-const fp::IntPoint& SortedRoomNeighbour::last_corner() const
+const fp::Point& SortedRoomNeighbour::last_corner() const
 {
     if (!precalculated_last_corner_)
     {
         if (room_touch_is_corner)
         {
-            precalculated_last_corner_ = room_shape_->corner(touching_side_no_of_room);
+            precalculated_last_corner_ = room_shape_->corner_exact(touching_side_no_of_room);
         }
         else if (neighbour_room_touch_is_corner)
         {
-            precalculated_last_corner_ = neighbour_shape->corner(touching_side_no_of_neighbour_room);
+            precalculated_last_corner_ = neighbour_shape->corner_exact(touching_side_no_of_neighbour_room);
         }
         else
         {
-            fp::IntPoint current_last_corner = neighbour_shape->corner(touching_side_no_of_neighbour_room);
+            std::unique_ptr<fp::Point> current_last_corner = neighbour_shape->corner_exact(touching_side_no_of_neighbour_room);
             fp::Line next_line = room_shape_->border_line(room_shape_->next_no(touching_side_no_of_room));
-            if (next_line.side_of(current_last_corner) == fp::Side::ON_THE_RIGHT)
+            if (next_line.side_of(*current_last_corner) == fp::Side::ON_THE_RIGHT)
             {
-                precalculated_last_corner_ = current_last_corner;
+                precalculated_last_corner_ = std::move(current_last_corner);
             }
             else
             {
                 // current_last_corner is outside the door shape
-                precalculated_last_corner_ = room_shape_->corner(room_shape_->next_no(touching_side_no_of_room));
+                precalculated_last_corner_ = room_shape_->corner_exact(room_shape_->next_no(touching_side_no_of_room));
             }
         }
     }
@@ -194,7 +194,7 @@ SortedRoomNeighbours::SortedRoomNeighbours(ExpansionRoom* p_from_room,
     CompleteExpansionRoom* p_completed_room)
     : from_room_(p_from_room)
     , completed_room_(p_completed_room)
-    , room_shape_(std::make_shared<fp::Simplex>(p_completed_room->get_shape_tile()))
+    , room_shape_(p_completed_room->get_shape_tile().clone())
 {
 }
 
@@ -291,17 +291,17 @@ bool SortedRoomNeighbours::insert_door_ok(ExpansionRoom* p_room1, ExpansionRoom*
     // the trace line. Otherwise, there may be check ripup problems with
     // entering at the wrong side at a fork.
     std::optional<fp::Line> door_line;
-    fp::IntPoint prev_corner = p_door_shape.corner(0);
+    std::unique_ptr<fp::Point> prev_corner = p_door_shape.corner_exact(0);
     int corner_count = p_door_shape.border_line_count();
     for (int i = 1; i < corner_count; i++)
     {
-        fp::IntPoint current_corner = p_door_shape.corner(i);
-        if (!(current_corner == prev_corner))
+        std::unique_ptr<fp::Point> current_corner = p_door_shape.corner_exact(i);
+        if (!current_corner->equals(prev_corner.get()))
         {
             door_line = p_door_shape.border_line(i - 1);
             break;
         }
-        prev_corner = current_corner;
+        prev_corner = std::move(current_corner);
     }
 
     if (obs_room1 != nullptr && !insert_door_ok_impl(obs_room1, door_line))
@@ -316,9 +316,15 @@ bool SortedRoomNeighbours::insert_door_ok(ExpansionRoom* p_room1, ExpansionRoom*
 }
 
 std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours(ExpansionRoom* p_room,
-    int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree, int p_room_id_no)
+    int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree, int p_room_id_no,
+    AutorouteEngine* p_autoroute_engine)
 {
-    const fp::Simplex room_simplex = p_room->get_shape_tile();
+    // The engine owns the doors created here (T618a).
+    if (p_autoroute_engine == nullptr)
+    {
+        return nullptr;
+    }
+    const fp::TileShape& room_simplex = p_room->get_shape_tile();
     CompleteExpansionRoom* completed_room = nullptr;
     std::unique_ptr<CompleteFreeSpaceExpansionRoom> owned_completed_room;
     if (dynamic_cast<IncompleteFreeSpaceExpansionRoom*>(p_room) != nullptr)
@@ -404,12 +410,12 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
                     ObstacleExpansionRoom* current_overlap_room =
                         item_info->get_expansion_room(current_entry.shape_index_in_object,
                             p_autoroute_search_tree);
-                    obstacle_room->create_overlap_door(current_overlap_room);
+                    obstacle_room->create_overlap_door(current_overlap_room, p_autoroute_engine);
                 }
             }
             else
             {
-                logger::FRLogger::instance().trace("SortedRoomNeighbours::calculate_neighbours: "
+                FR_TRACE("SortedRoomNeighbours::calculate_neighbours: "
                                                    "unexpected area overlap of free space expansion room");
             }
             continue;
@@ -451,7 +457,9 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
             {
                 if (insert_door_ok(completed_room, neighbour_room, *intersection))
                 {
-                    auto* new_door = new ExpansionDoor(completed_room, neighbour_room, 1);
+                    ExpansionDoor* new_door =
+                        p_autoroute_engine->own_door(
+                            std::make_unique<ExpansionDoor>(completed_room, neighbour_room, 1));
                     neighbour_room->add_door(new_door);
                     completed_room->add_door(new_door);
                 }
@@ -460,8 +468,8 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
         else
         {
             // dimension = 0
-            fp::IntPoint touching_point = intersection->corner(0);
-            int room_corner_no = result->room_shape_->equals_corner(touching_point);
+            const std::unique_ptr<fp::Point> touching_point = intersection->corner_exact(0);
+            int room_corner_no = result->room_shape_->equals_corner(*touching_point);
             bool room_touch_is_corner;
             int touching_side_no_of_room;
             if (room_corner_no >= 0)
@@ -472,14 +480,14 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
             else
             {
                 room_touch_is_corner = false;
-                touching_side_no_of_room = result->room_shape_->contains_on_border_line_no(touching_point);
+                touching_side_no_of_room = result->room_shape_->contains_on_border_line_no(*touching_point);
                 if (touching_side_no_of_room < 0)
                 {
                     logger::FRLogger::instance().debug("SortedRoomNeighbours::calculate_neighbours: "
                                                        "touchingSideNoOfRoom >= 0 expected");
                 }
             }
-            int neighbour_room_corner_no = current_shape.equals_corner(touching_point);
+            int neighbour_room_corner_no = current_shape.equals_corner(*touching_point);
             bool neighbour_room_touch_is_corner;
             int touching_side_no_of_neighbour_room;
             if (neighbour_room_corner_no >= 0)
@@ -492,7 +500,7 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
             else
             {
                 neighbour_room_touch_is_corner = false;
-                touching_side_no_of_neighbour_room = current_shape.contains_on_border_line_no(touching_point);
+                touching_side_no_of_neighbour_room = current_shape.contains_on_border_line_no(*touching_point);
                 if (touching_side_no_of_neighbour_room < 0)
                 {
                     logger::FRLogger::instance().debug("SortedRoomNeighbours::calculate_neighbours: "
@@ -514,7 +522,7 @@ void SortedRoomNeighbours::calculate_incomplete_rooms_with_empty_neighbours(Obst
     {
         return;
     }
-    const fp::Simplex room_simplex = p_room->get_shape_tile();
+    const fp::TileShape& room_simplex = p_room->get_shape_tile();
     const int line_count = room_simplex.border_line_count();
     for (int i = 0; i < line_count; i++)
     {
@@ -537,13 +545,13 @@ void SortedRoomNeighbours::calculate_incomplete_rooms_with_empty_neighbours(Obst
             continue;
         }
         IncompleteFreeSpaceExpansionRoom* new_room =
-            p_autoroute_engine->add_incomplete_expansion_room(new_room_shape->to_Simplex(), p_room->get_layer(),
-                new_contained_shape->to_Simplex());
+            p_autoroute_engine->add_incomplete_expansion_room(*new_room_shape, p_room->get_layer(),
+                *new_contained_shape);
         if (new_room == nullptr)
         {
             continue;
         }
-        auto* new_door = new ExpansionDoor(p_room, new_room, 1);
+        ExpansionDoor* new_door = p_autoroute_engine->own_door(std::make_unique<ExpansionDoor>(p_room, new_room, 1));
         p_room->add_door(new_door);
         new_room->add_door(new_door);
     }
@@ -598,7 +606,7 @@ CompleteExpansionRoom* SortedRoomNeighbours::calculate(ExpansionRoom* p_room, Au
     }
 
     std::unique_ptr<SortedRoomNeighbours> room_neighbours = calculate_neighbours(
-        p_room, net_no, autoroute_search_tree, p_autoroute_engine->generate_room_id_no());
+        p_room, net_no, autoroute_search_tree, p_autoroute_engine->generate_room_id_no(), p_autoroute_engine);
     if (room_neighbours == nullptr)
     {
         // Unexpected expansion room type (already reported).
@@ -633,7 +641,7 @@ CompleteExpansionRoom* SortedRoomNeighbours::calculate(ExpansionRoom* p_room, Au
         room_neighbours->calculate_new_incomplete_rooms(p_autoroute_engine);
         if (result != nullptr && result->get_shape().dimension() < 2)
         {
-            logger::FRLogger::instance().trace("AutorouteEngine.calculate_new_incomplete_rooms_with_more"
+            FR_TRACE("AutorouteEngine.calculate_new_incomplete_rooms_with_more"
                                                "_than_1_neighbour: unexpected dimension for smoothened_shape");
         }
     }
@@ -645,7 +653,7 @@ CompleteExpansionRoom* SortedRoomNeighbours::calculate(ExpansionRoom* p_room, Au
         // door is created for every such object.
         for (const datastructures::ShapeTree::TreeEntry& current_entry : room_neighbours->get_own_net_objects())
         {
-            free_room->calculate_target_doors(current_entry, net_no, autoroute_search_tree);
+            free_room->calculate_target_doors(current_entry, net_no, autoroute_search_tree, p_autoroute_engine);
         }
     }
 
@@ -665,7 +673,8 @@ bool SortedRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeSearchTree*
         // Only the shape of an incomplete free space room may be enlarged.
         return false;
     }
-    const fp::Simplex room_simplex = current_incomplete_room->get_shape_tile();
+    // Java: Simplex roomSimplex = currentIncompleteRoom.getShape().toSimplex();
+    const fp::Simplex room_simplex = current_incomplete_room->get_shape_tile().to_Simplex();
     const double room_shape_area = room_simplex.area();
 
     int remove_edge_no = -1;
@@ -704,7 +713,7 @@ bool SortedRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeSearchTree*
 
     // Touching neighbour missing at the edge side with index remove_edge_no.
     // Remove the edge line and restart the algorithm.
-    logger::FRLogger::instance().trace("ROOM_EDGE_REMOVE start, net=" + std::to_string(p_net_no)
+    FR_TRACE("ROOM_EDGE_REMOVE start, net=" + std::to_string(p_net_no)
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", removeEdge=" + std::to_string(remove_edge_no)
         + ", room_bounds=" + room_simplex.bounding_box().to_string());
@@ -716,11 +725,11 @@ bool SortedRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeSearchTree*
     // the Java room enlargement.
     if (p_autoroute_search_tree == nullptr || p_autoroute_search_tree->size() == 0)
     {
-        logger::FRLogger::instance().trace("AutorouteEngine.calculate_doors: 1 completed shape expected");
+        FR_TRACE("AutorouteEngine.calculate_doors: 1 completed shape expected");
         return false;
     }
 
-    const fp::Simplex contained_shape = current_incomplete_room->get_contained_shape_tile();
+    const fp::TileShape& contained_shape = current_incomplete_room->get_contained_shape_tile();
     board::ShapeSearchTree::CompleteShapeInput input;
     input.shape = &enlarged_shape;
     input.contained_shape = &contained_shape;
@@ -730,19 +739,19 @@ bool SortedRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeSearchTree*
     input.ignore_shape = nullptr;
     std::vector<board::ShapeSearchTree::CompleteShapePiece> new_rooms =
         p_autoroute_search_tree->complete_shape(input);
-    logger::FRLogger::instance().trace("ROOM_EDGE_REMOVE complete_shape, net=" + std::to_string(p_net_no)
+    FR_TRACE("ROOM_EDGE_REMOVE complete_shape, net=" + std::to_string(p_net_no)
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", removeEdge=" + std::to_string(remove_edge_no)
         + ", candidate_count=" + std::to_string(new_rooms.size()));
     if (new_rooms.size() != 1)
     {
-        logger::FRLogger::instance().trace("AutorouteEngine.calculate_doors: 1 completed shape expected");
+        FR_TRACE("AutorouteEngine.calculate_doors: 1 completed shape expected");
         return false;
     }
     const board::ShapeSearchTree::CompleteShapePiece& new_room = new_rooms.front();
     if (new_room.shape == nullptr || new_room.contained_shape == nullptr)
     {
-        logger::FRLogger::instance().trace("AutorouteEngine.calculate_doors: 1 completed shape expected");
+        FR_TRACE("AutorouteEngine.calculate_doors: 1 completed shape expected");
         return false;
     }
     // Check, that the area increases to prevent endless loop.
@@ -750,13 +759,13 @@ bool SortedRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeSearchTree*
     {
         return false;
     }
-    logger::FRLogger::instance().trace("ROOM_EDGE_REMOVE applied, net=" + std::to_string(p_net_no)
+    FR_TRACE("ROOM_EDGE_REMOVE applied, net=" + std::to_string(p_net_no)
         + ", layer=" + std::to_string(current_incomplete_room->get_layer())
         + ", removeEdge=" + std::to_string(remove_edge_no)
         + ", old_bounds=" + room_simplex.bounding_box().to_string()
         + ", newBounds=" + new_room.shape->bounding_box().to_string());
-    current_incomplete_room->set_shape_tile(new_room.shape->to_Simplex());
-    current_incomplete_room->set_contained_shape_tile(new_room.contained_shape->to_Simplex());
+    current_incomplete_room->set_shape_tile(*new_room.shape);
+    current_incomplete_room->set_contained_shape_tile(*new_room.contained_shape);
     return true;
 }
 
@@ -769,7 +778,7 @@ void SortedRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngine* p_aut
     }
     const size_t last_neighbour_index = sorted_neighbours_.size() - 1;
     size_t prev_neighbour_index = last_neighbour_index;
-    const fp::Simplex room_simplex = from_room_->get_shape_tile();
+    const fp::TileShape& room_simplex = from_room_->get_shape_tile();
 
     for (size_t next_neighbour_index = 0; next_neighbour_index <= last_neighbour_index; next_neighbour_index++)
     {
@@ -785,10 +794,10 @@ void SortedRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngine* p_aut
         const int current_next_no = room_simplex.next_no(first_touching_side_no);
         const bool intersection_with_prev_neighbour_ends_at_corner =
             (first_touching_side_no != last_touching_side_no || prev_neighbour_is_last)
-            && prev_neighbour.last_corner() == room_simplex.corner(current_next_no);
+            && prev_neighbour.last_corner().equals(room_simplex.corner_exact(current_next_no).get());
         const bool intersection_with_next_neighbour_starts_at_corner =
             (first_touching_side_no != last_touching_side_no || prev_neighbour_is_last)
-            && next_neighbour.first_corner() == room_simplex.corner(last_touching_side_no);
+            && next_neighbour.first_corner().equals(room_simplex.corner_exact(last_touching_side_no).get());
 
         if (intersection_with_prev_neighbour_ends_at_corner)
         {
@@ -802,7 +811,7 @@ void SortedRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngine* p_aut
         bool neighbours_touch = false;
         if (sorted_neighbours_.size() > 1)
         {
-            neighbours_touch = prev_neighbour.last_corner() == next_neighbour.first_corner();
+            neighbours_touch = prev_neighbour.last_corner().equals(&next_neighbour.first_corner());
         }
 
         if (!neighbours_touch)
@@ -850,8 +859,8 @@ void SortedRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngine* p_aut
                         std::unique_ptr<fp::TileShape> cut_half_plane = fp::TileShape::get_instance(cut_line);
                         if (cut_half_plane != nullptr && !cut_half_plane->is_empty())
                         {
-                            free_space_room->set_shape_tile(free_space_room->get_shape_tile().intersection(
-                                cut_half_plane->to_Simplex()));
+                            free_space_room->set_shape_tile(*fp::TileShape::intersection_of(
+                                free_space_room->get_shape_tile(), *cut_half_plane));
                         }
                         // Otherwise room.contained_shape would no longer be
                         // contained in the shape after cutting off the corner.
@@ -925,10 +934,12 @@ void SortedRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngine* p_aut
                     if (new_contained_shape != nullptr && !new_contained_shape->is_empty())
                     {
                         IncompleteFreeSpaceExpansionRoom* new_room = p_autoroute_engine->add_incomplete_expansion_room(
-                            new_room_shape, from_room_->get_layer(), new_contained_shape->to_Simplex());
+                            new_room_shape, from_room_->get_layer(), *new_contained_shape);
                         if (new_room != nullptr)
                         {
-                            auto* new_door = new ExpansionDoor(completed_room_, new_room, 1);
+                            ExpansionDoor* new_door =
+                                p_autoroute_engine->own_door(
+                                    std::make_unique<ExpansionDoor>(completed_room_, new_room, 1));
                             completed_room_->add_door(new_door);
                             new_room->add_door(new_door);
                         }

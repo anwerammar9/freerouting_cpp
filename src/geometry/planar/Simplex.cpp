@@ -1,4 +1,6 @@
 #include "geometry/planar/Simplex.h"
+
+#include <cstdint>
 #include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/Direction.h"
 #include "geometry/planar/ShapeBoundingDirections.h"
@@ -11,6 +13,7 @@
 #include <optional>
 #include <sstream>
 #include <stdexcept>
+#include <vector>
 
 namespace freerouting {
 namespace geometry {
@@ -32,7 +35,8 @@ Simplex::Simplex(const std::vector<Line>& p_lines)
 Simplex Simplex::get_instance(std::vector<Line> p_line_arr)
 {
     if (p_line_arr.empty()) return EMPTY;
-    std::sort(p_line_arr.begin(), p_line_arr.end(),
+    // Java Arrays.sort is stable: lines with the same direction keep their order.
+    std::stable_sort(p_line_arr.begin(), p_line_arr.end(),
         [](const Line& a, const Line& b) { return a.compare_by_direction(b) < 0; });
     Simplex curr(p_line_arr);
     return curr.remove_redundant_lines();
@@ -75,12 +79,7 @@ int Simplex::dimension() const
             return 1;
         auto intersection = lines[1].intersection(lines[2]);
         if (!intersection) return -1;
-        const IntPoint* ip = dynamic_cast<const IntPoint*>(intersection.get());
-        const FloatPoint* fp = dynamic_cast<const FloatPoint*>(intersection.get());
-        Side side;
-        if (ip) side = lines[0].side_of(*ip);
-        else if (fp) side = lines[0].side_of(*fp);
-        else return -1;
+        const Side side = lines[0].side_of(*intersection);
         if (side == Side::ON_THE_RIGHT) return 2;
         if (side == Side::ON_THE_LEFT) return -1;
         return 0;
@@ -114,9 +113,7 @@ IntPoint Simplex::corner(int p_no) const
     if (!result) return IntPoint(INTEGER_MAX_VALUE, INTEGER_MAX_VALUE);
     const IntPoint* ip = dynamic_cast<const IntPoint*>(result.get());
     if (ip) return *ip;
-    const FloatPoint* fp = dynamic_cast<const FloatPoint*>(result.get());
-    if (fp) return fp->round();
-    return IntPoint(INTEGER_MAX_VALUE, INTEGER_MAX_VALUE);
+    return result->to_float().round();
 }
 
 FloatPoint Simplex::corner_approx(int p_no) const
@@ -196,6 +193,15 @@ std::unique_ptr<TileShape> Simplex::simplify() const
 std::unique_ptr<TileShape> Simplex::clone() const
 {
     return std::make_unique<Simplex>(*this);
+}
+
+std::vector<std::unique_ptr<TileShape>> Simplex::split_to_convex() const
+{
+    // Port of Java Simplex.splitToConvex(): a Simplex is convex, so it is its
+    // own single convex piece.
+    std::vector<std::unique_ptr<TileShape>> result;
+    result.emplace_back(clone());
+    return result;
 }
 
 bool Simplex::is_IntBox() const
@@ -324,9 +330,11 @@ IntOctagon Simplex::to_IntOctagon() const
 double Simplex::max_width() const
 {
     if (!is_bounded()) return static_cast<double>(INTEGER_MAX_VALUE);
-    FloatPoint gravity = corner_approx(0);
-    double max_dist = std::numeric_limits<double>::lowest();
-    double max_dist2 = std::numeric_limits<double>::lowest();
+    // Java parity: distances are measured from the centre of gravity (a corner lies on two border
+    // lines, which made the widths collapse) and start at Integer.MIN_VALUE.
+    FloatPoint gravity = centre_of_gravity();
+    double max_dist = static_cast<double>(std::numeric_limits<int32_t>::min());
+    double max_dist2 = static_cast<double>(std::numeric_limits<int32_t>::min());
     for (int i = 0; i < static_cast<int>(lines.size()); i++)
     {
         double d = std::abs(lines[i].signed_distance(gravity));
@@ -339,9 +347,10 @@ double Simplex::max_width() const
 double Simplex::min_width() const
 {
     if (!is_bounded()) return static_cast<double>(INTEGER_MAX_VALUE);
-    FloatPoint gravity = corner_approx(0);
-    double min_dist = std::numeric_limits<double>::max();
-    double min_dist2 = std::numeric_limits<double>::max();
+    // Java parity: measured from the centre of gravity, starting at Integer.MAX_VALUE.
+    FloatPoint gravity = centre_of_gravity();
+    double min_dist = static_cast<double>(INTEGER_MAX_VALUE);
+    double min_dist2 = static_cast<double>(INTEGER_MAX_VALUE);
     for (int i = 0; i < static_cast<int>(lines.size()); i++)
     {
         double d = std::abs(lines[i].signed_distance(gravity));

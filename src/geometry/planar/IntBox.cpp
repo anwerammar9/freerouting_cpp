@@ -10,6 +10,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <sstream>
+#include <vector>
 
 namespace freerouting {
 namespace geometry {
@@ -192,6 +193,17 @@ std::unique_ptr<TileShape> IntBox::simplify() const
 std::unique_ptr<TileShape> IntBox::clone() const
 {
     return std::make_unique<IntBox>(*this);
+}
+
+std::vector<std::unique_ptr<TileShape>> IntBox::split_to_convex() const
+{
+    // Port of Java IntBox.splitToConvex (through RegularTileShape): its own
+    // single convex piece, but *cloned as an IntBox* - this is the dynamic type
+    // Java then dispatches on in `cutout`/`dimension` when the page splits its
+    // border shape into convex pieces (PolylineArea.splitToConvex).
+    std::vector<std::unique_ptr<TileShape>> result;
+    result.emplace_back(std::make_unique<IntBox>(*this));
+    return result;
 }
 
 IntBox IntBox::translate_by(const IntVector& p_rel) const
