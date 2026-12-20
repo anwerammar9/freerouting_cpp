@@ -34,7 +34,13 @@ namespace scoring {
 
 // Sub-struct mirrors Java BoardStatisticsBoard
 struct BoardStatisticsBoard {
+    /**
+     * Java Rectangle2D.Float(ur.x, ur.y, ll.x, ll.y): x/y hold the upper-right corner and Java's "width"/"height"
+     * the lower-left corner (boundingBoxLl here); Gson writes them as bounding_box {x, y, width, height}.
+     */
     geometry::planar::FloatPoint boundingBox = {0, 0};
+    geometry::planar::FloatPoint boundingBoxLl = {0, 0};
+    /** Java Rectangle2D.Float(0, 0, |ll.x - ur.x|, |ll.y - ur.y|): x = width, y = height. */
     geometry::planar::FloatPoint size = {0, 0};
     float areaCm2 = 0;
 };
@@ -151,6 +157,16 @@ public:
      * wrong JSON type, like Gson's JsonSyntaxException.
      */
     static BoardStatistics from_json(const settings::Json& p_json);
+
+    /**
+     * GsonProvider.GSON.toJsonTree(this): every @SerializedName key in Java's field order, floats through
+     * TwoDecimalFloatAdapter ("%.2f", non-finite omitted) and null bounds omitted.
+     */
+    settings::Json to_json() const;
+    /** Gson of a BoardStatisticsBounds (the manifest's top-level "bounds" too): null fields left out. */
+    static settings::Json bounds_json(const BoardStatisticsBounds& p_bounds);
+    /** Java public field bounds. */
+    const BoardStatisticsBounds& bounds() const { return bounds_; }
 
     BoardStatistics(board::RoutingBoard* board);
     BoardStatistics(board::RoutingBoard* board, const std::string& unit);

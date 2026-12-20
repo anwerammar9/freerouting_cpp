@@ -8,6 +8,7 @@ set(SCORING_SOURCES
     ScoringWeightComparison.cpp
     BenchmarkScoreCalculator.cpp
     ../BoardFileDetails.cpp
+    ../RoutingResultManifest.cpp
 )
 
 add_library(freerouting_scoring STATIC ${SCORING_SOURCES})

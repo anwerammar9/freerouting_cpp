@@ -1,5 +1,5 @@
-# Java source for `RoutingResultManifest.java`
-Reference Java file, not ported yet (no C++ counterpart):
+# Java source for `RoutingResultManifest`
+Reference Java file for `src/core/RoutingResultManifest.h`, `src/core/RoutingResultManifest.cpp`:
 
 ## `java/app/freerouting/core/results/RoutingResultManifest.java`
 

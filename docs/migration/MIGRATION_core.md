@@ -90,3 +90,15 @@
 - `java_format_fixed(v, n)` is Java `%.nf` (HALF_UP on the shortest repr, a float is widened first); `java_pad`
   is `%-Ns`/`%Ns` counting code points (the report uses `×` and box characters).
 - Oracle: `tools/java_ref/scoring_oracle.sh` → `tests/data/expected/scoring/`.
+
+## T704 RoutingResultManifest (`--router.result_json=<path>`)
+
+- Gson leaves null fields out (GsonProvider does not serializeNulls), so every Java `Float`/`Integer`/`String`
+  field is a `std::optional` and is written only when set; an empty `PhaseDetail` is `{}`.
+- `BoardStatistics.board.bounding_box` is `Rectangle2D.Float(ur.x, ur.y, ll.x, ll.y)`: Java's "width"/"height"
+  hold the lower-left corner. The C++ keeps it in `boundingBoxLl` (scaled with the unit like Java).
+- `RoutingJob::result_phase_metrics` is a forward-declared `shared_ptr` (core stays free of the scoring types);
+  null means Java's `new PhaseMetrics()`.
+- `generated_at` is Java `Instant.toString()` (fraction in 3/6/9 digits, none when zero); `fixture.sha256` uses a
+  local SHA-256 (no crypto library in the build); `git_sha` reads only `FREEROUTING_GIT_SHA` (no Java system
+  properties).

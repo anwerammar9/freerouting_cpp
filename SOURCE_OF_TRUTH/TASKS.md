@@ -1744,9 +1744,19 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     tools/java_ref/scoring_oracle.sh: the summary + 3 comparison reports and the benchmark scores JSON
     (TwoDecimalFloatAdapter "%.2f") are byte-identical in C++; exit codes and errors (missing input, missing
     --output, a null run) match the jar. No gtests (user: skip unit tests for now).
-- [ ] T704 | deps: T415,T421,T303b | core/results RoutingResultManifest (`--router.result_json`; the benchmark's per-phase metrics channel on BOTH sides, T801 depends on it)
+- [x] T704 | deps: T415,T421,T303b | core/results RoutingResultManifest (`--router.result_json`; the benchmark's per-phase metrics channel on BOTH sides, T801 depends on it)
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T704)
   - java: core/results/RoutingResultManifest.java (256)
+  - result: src/core/RoutingResultManifest.{h,cpp} (in freerouting_scoring; PhaseSnapshot/PhaseDetail/PhaseMetrics
+    are namespace-level Manifest* structs so RoutingJob.h can forward-declare them), BoardStatistics::to_json (Gson
+    order, TwoDecimal "%.2f"), RoutingJob current_pass / resource_usage / result_phase_metrics (null = Java's empty
+    PhaseMetrics), Freerouting write_cli_result_manifest_if_requested after the exit code. On Issue026 -mt 1 the C++
+    manifest equals the jar's in every key and value outside T706's scope (settings_snapshot, board_statistics,
+    bounds, normalized_score, fixture sha256, final_state, exit_code, output_written; same key order). Fixed
+    BoardStatistics drill_item_count (Java's else-if chain: Vias and Pins are not counted; C++ counted them).
+    Left for T706: the phases (job plumbing in AutorouteBatchLoop/BatchOptimizer, setCurrentPass), resource_usage
+    values, optimizer_score (needs phases.optimizer). cpu_score stays null: RuntimeEnvironment.measureCpuScore is
+    not ported.
 - [ ] T706 | deps: T702,T704 | RoutingJob phase metrics + resource usage
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T706)
   - java: core/RoutingJob.java (resultPhaseMetrics, log plumbing, stats JSON at RoutingJob.java:662-690), RouterJobResourceUsage

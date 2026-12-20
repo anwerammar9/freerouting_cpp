@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/RouterJobResourceUsage.h"
+
 #include <atomic>
 #include <memory>
 #include <string>
@@ -14,6 +16,7 @@
 
 namespace freerouting {
 namespace board { class RoutingBoard; }
+namespace core { struct ManifestPhaseMetrics; }
 namespace datastructures { class Stoppable; }
 
 namespace core {
@@ -161,6 +164,18 @@ public:
     std::optional<std::chrono::system_clock::time_point> started_at;
     std::optional<std::chrono::system_clock::time_point> finished_at;
     std::optional<std::chrono::system_clock::time_point> timeout_at;
+    /** Java resourceUsage. */
+    RouterJobResourceUsage resource_usage;
+    /**
+     * Java transient resultPhaseMetrics (RoutingResultManifest.PhaseMetrics), filled by the fanout, autorouter and
+     * optimizer stages. Java starts it as an empty PhaseMetrics; null here means the same (RoutingResultManifest
+     * creates the empty one), so this core header does not need the scoring types.
+     */
+    std::shared_ptr<ManifestPhaseMetrics> result_phase_metrics;
+
+    /** Java getCurrentPass / setCurrentPass. */
+    int get_current_pass() const { return current_pass_.load(); }
+    void set_current_pass(int p_current_pass) { current_pass_.store(p_current_pass); }
 
 private:
     std::string name_;
@@ -168,6 +183,7 @@ private:
     std::string output_file_;
     std::atomic<RoutingJobState> state_{RoutingJobState::INVALID};
     std::atomic<bool> cancelled_by_user_{false};
+    std::atomic<int> current_pass_{0};
     RoutingJobPriority priority_ = RoutingJobPriority::NORMAL;
     std::chrono::time_point<std::chrono::system_clock> created_at_;
 };

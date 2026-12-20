@@ -3,6 +3,7 @@
 #include <stdexcept>
 
 #include "settings/Json.h"
+#include "datastructures/JavaFormat.h"
 
 #include <limits>
 
@@ -199,6 +200,156 @@ void read_string(const settings::Json& p_object, const char* p_key, std::string&
 }
 
 } // namespace
+
+namespace {
+
+/** GsonProvider.TwoDecimalFloatAdapter: "%.2f" text; a non-finite value is a null, which Gson leaves out. */
+void put_float(settings::Json& p_object, const char* p_key, double p_value)
+{
+    if (std::isfinite(p_value))
+    {
+        p_object[p_key] = settings::Json::number(datastructures::java_format_fixed(p_value, 2));
+    }
+}
+
+void put_int(settings::Json& p_object, const char* p_key, int p_value)
+{
+    p_object[p_key] = settings::Json::number(std::to_string(p_value));
+}
+
+/** Gson of a java.awt.geom.Rectangle2D.Float: its x, y, width, height float fields. */
+settings::Json rectangle_json(float p_x, float p_y, float p_width, float p_height)
+{
+    settings::Json rect = settings::Json::object();
+    put_float(rect, "x", p_x);
+    put_float(rect, "y", p_y);
+    put_float(rect, "width", p_width);
+    put_float(rect, "height", p_height);
+    return rect;
+}
+
+} // namespace
+
+settings::Json BoardStatistics::to_json() const
+{
+    using settings::Json;
+    Json json = Json::object();
+    json["host"] = Json(host_);
+    json["unit"] = Json(unit_);
+
+    Json board = Json::object();
+    board["bounding_box"] = rectangle_json(static_cast<float>(board_.boundingBox.x), static_cast<float>(board_.boundingBox.y),
+                                           static_cast<float>(board_.boundingBoxLl.x), static_cast<float>(board_.boundingBoxLl.y));
+    board["size"] = rectangle_json(0.0F, 0.0F, static_cast<float>(board_.size.x), static_cast<float>(board_.size.y));
+    put_float(board, "area_cm2", board_.areaCm2);
+    json["board"] = std::move(board);
+
+    Json layers = Json::object();
+    put_int(layers, "total_count", layers_.totalCount);
+    put_int(layers, "signal_count", layers_.signalCount);
+    json["layers"] = std::move(layers);
+
+    Json items = Json::object();
+    put_int(items, "total_count", items_.totalCount);
+    put_int(items, "trace_count", items_.traceCount);
+    put_int(items, "via_count", items_.viaCount);
+    put_int(items, "conduction_area_count", items_.conductionAreaCount);
+    put_int(items, "drill_item_count", items_.drillItemCount);
+    put_int(items, "pin_count", items_.pinCount);
+    put_int(items, "component_count", items_.componentOutlineCount);
+    put_int(items, "other_count", items_.otherCount);
+    json["items"] = std::move(items);
+
+    Json components = Json::object();
+    put_int(components, "total_count", components_.totalCount);
+    json["components"] = std::move(components);
+
+    Json pads = Json::object();
+    put_int(pads, "total_count", pads_.totalCount);
+    json["pads"] = std::move(pads);
+
+    Json nets = Json::object();
+    put_int(nets, "total_count", nets_.totalCount);
+    put_int(nets, "class_count", nets_.classCount);
+    json["nets"] = std::move(nets);
+
+    Json connections = Json::object();
+    put_int(connections, "maximum_count", connections_.maximumCount);
+    put_int(connections, "incomplete_count", connections_.incompleteCount);
+    json["connections"] = std::move(connections);
+
+    Json traces = Json::object();
+    put_int(traces, "total_count", traces_.totalCount);
+    put_int(traces, "total_segment_count", traces_.totalSegmentCount);
+    put_float(traces, "total_length", traces_.totalLength);
+    put_float(traces, "total_length_mm", traces_.totalLengthMm);
+    put_float(traces, "total_weighted_length", traces_.totalWeightedLength);
+    put_float(traces, "average_length", traces_.averageLength);
+    put_float(traces, "total_vertical_length", traces_.totalVerticalLength);
+    put_float(traces, "total_horizontal_length", traces_.totalHorizontalLength);
+    put_float(traces, "total_angled_length", traces_.totalAngledLength);
+    json["traces"] = std::move(traces);
+
+    Json bends = Json::object();
+    put_int(bends, "total_count", bends_.totalCount);
+    put_int(bends, "90_degree_count", bends_.ninetyDegreeCount);
+    put_int(bends, "45_degree_count", bends_.fortyFiveDegreeCount);
+    put_int(bends, "other_angle_count", bends_.otherAngleCount);
+    json["bends"] = std::move(bends);
+
+    Json vias = Json::object();
+    put_int(vias, "total_count", vias_.totalCount);
+    put_int(vias, "through_hole_count", vias_.throughHoleCount);
+    put_int(vias, "blind_count", vias_.blindCount);
+    put_int(vias, "buried_count", vias_.buriedCount);
+    json["vias"] = std::move(vias);
+
+    // Java Double fields go through TwoDecimalDoubleAdapter (same "%.2f" text).
+    Json violations = Json::object();
+    put_int(violations, "total_count", clearanceViolations_.totalCount);
+    put_int(violations, "pre_existing_count", clearanceViolations_.preExistingCount);
+    put_int(violations, "router_introduced_count", clearanceViolations_.routerIntroducedCount);
+    put_float(violations, "total_violation_um", clearanceViolations_.totalViolationUm);
+    put_float(violations, "min_violation_um", clearanceViolations_.minViolationUm);
+    put_float(violations, "max_violation_um", clearanceViolations_.maxViolationUm);
+    put_float(violations, "avg_violation_um", clearanceViolations_.avgViolationUm);
+    json["clearance_violations"] = std::move(violations);
+
+    Json difficulty = Json::object();
+    put_int(difficulty, "pin_count", difficulty_.pinCount);
+    put_int(difficulty, "signal_layer_count", difficulty_.signalLayerCount);
+    put_int(difficulty, "complexity_c", difficulty_.complexityC);
+    put_float(difficulty, "difficulty_d", difficulty_.difficultyD);
+    put_float(difficulty, "board_area_cm2", difficulty_.boardAreaCm2);
+    json["difficulty"] = std::move(difficulty);
+
+    json["bounds"] = bounds_json(bounds_);
+
+    Json fanout = Json::object();
+    put_int(fanout, "total_smd_pins", fanout_.totalSmdPins);
+    put_int(fanout, "pins_to_escape", fanout_.pinsToEscape);
+    put_int(fanout, "escaped_count", fanout_.escapedCount);
+    json["fanout"] = std::move(fanout);
+    return json;
+}
+
+settings::Json BoardStatistics::bounds_json(const BoardStatisticsBounds& p_bounds)
+{
+    settings::Json bounds = settings::Json::object();
+    if (p_bounds.min_trace_length_mm)
+    {
+        put_float(bounds, "min_trace_length_mm", *p_bounds.min_trace_length_mm);
+    }
+    if (p_bounds.min_via_count)
+    {
+        put_int(bounds, "min_via_count", *p_bounds.min_via_count);
+    }
+    if (p_bounds.min_bend_count)
+    {
+        put_int(bounds, "min_bend_count", *p_bounds.min_bend_count);
+    }
+    return bounds;
+}
 
 BoardStatistics BoardStatistics::from_json(const settings::Json& p_json)
 {
@@ -421,6 +572,7 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
 
     // Board
     board_.boundingBox = bb.ur.to_float();
+    board_.boundingBoxLl = bb.ll.to_float();
     board_.size = geometry::planar::FloatPoint(
         static_cast<float>(std::abs(bb.ll.x - bb.ur.x)),
         static_cast<float>(std::abs(bb.ll.y - bb.ur.y))
@@ -451,13 +603,12 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
             items_.traceCount++;
         } else if (item_cast<board::Via>(curr_item) != nullptr) {
             items_.viaCount++;
-            items_.drillItemCount++;
         } else if (item_cast<board::ConductionArea>(curr_item) != nullptr) {
             items_.conductionAreaCount++;
         } else if (item_cast<board::Pin>(curr_item) != nullptr) {
             items_.pinCount++;
-            items_.drillItemCount++;
         } else if (item_cast<board::DrillItem>(curr_item) != nullptr) {
+            // Java else-if chain: only a DrillItem that is neither a Via nor a Pin.
             items_.drillItemCount++;
         } else if (dynamic_cast<board::ComponentOutline*>(curr_item) != nullptr) {
             items_.componentOutlineCount++;
@@ -701,6 +852,8 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
         };
         scale(board_.boundingBox.x);
         scale(board_.boundingBox.y);
+        scale(board_.boundingBoxLl.x);
+        scale(board_.boundingBoxLl.y);
         scale(board_.size.x);
         scale(board_.size.y);
         scale(traces_.totalLength);

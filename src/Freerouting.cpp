@@ -4,6 +4,7 @@
 #include "management/BoardLoader.h"
 #include "management/RoutingJobScheduler.h"
 #include "core/scoring/BenchmarkScoreCalculator.h"
+#include "core/RoutingResultManifest.h"
 #include "management/RoutingJobSchedulerActionThread.h"
 #include "datastructures/Stoppable.h"
 #include "board/RoutingBoard.h"
@@ -430,7 +431,27 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
                                         || routingJob->get_state() == core::RoutingJobState::TIMED_OUT))
         ? 0
         : 1;
+    write_cli_result_manifest_if_requested(globalSettings, *routingJob, output_written, globalSettings.cli_exit_code);
     return globalSettings.cli_exit_code == 0;
+}
+
+void Freerouting::write_cli_result_manifest_if_requested(const settings::GlobalSettings& globalSettings,
+                                                         const core::RoutingJob& routingJob, bool outputWritten,
+                                                         int exitCode)
+{
+    const std::optional<std::string>& path = routingJob.router_settings.result_json_path;
+    if (!path || path->find_first_not_of(" \t\n\r\f\v") == std::string::npos) {
+        return;
+    }
+    try {
+        // Java passes globalSettings.runtimeEnvironment.cpuScore (RuntimeEnvironment.measureCpuScore), which the
+        // C++ does not measure: cpu_score stays null and is left out of the manifest.
+        const core::RoutingResultManifest manifest = core::RoutingResultManifest::from_job(
+            routingJob, globalSettings.initial_input_file, outputWritten, exitCode, std::nullopt);
+        core::RoutingResultManifest::write(*path, manifest);
+    } catch (const std::exception&) {
+        logger::FRLogger::instance().error("Couldn't write routing result manifest to '" + *path + "'");
+    }
 }
 
 bool Freerouting::write_cli_output_if_available(settings::GlobalSettings& globalSettings,

@@ -27,6 +27,10 @@ private:
     /** Java writeCliOutputIfAvailable: the job's output and the extra "-do" files; true when any was written. */
     static bool write_cli_output_if_available(settings::GlobalSettings& globalSettings,
                                               const core::RoutingJob& routingJob);
+    /** Java writeCliResultManifestIfRequested: the --router.result_json manifest (RoutingResultManifest). */
+    static void write_cli_result_manifest_if_requested(const settings::GlobalSettings& globalSettings,
+                                                       const core::RoutingJob& routingJob, bool outputWritten,
+                                                       int exitCode);
     static void ShutdownApplication();
     static void print_help();
 

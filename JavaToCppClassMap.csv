@@ -158,7 +158,7 @@ core.library,Package,java/app/freerouting/core/library/Package.java,Package,src/
 core.library,Packages,java/app/freerouting/core/library/Packages.java,Packages,src/board/Package.h,ported,
 core.library,Padstack,java/app/freerouting/core/library/Padstack.java,Padstack,src/board/Padstack.h,ported,
 core.library,Padstacks,java/app/freerouting/core/library/Padstacks.java,Padstacks,src/board/Padstacks.h,ported,
-core.results,RoutingResultManifest,java/app/freerouting/core/results/RoutingResultManifest.java,,,pending,T704
+core.results,RoutingResultManifest,java/app/freerouting/core/results/RoutingResultManifest.java,RoutingResultManifest,src/core/RoutingResultManifest.h,ported,
 core.scoring,BenchmarkScoreCalculator,java/app/freerouting/core/scoring/BenchmarkScoreCalculator.java,BenchmarkScoreCalculator,src/core/scoring/BenchmarkScoreCalculator.h,ported,
 core.scoring,BoardScoreBreakdown,java/app/freerouting/core/scoring/BoardScoreBreakdown.java,BoardScoreBreakdown,src/core/scoring/BoardScoreBreakdown.h,ported,
 core.scoring,BoardStatistics,java/app/freerouting/core/scoring/BoardStatistics.java,BoardStatistics,src/core/scoring/BoardStatistics.h,ported,
