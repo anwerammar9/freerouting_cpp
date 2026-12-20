@@ -1,5 +1,5 @@
 # Java source for `MultiOutputGenerator.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/designforms/MultiOutputGenerator.h`, `src/designforms/MultiOutputGenerator.cpp`:
 
 ## `java/app/freerouting/io/MultiOutputGenerator.java`
 

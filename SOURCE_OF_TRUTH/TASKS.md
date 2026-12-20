@@ -1735,7 +1735,8 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     uses_deterministic_ordering. Replaced test files with minimal coverage of the surviving constants.
     Deleted src/settings/RouterScoringSettings.h (deprecated alias, no users) and src/core/LogicalPart.h
     (stale stub, superseded by board/LogicalPart.h). ctest 1109/1109.
-- [ ] T708 | deps: T202 | Additional `-do` output files (Java MultiOutputGenerator)
+- [x] T708 | deps: T202 | Additional `-do` output files (Java MultiOutputGenerator)
+  - result: done in T625d (MultiOutputGenerator, SES only like Java 2.1; anyWritten counts toward the exit code).
   - java: io/MultiOutputGenerator.java, io/FileFormat.java, Freerouting.java writeCliOutputIfAvailable 297-338
   - what: Java regenerates every `-do` file beyond the first through `MultiOutputGenerator` (`.ses`, `.dsn`, `.scr`,
     `.rules`, `.json`, `.drc`/`.drc.json`, `.frb`, `.kicad_pcb` — the formats missing a writer are skipped) and counts
@@ -1808,11 +1809,19 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     NumberFormat (grouping, HALF_EVEN on the exact value); FloatPoint::to_string is Java's "(x , y)" (was "(x,y)" with
     ostream digits) plus to_string(fraction_digits, padding). TextManager is its own lib freerouting_text (board uses
     it). Strings checked against JDK 25 + the 2.1 jar. 8 new gtests.
-- [ ] T625f | deps: T625c | printInfo of the 19 Printable classes (Item helpers printConnectableItemInfo etc., Trace, Via,
-  Pin, the areas and outlines, Component, Package, Padstack, LogicalPart, ClearanceViolation, Net, NetClass,
-  ClearanceMatrix, ViaInfo, ViaRule) + getHoverInfo
-  - done when: each prints what Java prints into a recording ItemInfoPrinter (oracle strings from the 2.1 jar).
-- [ ] T625d | deps: T625a | MultiOutputGenerator, BoardLoader, RoutingJobScheduler (CLI job path) as classes
+- [x] T625f | deps: T625c | printInfo of the 19 Printable classes — dropped (dead code in Java 2.1)
+  - result: in the 2.1 sources nothing calls printInfo / getHoverInfo (except ClearanceViolation.printInfo on its own
+    two items) and no class implements ItemInfoPrinter, the GUI included, so no Java run executes them. Porting needs
+    adapters across rules/board/drc (C++ Net has no board; ClearanceMatrix.Row is private and shaped differently;
+    Item.clearanceViolations lives in drc). The interface and PrintableShape stay (T625c). Reopen if a GUI or an
+    info printer is ever ported.
+- [~] T625d | deps: T625a | MultiOutputGenerator, BoardLoader, RoutingJobScheduler (CLI job path) as classes
+  - result (part 1): designforms/MultiOutputGenerator (SES only, as the 2.1 "headless baseline"; LinkedHashMap result)
+    and management/BoardLoader (format from the content, else the extension; KiCad JSON logs "not ported") with 8
+    gtests. Freerouting: the DRC path loads through BoardLoader; the extra "-do" files are written through
+    MultiOutputGenerator and count toward the exit code (closes T708). Checked against the 2.1 jar: same files and
+    bytes for `-do main.ses sub/extra.ses x.scr x.drc.json`, same exit codes when the main output cannot be written.
+  - left: RoutingJobScheduler (queue, priorities, the scheduler thread) — the CLI runs the job inline today.
 - [ ] T625e | deps: T625a | Refresh JavaToCppClassMap.csv from the audit; tools/class_map_check.py reads the `.md` files (java/ is gone)
 
 ## Phase 8 — Java-vs-C++ benchmark (Track D: T801-T805 can be built now against the Java jar only)

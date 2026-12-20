@@ -1,5 +1,5 @@
 # Java source for `BoardLoader.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/management/BoardLoader.h`, `src/management/BoardLoader.cpp`:
 
 ## `java/app/freerouting/management/BoardLoader.java`
 

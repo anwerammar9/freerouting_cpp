@@ -99,3 +99,16 @@
   `HeadlessBoardManager` implements it and gained Java `createBoard` (outline clearance class by name or the
   default net class AREA class, outline inserted first, then the four router-settings overrides).
 - `ThreadActionListener` interface; `HeadlessBoardManager::autorouter_listener` = Java `autorouterListener`.
+
+## T625d part 1: BoardLoader, MultiOutputGenerator (2026-12-20)
+
+- `management/BoardLoader::load_board_if_needed(job)`: Java `BoardLoader.loadBoardIfNeeded`. Java reads
+  `job.input` (BoardFileDetails, not ported: T709); C++ reads the job's input file and detects the format as
+  `RoutingJob.setInputFromFile` does (content first, extension as the fallback). Only DSN loads; KiCad design JSON
+  logs that its reader is not ported (io/kicad is out of scope). `Freerouting::InitializeDRC` uses it.
+- `designforms/MultiOutputGenerator`: the 2.1 "reduced" generator (SES only, via `SessionWriter`; blank design name
+  -> "design"). `Freerouting::InitializeCLI` writes each extra `-do` file through it (`.drc` / `.drc.json` map to
+  DRC_JSON, which it skips like Java), creates the parent directories, logs Java's "Successfully saved additional
+  output file" line, and counts a written file toward the exit code (Java `anyWritten`); a failed main SES no longer
+  returns before the extra files. Checked against the 2.1 jar (same files, bytes and exit codes).
+- T625f (printInfo) was dropped: dead code in Java 2.1 (no caller, no ItemInfoPrinter implementation).

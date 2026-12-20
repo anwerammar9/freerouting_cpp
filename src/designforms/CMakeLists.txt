@@ -2,6 +2,7 @@
 # Specctra DSN/SES file format parsing and writing
 
 add_library(freerouting_designforms STATIC
+    MultiOutputGenerator.cpp
     specctra/SessionWriter.cpp
     specctra/parser/AutorouteSettings.cpp
     specctra/parser/Circle.cpp

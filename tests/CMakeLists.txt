@@ -643,6 +643,26 @@ if(BUILD_TESTS)
     target_compile_definitions(HeadlessBoardManager_test PRIVATE FREEROUTING_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
     gtest_discover_tests(HeadlessBoardManager_test)
 
+    add_executable(BoardLoader_test ${CMAKE_SOURCE_DIR}/src/management/BoardLoader_test.cpp)
+    target_include_directories(BoardLoader_test PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(BoardLoader_test PRIVATE
+        freerouting_management
+        $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_scoring,freerouting_drc,freerouting_interactive,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
+        GTest::gtest_main
+    )
+    target_compile_definitions(BoardLoader_test PRIVATE FREEROUTING_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+    gtest_discover_tests(BoardLoader_test)
+
+    add_executable(MultiOutputGenerator_test ${CMAKE_SOURCE_DIR}/src/designforms/MultiOutputGenerator_test.cpp)
+    target_include_directories(MultiOutputGenerator_test PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(MultiOutputGenerator_test PRIVATE
+        freerouting_management
+        $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_scoring,freerouting_drc,freerouting_interactive,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
+        GTest::gtest_main
+    )
+    target_compile_definitions(MultiOutputGenerator_test PRIVATE FREEROUTING_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+    gtest_discover_tests(MultiOutputGenerator_test)
+
     # ---- management: job timeout monitor (Java RoutingJobSchedulerActionThread) ----
     add_executable(RoutingJobSchedulerActionThread_test
         ${CMAKE_SOURCE_DIR}/src/management/RoutingJobSchedulerActionThread_test.cpp)

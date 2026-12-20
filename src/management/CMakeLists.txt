@@ -1,6 +1,7 @@
 # Management package CMakeLists
 
 add_library(freerouting_management STATIC
+    BoardLoader.cpp
     HeadlessBoardManager.cpp
     RoutingJobSchedulerActionThread.cpp
     SessionManager.cpp
