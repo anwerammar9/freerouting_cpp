@@ -1,5 +1,5 @@
 # Java source for `BoardManager.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/management/BoardManager.h`:
 
 ## `java/app/freerouting/management/BoardManager.java`
 

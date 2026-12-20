@@ -21,6 +21,7 @@
 #include "designforms/specctra/SessionWriter.h"
 #include "settings/AppPaths.h"
 #include "settings/sources/DefaultSettings.h"
+#include "debug/DebugControl.h"
 
 #include <iostream>
 #include <fstream>
@@ -307,6 +308,8 @@ int Freerouting::main(const std::vector<std::string>& args)
 
     // Apply command line arguments to settings
     globalSettings->apply_command_line_arguments(args);
+    // Java DebugControl reads Freerouting.globalSettings.debugSettings on every check.
+    debug::DebugControl::instance().set_settings(&globalSettings->debug_settings);
 
     // Handle help option
     if (globalSettings->show_help_option) {
@@ -653,6 +656,7 @@ bool Freerouting::InitializeDRC(settings::GlobalSettings& globalSettings)
 void Freerouting::ShutdownApplication()
 {
     // Application is shutting down
+    debug::DebugControl::instance().set_settings(nullptr);
 }
 
 int Freerouting::dump_board_counts(const std::vector<std::string>& args)

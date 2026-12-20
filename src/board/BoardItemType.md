@@ -1,5 +1,5 @@
 # Java source for `BoardItemType.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/board/BoardItemType.h`:
 
 ## `java/app/freerouting/board/model/items/BoardItemType.java`
 

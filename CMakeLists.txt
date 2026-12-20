@@ -56,6 +56,7 @@ add_subdirectory(src/drc)
 add_subdirectory(src/interactive)
 add_subdirectory(src/autoroute)
 add_subdirectory(src/settings)
+add_subdirectory(src/debug)
 add_subdirectory(src/constants)
 add_subdirectory(src/management)
 
@@ -68,7 +69,7 @@ add_subdirectory(src/designforms)
 add_executable(freerouting src/main.cpp src/Freerouting.cpp)
 
 target_link_libraries(freerouting PRIVATE
-    $<LINK_GROUP:RESCAN,freerouting_management,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_interactive,freerouting_autoroute,freerouting_scoring,freerouting_drc,freerouting_geometry,freerouting_rules,freerouting_datastructures,freerouting_logger,freerouting_core,freerouting_constants>
+    $<LINK_GROUP:RESCAN,freerouting_management,freerouting_designforms,freerouting_debug,freerouting_settings,freerouting_board,freerouting_interactive,freerouting_autoroute,freerouting_scoring,freerouting_drc,freerouting_geometry,freerouting_rules,freerouting_datastructures,freerouting_logger,freerouting_core,freerouting_constants>
     Threads::Threads
 )
 

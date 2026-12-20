@@ -1,5 +1,5 @@
 # Java source for `TraceEvent.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/logger/TraceEvent.h`:
 
 ## `java/app/freerouting/logger/TraceEvent.java`
 

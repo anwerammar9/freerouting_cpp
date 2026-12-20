@@ -179,7 +179,7 @@ java/app/freerouting/datastructures/Signum.java	src/datastructures/Signum.md
 java/app/freerouting/datastructures/Stoppable.java	src/datastructures/Stoppable.md
 java/app/freerouting/datastructures/TimeLimit.java	src/datastructures/TimeLimit.md
 java/app/freerouting/datastructures/UndoableObjects.java	src/datastructures/UndoableObjects.md
-java/app/freerouting/debug/DebugControl.java	src/DebugControl.md
+java/app/freerouting/debug/DebugControl.java	src/debug/DebugControl.md
 java/app/freerouting/drc/AirLine.java	src/interactive/RatsNest.md
 java/app/freerouting/drc/ClearanceViolation.java	src/drc/ClearanceViolation.md
 java/app/freerouting/drc/DesignRulesChecker.java	src/drc/DesignRulesChecker.md

@@ -1795,9 +1795,13 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     autoroute/AutorouteDiagnostic; logger/TraceEvent.h + TraceEventListener.h; management/BoardManager.h
     (HeadlessBoardManager implements it, new create_board) + ThreadActionListener.h. 13 gtests in 8 files (they replace
     the 8 tests of the 1.x generator pair).
-- [ ] T625b | deps: T625a | DebugControl + FRLogger trace events (isInterested/check, publishTraceEvent to listeners)
+- [x] T625b | deps: T625a | DebugControl + FRLogger trace events (isInterested/check, publishTraceEvent to listeners)
   - java: debug/DebugControl.java, logger/FRLogger.java 400-490
   - done when: FRLogger.trace(method, operation, message, items, points) filters and publishes like Java; gtests.
+  - result: src/debug/DebugControl (lib freerouting_debug, set_settings from Freerouting::main); FRLogger reaches it via
+    logger::TraceDebugHook, trace() returns bool and publishes to add/remove_trace_event_listener; FR_TRACE also runs
+    while single stepping/delay is on (duplicate macro removed). 9 new gtests. The 10 classes ported in T625a/b had
+    "not ported yet" `.md` headers: they now name their C++ files.
 - [ ] T625c | deps: T625a | ItemInfoPrinter + PrintableShape (item info printing; Item/Component printInfo)
 - [ ] T625d | deps: T625a | MultiOutputGenerator, BoardLoader, RoutingJobScheduler (CLI job path) as classes
 - [ ] T625e | deps: T625a | Refresh JavaToCppClassMap.csv from the audit; tools/class_map_check.py reads the `.md` files (java/ is gone)

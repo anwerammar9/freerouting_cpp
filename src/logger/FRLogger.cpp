@@ -86,10 +86,10 @@ void FRLogger::log(LogLevel level, std::string_view msg)
     entry.message = msg;
 
     // Console output
-    std::printf("[%s] %s: %s\n",
+    std::printf("[%s] %s: %.*s\n",
         get_timestamp().c_str(),
         level_to_string(level).c_str(),
-        msg.data());
+        static_cast<int>(msg.size()), msg.data());
 
     // Store entry
     std::lock_guard<std::mutex> lock(entries_mutex_);
@@ -101,29 +101,61 @@ void FRLogger::trace(std::string_view msg)
     log(LogLevel::Trace, msg);
 }
 
-void FRLogger::trace(std::string_view method, std::string_view operation, std::string_view message,
-                     std::string_view impacted_items)
+bool FRLogger::trace(std::string_view method, std::string_view operation, std::string_view message,
+                     std::string_view impacted_items, const TraceEvent::Points& impacted_points)
 {
-    if (!enabled_.load() || log_level_.load() > LogLevel::Trace)
+    TraceDebugHook* hook = trace_debug_hook_.load();
+    if (enabled_.load() && log_level_.load() <= LogLevel::Trace && granular_trace_enabled_.load()
+        && (impacted_items.empty() || hook == nullptr || hook->is_interested(impacted_items)))
     {
-        return;
+        std::string formatted;
+        formatted.reserve(128);
+        formatted += "[";
+        formatted += method;
+        formatted += "] [";
+        formatted += operation;
+        formatted += "] ";
+        formatted += message;
+        formatted += ": ";
+        formatted += impacted_items;
+        log(LogLevel::Trace, formatted);
     }
-    if (!granular_trace_enabled_.load())
+
+    const bool was_interesting_trace_event = hook != nullptr && hook->check(operation, impacted_items);
+    if (was_interesting_trace_event)
     {
-        return;
+        std::vector<TraceEventListener*> listeners;
+        {
+            std::lock_guard<std::mutex> guard(trace_event_listeners_mutex_);
+            listeners = trace_event_listeners_;
+        }
+        if (!listeners.empty())
+        {
+            const TraceEvent event(std::string(method), std::string(operation), std::string(message),
+                                   std::string(impacted_items), impacted_points, std::chrono::system_clock::now());
+            for (TraceEventListener* listener : listeners)
+            {
+                listener->on_trace_event(event);
+            }
+        }
     }
-    // Simple filtering - for now, always log if enabled; DebugControl not implemented in C++
-    std::string formatted;
-    formatted.reserve(128);
-    formatted += "[";
-    formatted += method;
-    formatted += "] [";
-    formatted += operation;
-    formatted += "] ";
-    formatted += message;
-    formatted += ": ";
-    formatted += impacted_items;
-    log(LogLevel::Trace, formatted);
+    return was_interesting_trace_event;
+}
+
+void FRLogger::add_trace_event_listener(TraceEventListener* p_listener)
+{
+    std::lock_guard<std::mutex> guard(trace_event_listeners_mutex_);
+    trace_event_listeners_.push_back(p_listener);
+}
+
+void FRLogger::remove_trace_event_listener(TraceEventListener* p_listener)
+{
+    std::lock_guard<std::mutex> guard(trace_event_listeners_mutex_);
+    auto it = std::find(trace_event_listeners_.begin(), trace_event_listeners_.end(), p_listener);
+    if (it != trace_event_listeners_.end())
+    {
+        trace_event_listeners_.erase(it);
+    }
 }
 
 void FRLogger::set_granular_trace_enabled(bool enabled)

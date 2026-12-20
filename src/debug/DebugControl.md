@@ -1,5 +1,5 @@
 # Java source for `DebugControl.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/debug/DebugControl.h`, `src/debug/DebugControl.cpp`:
 
 ## `java/app/freerouting/debug/DebugControl.java`
 

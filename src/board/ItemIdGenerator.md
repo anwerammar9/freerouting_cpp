@@ -1,5 +1,5 @@
 # Java source for `ItemIdGenerator.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/board/ItemIdGenerator.h`, `src/board/ItemIdGenerator.cpp`:
 
 ## `java/app/freerouting/board/actions/ItemIdGenerator.java`
 

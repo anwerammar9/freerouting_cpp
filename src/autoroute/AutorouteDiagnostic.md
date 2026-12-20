@@ -1,5 +1,5 @@
 # Java source for `AutorouteDiagnostic.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/autoroute/AutorouteDiagnostic.h`, `src/autoroute/AutorouteDiagnostic.cpp`:
 
 ## `java/app/freerouting/autoroute/AutorouteDiagnostic.java`
 

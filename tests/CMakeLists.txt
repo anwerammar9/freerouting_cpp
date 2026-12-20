@@ -429,6 +429,11 @@ if(BUILD_TESTS)
     )
     gtest_discover_tests(FRLogger_test)
 
+    add_executable(DebugControl_test ${CMAKE_SOURCE_DIR}/src/debug/DebugControl_test.cpp)
+    target_include_directories(DebugControl_test PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(DebugControl_test PRIVATE freerouting_debug GTest::gtest_main)
+    gtest_discover_tests(DebugControl_test)
+
     add_executable(TraceEvent_test
         ${CMAKE_SOURCE_DIR}/src/logger/TraceEvent_test.cpp
     )

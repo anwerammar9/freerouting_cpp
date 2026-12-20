@@ -14,8 +14,25 @@
 #include <unordered_map>
 #include <vector>
 
+#include "logger/TraceEventListener.h"
+
 namespace freerouting {
 namespace logger {
+
+/**
+ * C++ only: what FRLogger.trace(method, operation, ...) asks of debug.DebugControl (Java calls
+ * DebugControl.getInstance() directly; the debug library sits above the logger, so it registers
+ * itself here instead).
+ */
+class TraceDebugHook
+{
+public:
+    virtual ~TraceDebugHook() = default;
+    /** Java DebugControl.isInterested(impactedItems). */
+    virtual bool is_interested(std::string_view p_impacted_items) const = 0;
+    /** Java DebugControl.check(operation, impactedItems). */
+    virtual bool check(std::string_view p_operation, std::string_view p_impacted_items) = 0;
+};
 
 enum class LogLevel
 {
@@ -46,8 +63,28 @@ public:
     void enable_logging();
 
     void trace(std::string_view msg);
-    void trace(std::string_view method, std::string_view operation, std::string_view message,
-               std::string_view impacted_items);
+    /**
+     * Java trace(method, operation, message, impactedItems, impactedPoints): writes
+     * "[method] [operation] message: items" when granular tracing is on and the items are empty or
+     * interest DebugControl, then asks DebugControl.check and hands an interesting event to the
+     * trace event listeners. Returns whether the event was interesting.
+     */
+    bool trace(std::string_view method, std::string_view operation, std::string_view message,
+               std::string_view impacted_items, const TraceEvent::Points& impacted_points = {});
+
+    /** Java addTraceEventListener. The listener is not owned. */
+    void add_trace_event_listener(TraceEventListener* p_listener);
+    /** Java removeTraceEventListener (removes the first registration, like List.remove). */
+    void remove_trace_event_listener(TraceEventListener* p_listener);
+
+    /** C++ only: the DebugControl that trace() consults (nullptr: none, check() is false). */
+    void set_trace_debug_hook(TraceDebugHook* p_hook) { trace_debug_hook_.store(p_hook); }
+    /**
+     * C++ only: true while DebugControl.check can return true (single stepping or a delay). FR_TRACE
+     * then calls trace() even when TRACE output is off, as Java always does.
+     */
+    void set_debug_checks_active(bool p_active) { debug_checks_active_.store(p_active); }
+    bool debug_checks_active() const { return debug_checks_active_.load(std::memory_order_relaxed); }
     void debug(std::string_view msg);
     void info(std::string_view msg);
     void warn(std::string_view msg);
@@ -97,6 +134,12 @@ private:
 
     std::vector<LogEntry> entries_;
     mutable std::mutex entries_mutex_;
+
+    std::atomic<TraceDebugHook*> trace_debug_hook_{nullptr};
+    std::atomic<bool> debug_checks_active_{false};
+    // Java CopyOnWriteArrayList: trace() publishes to a copy taken under the mutex.
+    std::vector<TraceEventListener*> trace_event_listeners_;
+    mutable std::mutex trace_event_listeners_mutex_;
 };
 
 } // namespace logger
@@ -105,29 +148,20 @@ private:
 // Convenience macros
 #define FR_LOG_TRACE(msg) freerouting::logger::FRLogger::instance().trace(msg)
 
-// trace() whose arguments are only evaluated when TRACE logging is on (T610b: the maze search built ~100 million
-// message strings per board that nobody wrote). The arguments must not have side effects.
-#define FR_TRACE(...)                                                                                                  \
-    do                                                                                                                 \
-    {                                                                                                                  \
-        auto& fr_trace_logger_ = freerouting::logger::FRLogger::instance();                                           \
-        if (fr_trace_logger_.is_trace_enabled())                                                                       \
-        {                                                                                                              \
-            fr_trace_logger_.trace(__VA_ARGS__);                                                                       \
-        }                                                                                                              \
-    } while (0)
 #define FR_LOG_DEBUG(msg) freerouting::logger::FRLogger::instance().debug(msg)
 #define FR_LOG_INFO(msg) freerouting::logger::FRLogger::instance().info(msg)
 #define FR_LOG_WARN(msg) freerouting::logger::FRLogger::instance().warn(msg)
 #define FR_LOG_ERROR(msg) freerouting::logger::FRLogger::instance().error(msg)
 
 // trace(...) whose arguments (usually a concatenated message) are only evaluated when trace
-// output is on: the routing loops trace a lot, and building the strings cost ~5 % of the run time.
+// output is on or DebugControl can act on the event: the routing loops trace a lot, and building
+// the strings cost ~5 % of the run time (T610b). The arguments must not have side effects.
 #define FR_TRACE(...)                                                                    \
     do                                                                                   \
     {                                                                                    \
-        if (::freerouting::logger::FRLogger::instance().trace_enabled())                 \
-            ::freerouting::logger::FRLogger::instance().trace(__VA_ARGS__);              \
+        auto& fr_trace_logger_ = ::freerouting::logger::FRLogger::instance();            \
+        if (fr_trace_logger_.trace_enabled() || fr_trace_logger_.debug_checks_active())  \
+            fr_trace_logger_.trace(__VA_ARGS__);                                         \
     } while (0)
 
 #define FR_TRACE_ENTRY(id) freerouting::logger::FRLogger::instance().trace_entry(id)

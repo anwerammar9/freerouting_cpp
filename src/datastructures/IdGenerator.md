@@ -1,5 +1,5 @@
 # Java source for `IdGenerator.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/datastructures/IdGenerator.h`:
 
 ## `java/app/freerouting/datastructures/IdGenerator.java`
 

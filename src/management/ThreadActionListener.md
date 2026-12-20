@@ -1,5 +1,5 @@
 # Java source for `ThreadActionListener.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/management/ThreadActionListener.h`:
 
 ## `java/app/freerouting/management/jobs/ThreadActionListener.java`
 

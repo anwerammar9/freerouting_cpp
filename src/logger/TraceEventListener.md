@@ -1,5 +1,5 @@
 # Java source for `TraceEventListener.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/logger/TraceEventListener.h`:
 
 ## `java/app/freerouting/logger/TraceEventListener.java`
 

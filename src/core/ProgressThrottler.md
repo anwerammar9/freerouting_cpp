@@ -1,5 +1,5 @@
 # Java source for `ProgressThrottler.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/core/ProgressThrottler.h`, `src/core/ProgressThrottler.cpp`:
 
 ## `java/app/freerouting/core/ProgressThrottler.java`
 
