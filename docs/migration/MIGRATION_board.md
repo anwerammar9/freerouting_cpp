@@ -528,3 +528,21 @@ undo stack). The C++ owner rule, by site:
   `BasicBoard` gets its item ids from an `ItemIdGenerator` (Java `communication.idGenerator`); the deep copy copies
   the generator (Java serializes Communication). No route changes: ids never come near MAX_ID.
 - `Item::get_board_item_type()` = Java `getBoardItemType()` (instanceof order; `BoardItemType.h`).
+
+## T625c: ItemInfoPrinter, PrintableShape (2026-12-20)
+
+- `ItemInfoPrinter.h`: header-only port of `board/actions/ItemInfoPrinter.java` with the nested
+  `Printable`. Header-only on purpose: the rules classes (Net, NetClass, ViaInfo, ...) implement
+  `Printable` too (T625f) and sit below the board library. An extra `append(const char*)` keeps a
+  string literal from binding to `append(double)` / the bool conversion.
+- `PrintableShape` (Circle, Rectangle, Polygon). Java's `TextManager(getClass(), locale).getText(key)`
+  returns the key in the 2.1 headless jar (no resource bundles in it); the C++ TextManager does the same.
+  Java's Circle has no separator between the center and the radius text ("center =(1.5 , 2)radius = 0.1");
+  kept.
+- `FloatPoint::to_string()` is now Java `toString(Locale.ENGLISH)`: "(1,234.5679 , -0.5)". The old C++
+  "(x,y)" with ostream's 6 significant digits matched no Java form. New `to_string(fraction_digits, padding)`.
+  The helper is `datastructures::java_number_format(value, min, max)`: Java English `NumberFormat`
+  (grouping, HALF_EVEN rounding of the exact binary value through printf, "-0", "NaN", "∞").
+- TextManager.cpp moved out of `freerouting_management` into the new `freerouting_text` library (no link
+  dependencies), which `freerouting_board` and `freerouting_management` link.
+- Oracle: JDK 25 `NumberFormat.getInstance(Locale.ENGLISH)` and the 2.1 jar's `PrintableShape` / `FloatPoint`.

@@ -21,4 +21,12 @@ std::string java_double_to_string(double p_value);
  */
 std::string java_float_to_string(float p_value);
 
+/**
+ * Formats a double like java.text.NumberFormat.getInstance(Locale.ENGLISH) with the given
+ * minimum and maximum fraction digits: "," grouping by three, HALF_EVEN rounding on the exact
+ * binary value, "-" kept when a negative value rounds to zero ("-0"), "NaN", "\u221E" ("∞").
+ * Used by FloatPoint.toString(Locale) and the PrintableShape texts.
+ */
+std::string java_number_format(double p_value, int p_min_fraction_digits, int p_max_fraction_digits);
+
 } // namespace freerouting::datastructures

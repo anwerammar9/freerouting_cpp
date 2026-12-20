@@ -1802,7 +1802,16 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     logger::TraceDebugHook, trace() returns bool and publishes to add/remove_trace_event_listener; FR_TRACE also runs
     while single stepping/delay is on (duplicate macro removed). 9 new gtests. The 10 classes ported in T625a/b had
     "not ported yet" `.md` headers: they now name their C++ files.
-- [ ] T625c | deps: T625a | ItemInfoPrinter + PrintableShape (item info printing; Item/Component printInfo)
+- [x] T625c | deps: T625a | ItemInfoPrinter + PrintableShape (item info printing; Item/Component printInfo)
+  - result: board/ItemInfoPrinter.h (header-only interface + Printable), board/PrintableShape (Circle/Rectangle/Polygon,
+    texts = the TextManager keys, as the 2.1 jar has no bundles). datastructures::java_number_format = English
+    NumberFormat (grouping, HALF_EVEN on the exact value); FloatPoint::to_string is Java's "(x , y)" (was "(x,y)" with
+    ostream digits) plus to_string(fraction_digits, padding). TextManager is its own lib freerouting_text (board uses
+    it). Strings checked against JDK 25 + the 2.1 jar. 8 new gtests.
+- [ ] T625f | deps: T625c | printInfo of the 19 Printable classes (Item helpers printConnectableItemInfo etc., Trace, Via,
+  Pin, the areas and outlines, Component, Package, Padstack, LogicalPart, ClearanceViolation, Net, NetClass,
+  ClearanceMatrix, ViaInfo, ViaRule) + getHoverInfo
+  - done when: each prints what Java prints into a recording ItemInfoPrinter (oracle strings from the 2.1 jar).
 - [ ] T625d | deps: T625a | MultiOutputGenerator, BoardLoader, RoutingJobScheduler (CLI job path) as classes
 - [ ] T625e | deps: T625a | Refresh JavaToCppClassMap.csv from the audit; tools/class_map_check.py reads the `.md` files (java/ is gone)
 

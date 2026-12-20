@@ -1,5 +1,5 @@
 # Java source for `PrintableShape.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/board/PrintableShape.h`, `src/board/PrintableShape.cpp`:
 
 ## `java/app/freerouting/board/model/items/PrintableShape.java`
 

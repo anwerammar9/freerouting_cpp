@@ -197,6 +197,8 @@ if(BUILD_TESTS)
     # ---- gtest-based companion tests for compiled board classes ----
     set(BOARD_TEST_SOURCES
         ${CMAKE_SOURCE_DIR}/src/board/ItemIdGenerator_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/board/ItemInfoPrinter_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/board/PrintableShape_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ItemSelectionFilter_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ObstacleArea_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ObstacleAreaSubclass_test.cpp

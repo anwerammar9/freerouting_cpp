@@ -1,3 +1,4 @@
+#include "datastructures/JavaFormat.h"
 #include "geometry/planar/Point.h"
 #include "geometry/planar/IntBox.h"
 #include "geometry/planar/IntOctagon.h"
@@ -440,9 +441,22 @@ int FloatPoint::compare_y(const Point& p_other) const
 
 std::string FloatPoint::to_string() const
 {
-    std::ostringstream ss;
-    ss << "(" << x << "," << y << ")";
-    return ss.str();
+    return "(" + datastructures::java_number_format(x, 0, 4) + " , " + datastructures::java_number_format(y, 0, 4)
+           + ")";
+}
+
+std::string FloatPoint::to_string(int p_fraction_digits, int p_padding) const
+{
+    // Java String.format("%" + padding + "s", ...): right-aligned in p_padding characters.
+    const auto pad = [p_padding](std::string p_text) {
+        if (static_cast<int>(p_text.size()) < p_padding)
+        {
+            p_text.insert(0, static_cast<std::size_t>(p_padding) - p_text.size(), ' ');
+        }
+        return p_text;
+    };
+    return "X " + pad(datastructures::java_number_format(x, p_fraction_digits, p_fraction_digits)) + "   Y "
+           + pad(datastructures::java_number_format(-y, p_fraction_digits, p_fraction_digits));
 }
 
 double FloatPoint::distance_square(const FloatPoint& p_other) const

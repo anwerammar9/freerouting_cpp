@@ -63,5 +63,41 @@ TEST(JavaFormatTest, FloatScientificNotation)
     EXPECT_EQ("1.0E10", java_float_to_string(1.0e10f));
 }
 
+// java.text.NumberFormat.getInstance(Locale.ENGLISH), JDK 25 (T625c oracle).
+TEST(JavaFormatTest, NumberFormatEnglishMaxFourFractionDigits)
+{
+    const auto nf4 = [](double p_value) { return java_number_format(p_value, 0, 4); };
+    EXPECT_EQ("0", nf4(0.0));
+    EXPECT_EQ("-0", nf4(-0.0));
+    EXPECT_EQ("1", nf4(1.0));
+    EXPECT_EQ("-1.5", nf4(-1.5));
+    EXPECT_EQ("0.0312", nf4(0.03125)); // exact tie: HALF_EVEN
+    EXPECT_EQ("0.0001", nf4(0.00015)); // the double is just below the tie
+    EXPECT_EQ("0.0003", nf4(0.00025)); // the double is just above the tie
+    EXPECT_EQ("1,234,567.8912", nf4(1234567.891234));
+    EXPECT_EQ("-9,876.5432", nf4(-9876.54321));
+    EXPECT_EQ("0", nf4(1e-9));
+    EXPECT_EQ("-0", nf4(-1e-9));
+    EXPECT_EQ("123.4567", nf4(123.45675));
+    EXPECT_EQ("100,000,000,000,000,000,000", nf4(1e20));
+    EXPECT_EQ("NaN", nf4(std::numeric_limits<double>::quiet_NaN()));
+    EXPECT_EQ("\u221E", nf4(std::numeric_limits<double>::infinity()));
+    EXPECT_EQ("-\u221E", nf4(-std::numeric_limits<double>::infinity()));
+    EXPECT_EQ("0.1", nf4(static_cast<float>(0.1)));
+}
+
+TEST(JavaFormatTest, NumberFormatEnglishFixedTwoFractionDigits)
+{
+    const auto nf2 = [](double p_value) { return java_number_format(p_value, 2, 2); };
+    EXPECT_EQ("0.00", nf2(0.0));
+    EXPECT_EQ("-0.00", nf2(-0.0));
+    EXPECT_EQ("-1.50", nf2(-1.5));
+    EXPECT_EQ("0.03", nf2(0.03125));
+    EXPECT_EQ("1,234,567.89", nf2(1234567.891234));
+    EXPECT_EQ("123.46", nf2(123.45675));
+    EXPECT_EQ("100,000,000,000,000,000,000.00", nf2(1e20));
+    EXPECT_EQ("-0.00", nf2(-1e-9));
+}
+
 } // namespace
 } // namespace freerouting::datastructures

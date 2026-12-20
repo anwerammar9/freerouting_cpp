@@ -198,6 +198,14 @@ TEST(JavaDoubleToIntTest, SaturatesLikeAJavaIntCast)
     EXPECT_EQ(java_double_to_int(NAN), 0);
 }
 
+// Java FloatPoint.toString() / toString(Locale, fractionDigits, padding) (T625c oracle, 2.1 jar).
+TEST(FloatPointTest, ToStringMatchesJava)
+{
+    EXPECT_EQ(FloatPoint(1234.56789, -0.5).to_string(), "(1,234.5679 , -0.5)");
+    EXPECT_EQ(FloatPoint(0, 0).to_string(), "(0 , 0)");
+    EXPECT_EQ(FloatPoint(1234.5, -7).to_string(2, 10), "X   1,234.50   Y       7.00");
+}
+
 } // namespace
 } // namespace planar
 } // namespace geometry

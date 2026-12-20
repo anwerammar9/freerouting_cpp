@@ -166,7 +166,13 @@ public:
     std::unique_ptr<Point> perpendicular_projection(const Line& p_line) const override;
     int compare_x(const Point& p_other) const override;
     int compare_y(const Point& p_other) const override;
+    /** Java toString() = toString(Locale.ENGLISH): "(x , y)", NumberFormat with at most 4 fraction digits. */
     std::string to_string() const override;
+    /**
+     * Java toString(Locale, fractionDigits, padding): "X " + x + "   Y " + (-y), each with exactly
+     * p_fraction_digits fraction digits and left-padded to p_padding characters.
+     */
+    std::string to_string(int p_fraction_digits, int p_padding) const;
 
     double distance_square(const FloatPoint& p_other) const;
     double distance(const FloatPoint& p_other) const;

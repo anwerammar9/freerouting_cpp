@@ -1,8 +1,11 @@
 #include "datastructures/JavaFormat.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <string>
 
 namespace freerouting::datastructures {
 
@@ -107,6 +110,55 @@ std::string java_double_to_string(double p_value)
 std::string java_float_to_string(float p_value)
 {
     return format_java_number<float>(p_value);
+}
+
+std::string java_number_format(double p_value, int p_min_fraction_digits, int p_max_fraction_digits)
+{
+    if (std::isnan(p_value))
+    {
+        return "NaN";
+    }
+    const bool negative = std::signbit(p_value);
+    if (std::isinf(p_value))
+    {
+        return negative ? "-\u221E" : "\u221E";
+    }
+    // printf rounds the exact binary value to nearest, ties to even: DecimalFormat's HALF_EVEN.
+    const int max_fraction = std::max(p_max_fraction_digits, 0);
+    const int min_fraction = std::clamp(p_min_fraction_digits, 0, max_fraction);
+    const int length = std::snprintf(nullptr, 0, "%.*f", max_fraction, std::fabs(p_value));
+    std::string digits(static_cast<std::size_t>(length) + 1, '\0');
+    std::snprintf(digits.data(), digits.size(), "%.*f", max_fraction, std::fabs(p_value));
+    digits.resize(static_cast<std::size_t>(length));
+
+    std::string integer_part = digits;
+    std::string fraction_part;
+    const std::size_t point = digits.find('.');
+    if (point != std::string::npos)
+    {
+        integer_part = digits.substr(0, point);
+        fraction_part = digits.substr(point + 1);
+    }
+    while (static_cast<int>(fraction_part.size()) > min_fraction && fraction_part.back() == '0')
+    {
+        fraction_part.pop_back();
+    }
+
+    std::string result = negative ? "-" : "";
+    for (std::size_t i = 0; i < integer_part.size(); ++i)
+    {
+        if (i > 0 && (integer_part.size() - i) % 3 == 0)
+        {
+            result += ',';
+        }
+        result += integer_part[i];
+    }
+    if (!fraction_part.empty())
+    {
+        result += '.';
+        result += fraction_part;
+    }
+    return result;
 }
 
 } // namespace freerouting::datastructures

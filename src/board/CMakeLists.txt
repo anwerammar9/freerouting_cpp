@@ -2,6 +2,7 @@
 
 add_library(freerouting_board STATIC
     Layer.cpp
+    PrintableShape.cpp
     LayerStructure.cpp
     BasicBoard.cpp
     Component.cpp
@@ -50,4 +51,4 @@ add_library(freerouting_board STATIC
     PullTightAlgoAnyAngle.cpp
 )
 
-target_link_libraries(freerouting_board PUBLIC freerouting_core freerouting_rules freerouting_geometry)
+target_link_libraries(freerouting_board PUBLIC freerouting_core freerouting_rules freerouting_geometry freerouting_text)
