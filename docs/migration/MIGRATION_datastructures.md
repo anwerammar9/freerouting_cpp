@@ -63,3 +63,8 @@ T610b: `ShapeTree::TreeNode::is_leaf` (set by the `Leaf` constructor) replaces `
 `MinAreaTree::overlaps`, which also tests octagon nodes against an octagon query directly (`typeid`, same result as
 `RegularTileShape::intersects`). New `MinAreaTree_test.cpp`: overlaps vs a brute-force scan, octagon and box queries,
 result in Leaf.compareTo order.
+
+## T625a: IdGenerator (2026-12-20)
+
+- `IdGenerator` (interface `new_id` / `max_generated_id`) replaces the 1.x `IdentificationNumberGenerator`; the
+  unused C++-only atomic implementation was dropped.

@@ -6,6 +6,7 @@ set(CORE_SOURCES
     RoutingJob.cpp
     RoutingStage.cpp
     StopRequestState.cpp
+    ProgressThrottler.cpp
     Session.cpp
 )
 

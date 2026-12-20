@@ -110,6 +110,7 @@ if(BUILD_TESTS)
         ${CMAKE_SOURCE_DIR}/src/autoroute/BatchOptimizer_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/BoardHistory_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/AutorouteAirlineCalculator_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/autoroute/AutorouteDiagnostic_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/AutorouteAttemptState_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/AutorouteEngine_test.cpp
         ${CMAKE_SOURCE_DIR}/src/autoroute/AutoroutePassRunner_test.cpp
@@ -195,7 +196,7 @@ if(BUILD_TESTS)
 
     # ---- gtest-based companion tests for compiled board classes ----
     set(BOARD_TEST_SOURCES
-        ${CMAKE_SOURCE_DIR}/src/board/ItemIdentificationNumberGenerator_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/board/ItemIdGenerator_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ItemSelectionFilter_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ObstacleArea_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ObstacleAreaSubclass_test.cpp
@@ -226,6 +227,7 @@ if(BUILD_TESTS)
         ${CMAKE_SOURCE_DIR}/src/board/RoutingBoard_ownership_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/Item_order_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ItemIsRoutable_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/board/BoardItemType_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/Padstack_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/Via_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/NormalContactsCache_test.cpp
@@ -427,6 +429,19 @@ if(BUILD_TESTS)
     )
     gtest_discover_tests(FRLogger_test)
 
+    add_executable(TraceEvent_test
+        ${CMAKE_SOURCE_DIR}/src/logger/TraceEvent_test.cpp
+    )
+    target_include_directories(TraceEvent_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/src
+    )
+    target_link_libraries(TraceEvent_test PRIVATE
+        $<LINK_GROUP:RESCAN,freerouting_logger,freerouting_geometry,freerouting_datastructures,freerouting_core>
+        GTest::gtest_main
+    )
+    gtest_discover_tests(TraceEvent_test)
+
     add_executable(JavaFormat_test
         ${CMAKE_SOURCE_DIR}/src/datastructures/JavaFormat_test.cpp
     )
@@ -506,18 +521,18 @@ if(BUILD_TESTS)
     )
     gtest_discover_tests(PlanarDelaunayTriangulation_test)
 
-    add_executable(IdentificationNumberGenerator_test
-        ${CMAKE_SOURCE_DIR}/src/datastructures/IdentificationNumberGenerator_test.cpp
+    add_executable(IdGenerator_test
+        ${CMAKE_SOURCE_DIR}/src/datastructures/IdGenerator_test.cpp
     )
-    target_include_directories(IdentificationNumberGenerator_test PRIVATE
+    target_include_directories(IdGenerator_test PRIVATE
         ${CMAKE_SOURCE_DIR}/include
         ${CMAKE_SOURCE_DIR}/src
     )
-    target_link_libraries(IdentificationNumberGenerator_test PRIVATE
+    target_link_libraries(IdGenerator_test PRIVATE
         freerouting_datastructures
         GTest::gtest_main
     )
-    gtest_discover_tests(IdentificationNumberGenerator_test)
+    gtest_discover_tests(IdGenerator_test)
 
     add_executable(UndoableObjects_test
         ${CMAKE_SOURCE_DIR}/src/datastructures/UndoableObjects_test.cpp
@@ -584,6 +599,19 @@ if(BUILD_TESTS)
     )
     gtest_discover_tests(ContentEpoch_test)
 
+    add_executable(ProgressThrottler_test
+        ${CMAKE_SOURCE_DIR}/src/core/ProgressThrottler_test.cpp
+    )
+    target_include_directories(ProgressThrottler_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/src
+    )
+    target_link_libraries(ProgressThrottler_test PRIVATE
+        freerouting_core
+        GTest::gtest_main
+    )
+    gtest_discover_tests(ProgressThrottler_test)
+
     add_executable(MinAreaTree_test
         ${CMAKE_SOURCE_DIR}/src/datastructures/MinAreaTree_test.cpp
     )
@@ -618,6 +646,11 @@ if(BUILD_TESTS)
         GTest::gtest_main
     )
     gtest_discover_tests(RoutingJobSchedulerActionThread_test)
+
+    add_executable(ThreadActionListener_test ${CMAKE_SOURCE_DIR}/src/management/ThreadActionListener_test.cpp)
+    target_include_directories(ThreadActionListener_test PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(ThreadActionListener_test PRIVATE GTest::gtest_main)
+    gtest_discover_tests(ThreadActionListener_test)
 
     # ---- RoutingPipeline on a real board (T415) ----
     add_executable(RoutingPipeline_test ${CMAKE_SOURCE_DIR}/src/autoroute/RoutingPipeline_test.cpp)

@@ -458,7 +458,7 @@ int BatchFanout::fanout_pass(int p_pass_no, const FanoutProgressListener& p_prog
                   + ", baseMillisPerPin=" + std::to_string(base_millis_per_pin),
               "");
 
-    last_progress_update_ms_ = 0; // Java progressThrottler.reset()
+    progress_throttler_.reset();
     // Java builds these statistics unconditionally; they are only consumed by the listener.
     std::optional<core::scoring::BoardStatistics> progress_stats;
     if (p_progress_listener)
@@ -659,15 +659,8 @@ void BatchFanout::maybe_publish_progress(const FanoutProgressListener& p_listene
                                          int p_extra_vias_this_pass, bool p_pass_completed, int64_t p_pass_start,
                                          core::scoring::BoardStatistics* p_progress_stats)
 {
-    // Java ProgressThrottler(1000).shouldUpdate().
-    bool should_update = false;
-    const int64_t now = current_time_millis();
-    if (last_progress_update_ms_ == 0 || now - last_progress_update_ms_ >= 1000)
-    {
-        last_progress_update_ms_ = now;
-        should_update = true;
-    }
-    if (p_pass_completed || should_update)
+    // Java: passCompleted || progressThrottler.shouldUpdate() (the throttler is not asked after a completed pass).
+    if (p_pass_completed || progress_throttler_.should_update())
     {
         // Mid-pass interim updates use a lightweight empty escape statistics placeholder.
         EscapeStatistics interim_escape;

@@ -7,6 +7,8 @@
 #include <vector>
 
 #include "designforms/specctra/BoardReadResult.h"
+#include "management/BoardManager.h"
+#include "management/ThreadActionListener.h"
 
 namespace freerouting::board {
 class RoutingBoard;
@@ -25,14 +27,14 @@ namespace freerouting::management {
  * getCurrentRoutingJob, loadFromSpecctraDsn, applyParsedBoardResult, saveAsSpecctraSessionSes).
  * The router-settings overrides and the post-load processing follow in T124b / T124c.
  */
-class HeadlessBoardManager
+class HeadlessBoardManager : public BoardManager
 {
 public:
     /** Java HeadlessBoardManager(RoutingJob); p_routing_job may be nullptr. */
     explicit HeadlessBoardManager(core::RoutingJob* p_routing_job);
 
     /** The routing board, or nullptr if no board was loaded. Java getRoutingBoard. */
-    board::RoutingBoard* get_routing_board() const { return board_.get(); }
+    board::RoutingBoard* get_routing_board() const override { return board_.get(); }
     /** The board with shared ownership (for RoutingJob::board). */
     const std::shared_ptr<board::RoutingBoard>& get_shared_routing_board() const { return board_; }
 
@@ -40,7 +42,17 @@ public:
     void replace_routing_board(std::shared_ptr<board::RoutingBoard> p_new_routing_board);
 
     /** Java getCurrentRoutingJob. */
-    core::RoutingJob* get_current_routing_job() const { return routing_job_; }
+    core::RoutingJob* get_current_routing_job() const override { return routing_job_; }
+
+    /**
+     * Java createBoard (320-355): the outline clearance class from p_outline_clearance_class_name (or
+     * the AREA class of the default net class when it is empty), a new RoutingBoard with that outline,
+     * then the copper-to-edge, hole-clearance, plane-nets and plane-as-obstacle overrides.
+     */
+    void create_board(const geometry::planar::IntBox& p_bounding_box, const board::LayerStructure& p_layer_structure,
+        std::vector<std::shared_ptr<geometry::planar::PolylineShape>> p_outline_shapes,
+        const std::string& p_outline_clearance_class_name, std::unique_ptr<rules::BoardRules> p_rules,
+        std::unique_ptr<board::Communication> p_board_communication) override;
 
     /**
      * Reads a DSN stream with DsnReader and takes the board over (Java loadFromSpecctraDsn).
@@ -86,6 +98,9 @@ public:
     static constexpr const char* BOARD_EDGE_CLEARANCE_CLASS_NAME = "board_edge";
     /** Java HOLE_EDGE_CLEARANCE_CLASS_NAME. */
     static constexpr const char* HOLE_EDGE_CLEARANCE_CLASS_NAME = "hole_edge";
+
+    /** Java autorouterListener: notified about the autorouter thread (nullptr: none). Not owned. */
+    ThreadActionListener* autorouter_listener = nullptr;
 
 private:
     void apply_hole_clearance_override();

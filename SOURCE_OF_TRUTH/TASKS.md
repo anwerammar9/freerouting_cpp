@@ -1768,6 +1768,40 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
 - [ ] T705 | deps: T601,T602,T603,T604,T605,T606,T607,T608,T609,T610,T006 | Final docs sync: regenerate 02_PROGRESS/03_MISSING/INDEX from the CSV + E2E_STATUS; archive WP-10 increment logs to docs/migration/history/
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T705)
 
+- [~] T625 | deps: - | Every Java `.md` has its C++ (audit of 2026-12-20)
+  - what: the user asked that each `src/**/X.md` (Java 2.1) has C++. Audit (a script over the `.md` files:
+    a C++ type of the Java class name, or `X.h/X.cpp` next to the `.md`): 286 `.md` files, 54 Java classes with no
+    C++ type of that name. JavaToCppClassMap.csv is stale (84 "pending", many ported long ago): refresh it in T625e.
+  - ported under another name (map only, T625e): board/facade/* (BoardConnectivityQueries, BoardItemRepository,
+    RoutingBoardOperations, RoutingBoardSearchFacade, RoutingBoardUndoFacade -> RoutingBoard; missing only debug
+    helpers firstNetOrNone/isItemActivityDebugCandidate/logTraceRemoval/applyUndoRedoSideEffects),
+    board/trace/PolylineTrace{Geometry,Normalization,SearchTreeAdapter} -> PolylineTrace (turn90Degree,
+    hasDefaultEntries to check), core/StoppableThread -> datastructures/Stoppable, autoroute/BoardHistoryEntry ->
+    BoardHistory::Entry, settings/* and settings/sources/* (classes in SettingsSources/ProfileSettings),
+    io/BoardMetadata, parser/SpecctraFileDescription.flex -> SpecctraDsnStreamReader (hand lexer),
+    util/ReflectionUtil -> the settings field tables, logger/Log4j2ConfigurationFactory -> FRLogger.
+  - existing tasks: BoardComparator T405/T406, RulesWriter T204b, DsnWriter + parser/Placement write half T204c,
+    Benchmark/BoardScoreBreakdown/ScoringWeightComparison T703, RoutingResultManifest T704, CompositeBoardInput T710,
+    BatchAutorouterThread dropped (T416, no callers).
+- [x] T625a | deps: - | Small classes: IdGenerator, ItemIdGenerator, BoardItemType, AutorouteDiagnostic, ProgressThrottler, TraceEvent(Listener), ThreadActionListener, BoardManager
+  - java: datastructures/IdGenerator, board/actions/ItemIdGenerator, board/model/items/BoardItemType (+ Item.getBoardItemType),
+    autoroute/AutorouteDiagnostic, core/ProgressThrottler, logger/TraceEvent, logger/TraceEventListener,
+    management/jobs/ThreadActionListener, management/BoardManager
+  - done when: each has its C++ next to the `.md` with gtests; BasicBoard ids come from an ItemIdGenerator; BatchFanout
+    uses ProgressThrottler; parity unchanged.
+  - result (2026-12-20): IdGenerator.h + ItemIdGenerator.{h,cpp} (renamed from the 1.x IdentificationNumberGenerator
+    pair; Java 2.1 wrap-around at MAX_ID), BasicBoard ids from an ItemIdGenerator; BoardItemType.h +
+    Item::get_board_item_type; core/ProgressThrottler (BatchFanout uses it, with Java's passCompleted short-circuit);
+    autoroute/AutorouteDiagnostic; logger/TraceEvent.h + TraceEventListener.h; management/BoardManager.h
+    (HeadlessBoardManager implements it, new create_board) + ThreadActionListener.h. 13 gtests in 8 files (they replace
+    the 8 tests of the 1.x generator pair).
+- [ ] T625b | deps: T625a | DebugControl + FRLogger trace events (isInterested/check, publishTraceEvent to listeners)
+  - java: debug/DebugControl.java, logger/FRLogger.java 400-490
+  - done when: FRLogger.trace(method, operation, message, items, points) filters and publishes like Java; gtests.
+- [ ] T625c | deps: T625a | ItemInfoPrinter + PrintableShape (item info printing; Item/Component printInfo)
+- [ ] T625d | deps: T625a | MultiOutputGenerator, BoardLoader, RoutingJobScheduler (CLI job path) as classes
+- [ ] T625e | deps: T625a | Refresh JavaToCppClassMap.csv from the audit; tools/class_map_check.py reads the `.md` files (java/ is gone)
+
 ## Phase 8 — Java-vs-C++ benchmark (Track D: T801-T805 can be built now against the Java jar only)
 
 Design (see the approved plan, 2026-10-10): modes `st` = `-mt 1` pinned with `taskset`, `mt` = default threads;

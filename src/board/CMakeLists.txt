@@ -31,7 +31,7 @@ add_library(freerouting_board STATIC
     ConductionArea.cpp
     ComponentObstacleArea.cpp
     ViaObstacleArea.cpp
-    ItemIdentificationNumberGenerator.cpp
+    ItemIdGenerator.cpp
     ItemSelectionFilter.cpp
     CalcFromSide.cpp
     CalcShapeAndFromSide.cpp

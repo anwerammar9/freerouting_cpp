@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 
+#include "board/BoardItemType.h"
 #include "board/FixedState.h"
 #include "board/ItemSet.h"
 #include "board/Layer.h"
@@ -74,6 +75,12 @@ public:
      * the base class; only Trace and Via override it.
      */
     virtual bool is_routable() const { return false; }
+
+    /**
+     * Java getBoardItemType(): the neutral semantic category of this item, tested in Java's instanceof
+     * order (a ConductionArea is an ObstacleArea, so it is checked first).
+     */
+    BoardItemType get_board_item_type() const;
     virtual bool is_trace() const { return false; }
     virtual bool is_via() const { return false; }
     virtual bool is_pin() const { return false; }

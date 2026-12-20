@@ -72,3 +72,9 @@
 - **Partial**: 1 class (3%)
 - **Remaining**: 27 classes (75%), including critical Padstack and BoardLibrary
 - **Blockers**: Padstack/BoardLibrary are very large and critical for board construction; scoring/events done (BoardFileDetails ported 2026-09-18 into `freerouting_scoring` lib because it needs scoring+board — `freerouting_core` stays a leaf lib)
+
+## T625a: ProgressThrottler (2026-12-20)
+
+- `core::ProgressThrottler` (Java class; C++ adds a clock argument for tests). `BatchFanout` uses it like Java,
+  including the short-circuit `passCompleted || shouldUpdate()`: the throttler is not asked (its time not reset)
+  after a completed pass, which the inlined C++ version did.

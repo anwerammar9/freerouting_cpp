@@ -1445,3 +1445,9 @@ verify on, ctest 1423/1423.
   `TileShape::intersection_of` = Java type dispatch, written with `tile_cast`; the tree walks use T809's
   `TreeNode::node_kind`/`as_leaf()` and layer masks (main's `is_leaf` flag and typeid tests removed);
   `IntOctagon::intersects(IntOctagon)` was inlined on both sides (one definition kept).
+
+## T625a: AutorouteDiagnostic (2026-12-20)
+
+- `AutorouteDiagnostic` (record + `Sink`): the constructor checks like Java (null shape, negative intensity ->
+  `std::invalid_argument`). The `emitDiagnostics` methods of AutorouteEngine / DrillPageArray / ExpansionRoom /
+  ItemAutorouteInfo are GUI visualisation without headless callers; not ported yet (T625).

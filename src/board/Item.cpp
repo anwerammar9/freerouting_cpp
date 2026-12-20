@@ -1,6 +1,9 @@
 #include "board/Item.h"
 #include "board/SearchTreeManager.h"
 #include "board/ShapeSearchTree.h"
+#include "board/BoardOutline.h"
+#include "board/ComponentObstacleArea.h"
+#include "board/ComponentOutline.h"
 #include "board/ConductionArea.h"
 #include "board/ItemSearchTreesInfo.h"
 #include "board/ItemSelectionFilter.h"
@@ -11,6 +14,7 @@
 #include "board/ShapeSearchTree.h"
 #include "board/Trace.h"
 #include "board/Via.h"
+#include "board/ViaObstacleArea.h"
 #include "autoroute/ItemAutorouteInfo.h"
 #include "board/BasicBoard.h"
 #include "geometry/planar/IntOctagon.h"
@@ -25,6 +29,47 @@
 #include <typeinfo>
 
 namespace freerouting::board {
+
+BoardItemType Item::get_board_item_type() const
+{
+    if (dynamic_cast<const Pin*>(this) != nullptr)
+    {
+        return BoardItemType::PIN;
+    }
+    if (dynamic_cast<const Via*>(this) != nullptr)
+    {
+        return BoardItemType::VIA;
+    }
+    if (dynamic_cast<const Trace*>(this) != nullptr)
+    {
+        return BoardItemType::TRACE;
+    }
+    if (dynamic_cast<const ConductionArea*>(this) != nullptr)
+    {
+        return BoardItemType::CONDUCTION_AREA;
+    }
+    if (dynamic_cast<const ViaObstacleArea*>(this) != nullptr)
+    {
+        return BoardItemType::VIA_OBSTACLE_AREA;
+    }
+    if (dynamic_cast<const ComponentObstacleArea*>(this) != nullptr)
+    {
+        return BoardItemType::COMPONENT_OBSTACLE_AREA;
+    }
+    if (dynamic_cast<const ObstacleArea*>(this) != nullptr)
+    {
+        return BoardItemType::OBSTACLE_AREA;
+    }
+    if (dynamic_cast<const ComponentOutline*>(this) != nullptr)
+    {
+        return BoardItemType::COMPONENT_OUTLINE;
+    }
+    if (dynamic_cast<const BoardOutline*>(this) != nullptr)
+    {
+        return BoardItemType::BOARD_OUTLINE;
+    }
+    return BoardItemType::OTHER;
+}
 
 namespace {
 

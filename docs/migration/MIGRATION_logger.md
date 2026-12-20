@@ -35,3 +35,8 @@ code).
 T610b: `FR_TRACE(...)` and `FRLogger::is_trace_enabled()` (two relaxed atomic loads). The macro evaluates its arguments
 only when a trace line would be written; the router's trace calls use it (they built ~10^8 unused strings per board).
 Test: `FRLoggerTest.FrTraceEvaluatesItsMessageOnlyWhenTraceIsOn`.
+
+## T625a: TraceEvent, TraceEventListener (2026-12-20)
+
+- Data class and listener interface. FRLogger's listener registry and publishing come with DebugControl (T625b):
+  Java publishes only the events `DebugControl.check` selects.

@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "core/ProgressThrottler.h"
 #include "core/scoring/BoardStatistics.h"
 #include "geometry/planar/Point.h"
 
@@ -116,8 +117,8 @@ private:
     std::vector<SortedComponent> sorted_components_;
     int total_smd_pin_count_ = 0;
     int already_connected_pin_count_ = 0;
-    /** Java ProgressThrottler(1000). */
-    int64_t last_progress_update_ms_ = 0;
+    /** Java ProgressThrottler progressThrottler = new ProgressThrottler(1000). */
+    core::ProgressThrottler progress_throttler_{1000};
     int last_not_routed_count_ = 0;
     int extra_vias_total_ = 0;
     std::optional<int64_t> deadline_ms_;

@@ -520,3 +520,11 @@ undo stack). The C++ owner rule, by site:
   (CNH_Functional_Tester_1, Issue555-CNH, Issue178). Test:
   `ShoveTraceAlgoSpringOverTest.BoxObstacleIsWrappedAlongItsEnlargedOctagon`. All 28 Java `.enlarge(` call sites were
   checked: no other headless port uses `offset`.
+
+## T625a: ItemIdGenerator, BoardItemType (2026-12-20)
+
+- `ItemIdGenerator` (was the 1.x `ItemIdentificationNumberGenerator`) follows Java 2.1: at `MAX_ID` (INT_MAX / 2)
+  it counts a wrap (`wrap_around_count`) and starts again at 1 with Java's warning; 1.x only warned and went on.
+  `BasicBoard` gets its item ids from an `ItemIdGenerator` (Java `communication.idGenerator`); the deep copy copies
+  the generator (Java serializes Communication). No route changes: ids never come near MAX_ID.
+- `Item::get_board_item_type()` = Java `getBoardItemType()` (instanceof order; `BoardItemType.h`).

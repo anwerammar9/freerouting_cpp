@@ -10,7 +10,6 @@ add_library(freerouting_datastructures STATIC
     IndentFileWriter.cpp
     JavaFormat.cpp
     FileFilter.cpp
-    IdentificationNumberGenerator.cpp
     PlanarDelaunayTriangulation.cpp
     ShapeTree.cpp
     MinAreaTree.cpp

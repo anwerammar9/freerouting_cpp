@@ -2,6 +2,7 @@
 
 add_library(freerouting_autoroute STATIC
     AutorouteAirlineCalculator.cpp
+    AutorouteDiagnostic.cpp
     AutorouteBatchLoop.cpp
     BatchOptimizer.cpp
     BoardHistory.cpp

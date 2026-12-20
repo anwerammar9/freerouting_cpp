@@ -17,7 +17,7 @@ namespace freerouting::board {
  * C++ deviations (layering): Java stores an io.CoordinateTransform here; the board library may
  * not depend on designforms, so the transform is kept as its three numbers (scale factor and base
  * point) and the DSN/SES writers rebuild a parser::CoordinateTransform from them. Java's
- * idGenerator/observers are not needed headless (item ids come from BasicBoard).
+ * observers are not needed headless; idGenerator is BasicBoard::item_id_generator_ (an ItemIdGenerator).
  */
 class Communication
 {

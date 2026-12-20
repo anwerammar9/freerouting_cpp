@@ -107,6 +107,42 @@ int default_area_class_no(board::RoutingBoard& p_board)
 
 } // namespace
 
+void HeadlessBoardManager::create_board(const geometry::planar::IntBox& p_bounding_box,
+    const board::LayerStructure& p_layer_structure,
+    std::vector<std::shared_ptr<geometry::planar::PolylineShape>> p_outline_shapes,
+    const std::string& p_outline_clearance_class_name, std::unique_ptr<rules::BoardRules> p_rules,
+    std::unique_ptr<board::Communication> p_board_communication)
+{
+    if (board_ != nullptr)
+    {
+        // Java routingJob.logWarning (a NullPointerException there without a job).
+        logger::FRLogger::instance().warn(" BoardHandling.create_board: board already created");
+    }
+    int outline_cl_class_no = 0;
+    if (p_rules != nullptr)
+    {
+        // Java: outlineClearanceClassName != null; the C++ passes "" for null (as BoardParserCallback).
+        if (!p_outline_clearance_class_name.empty())
+        {
+            outline_cl_class_no =
+                std::max(p_rules->get_clearance_matrix().get_no(p_outline_clearance_class_name), 0);
+        }
+        else
+        {
+            outline_cl_class_no =
+                p_rules->get_default_net_class()->get_default_item_clearance_classes().get(rules::ItemClass::AREA);
+        }
+    }
+    board_ = std::make_shared<board::RoutingBoard>(p_bounding_box, p_layer_structure, std::move(p_rules), nullptr);
+    board_->adopt_communication(std::move(p_board_communication));
+    // Java's RoutingBoard constructor inserts the outline (the first item); the C++ constructor does not.
+    board_->insert_outline(std::move(p_outline_shapes), outline_cl_class_no);
+    apply_copper_to_edge_clearance_override();
+    apply_hole_clearance_override();
+    apply_plane_nets_override();
+    apply_plane_as_obstacle_override();
+}
+
 void HeadlessBoardManager::apply_router_settings_for_loaded_board()
 {
     if (board_ == nullptr || routing_job_ == nullptr)

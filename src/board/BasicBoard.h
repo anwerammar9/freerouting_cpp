@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "board/FixedState.h"
+#include "board/ItemIdGenerator.h"
 #include "board/Layer.h"
 #include "board/ShapeSearchTree.h"
 #include "rules/BoardRules.h"
@@ -68,17 +69,17 @@ public:
     virtual std::vector<Item*> get_items() const { return {}; }
 
     /**
-     * Returns a new unique item id for items created on this board.
-     * Mirrors the id_no_generator used by Java Item().
+     * Returns a new unique item id for items created on this board: Java
+     * board.communication.idGenerator.newId() (an ItemIdGenerator).
      */
-    int generate_item_id() { return ++last_item_id_; }
+    int generate_item_id() { return item_id_generator_.new_id(); }
 
     /**
      * Returns the biggest item id generated so far. Mirrors Java
      * Communication.idGenerator.maxGeneratedId(), which the forced-trace
      * insertion uses for its diagnostics.
      */
-    int get_max_generated_id() const { return last_item_id_; }
+    int get_max_generated_id() const { return item_id_generator_.max_generated_id(); }
 
     /**
      * Mirrors BoardComponents.get_flip_style_rotate_first() in Java: when true,
@@ -200,7 +201,8 @@ public:
     void item_content_changed() { item_content_epoch_ = datastructures::next_content_epoch(); }
 
 protected:
-    void set_last_item_id(int p_id) { last_item_id_ = p_id; }
+    /** Java RoutingBoard.deepCopy serializes Communication and with it the id generator. */
+    void copy_item_id_generator(const BasicBoard& p_other) { item_id_generator_ = p_other.item_id_generator_; }
     /** Java serializes the trace half width bounds with the board (RoutingBoard.deepCopy). */
     void copy_trace_half_width_bounds(const BasicBoard& p_other)
     {
@@ -213,7 +215,8 @@ private:
     std::shared_ptr<rules::BoardRules> rules_;
     std::unique_ptr<SearchTreeManager> search_tree_manager_;
     bool flip_style_rotate_first_ = false;
-    int last_item_id_ = 0;
+    /** Java Communication.idGenerator (C++: owned by the board, see Communication.h). */
+    ItemIdGenerator item_id_generator_;
 
     /** The biggest half width of all traces on the board. */
     int max_trace_half_width_ = 1000;

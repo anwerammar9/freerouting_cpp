@@ -92,3 +92,10 @@
   (`autoroutePassesForOptimizingItem`) run no pass after a batch loop that ended by a stop request.
 - Not ported: the ThreadMXBean CPU/memory monitor, analytics, the stage listener's "Auto-routing stage ..." line, job
   output into the job object. The job name replaces Java's UUID-based shortName.
+
+## T625a: BoardManager, ThreadActionListener (2026-12-20)
+
+- `BoardManager` interface (`get_routing_board`, `create_board`, `get_current_routing_job`);
+  `HeadlessBoardManager` implements it and gained Java `createBoard` (outline clearance class by name or the
+  default net class AREA class, outline inserted first, then the four router-settings overrides).
+- `ThreadActionListener` interface; `HeadlessBoardManager::autorouter_listener` = Java `autorouterListener`.

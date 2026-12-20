@@ -1863,7 +1863,7 @@ RoutingBoard::RoutingBoard(const RoutingBoard& source, DeepCopyTag)
             insert_item(std::move(copied));
         }
     }
-    set_last_item_id(source.get_max_generated_id());
+    copy_item_id_generator(source);
     copy_trace_half_width_bounds(source);
     // Java serializes the failure log with the board; its entries refer to the copied items.
     failure_log_ = std::make_unique<autoroute::RoutingFailureLog>(*source.failure_log_, [this](int p_id) -> const Item* {
