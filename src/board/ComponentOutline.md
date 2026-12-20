@@ -1,5 +1,5 @@
 # Java source for `ComponentOutline`
-Reference Java files for `src/board/ComponentOutline.h`, `src/board/ComponentOutline.cpp`:
+Reference Java files for `src/board/ComponentOutline.h`, `src/board/ComponentOutline.cpp`, `src/geometry/planar/Shape.h` (Area is in Shape.h):
 
 ## `java/app/freerouting/board/model/items/ComponentOutline.java`
 

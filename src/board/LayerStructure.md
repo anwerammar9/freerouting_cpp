@@ -1,5 +1,5 @@
 # Java source for `LayerStructure`
-Reference Java file for `src/board/LayerStructure.cpp`:
+Reference Java file for `src/board/Layer.h`, `src/board/LayerStructure.cpp`:
 
 ## `java/app/freerouting/board/model/structure/LayerStructure.java`
 

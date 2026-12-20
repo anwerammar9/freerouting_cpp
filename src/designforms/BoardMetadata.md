@@ -1,5 +1,5 @@
 # Java source for `BoardMetadata.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/designforms/specctra/BoardReadResult.h`:
 
 ## `java/app/freerouting/io/BoardMetadata.java`
 

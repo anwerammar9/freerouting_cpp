@@ -1,5 +1,5 @@
 # Java source for `Log4j2ConfigurationFactory.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/logger/FRLogger.h`, `src/logger/FRLogger.cpp` (the log configuration lives in FRLogger):
 
 ## `java/app/freerouting/logger/Log4j2ConfigurationFactory.java`
 

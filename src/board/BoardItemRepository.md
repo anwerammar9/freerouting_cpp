@@ -1,5 +1,5 @@
 # Java source for `BoardItemRepository.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/board/RoutingBoard.h`, `src/board/RoutingBoard.cpp` (merged into RoutingBoard):
 
 ## `java/app/freerouting/board/facade/BoardItemRepository.java`
 

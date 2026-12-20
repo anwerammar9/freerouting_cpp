@@ -1,5 +1,5 @@
 # Java source for `StatisticsSettings.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/settings/ProfileSettings.h`, `src/settings/ProfileSettings.cpp`:
 
 ## `java/app/freerouting/settings/StatisticsSettings.java`
 

@@ -1711,11 +1711,12 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
        equal Java's (probe vs `StatsOracle` on the Java SES). This is also the ROUTING score: AutorouteBatchLoop's
        stagnation and restore decisions compare it against absolute thresholds, so routes can change (re-check the
        parity tests, T608 BBD_Mars-64 and the T610 sweep with `e2e_sweep.py rerun-cpp`).
-- [ ] T702 | deps: T303b | RoutingJobScheduler + RoutingJobSchedulerActionThread (headless, synchronous)
+- [x] T702 | deps: T303b | RoutingJobScheduler + RoutingJobSchedulerActionThread (headless, synchronous)
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T702)
   - java: management/jobs/*.java (986)
   - note (T306a): the scheduler's post-load block (second settings merge, RULES file/auto-load, RulesReader,
     applyBoardSpecificOptimizations) is inlined in `Freerouting::InitializeCLI`; move it when the scheduler exists.
+  - result: done in T625d part 2 (RoutingJobScheduler::prepare_job holds that block; threaded like Java, not synchronous).
 - [ ] T703 | deps: T002,T421 | Scoring stragglers: BenchmarkScoreCalculator (`--calculate-benchmark-scores`), BoardScoreBreakdown, ScoringWeightComparison
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T703)
 - [ ] T704 | deps: T415,T421,T303b | core/results RoutingResultManifest (`--router.result_json`; the benchmark's per-phase metrics channel on BOTH sides, T801 depends on it)
@@ -1834,7 +1835,16 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     writeCliOutputIfAvailable; a "-do x.dsn" main output writes an empty file and exits 1, as the jar does); deviation: it polls every 100 ms (Java 500) and also stops on INVALID.
     14 new gtests (RoutingJobScheduler 6, RoutingJob 6, RandomUuid 2). Not ported: the job JSON in save_job
     (no serializer), KiCad/SCR outputs (logged).
-- [ ] T625e | deps: T625a | Refresh JavaToCppClassMap.csv from the audit; tools/class_map_check.py reads the `.md` files (java/ is gone)
+- [x] T625e | deps: T625a | Refresh JavaToCppClassMap.csv from the audit; tools/class_map_check.py reads the `.md` files (java/ is gone)
+  - result: JavaToCppClassMap.csv regenerated from the `.md` headers (CRLF kept): ported 255, header_only 49,
+    partial 14, pending 9, out_of_scope 49 (was 208/32/3/84/48). 24 `.md` headers (21 classes ported under
+    another name, LayerStructure, ComponentOutline, the action thread) now name their C++ (RoutingBoard facades, PolylineTrace parts, BoardHistory::Entry, ProfileSettings,
+    SettingsSources, FRLogger, SpecctraDsnStreamReader, GlobalSettings copy_fields, Layer.h, Shape.h). Pending = the
+    real gaps: BoardComparator (T405/T406), RoutingResultManifest (T704), BenchmarkScoreCalculator/BoardScoreBreakdown/
+    ScoringWeightComparison (T703), DsnWriter + parser/Placement (T204c), RulesWriter (T204b), CompositeBoardInput
+    (T710). BatchAutorouterThread is out_of_scope "dead-code". tools/class_map_check.py reads the Java inventory from
+    the `.md` files (also accepts enum class and a namespace for static-only classes); its self-test writes `.md`
+    files. tools/generate_java_cpp_mapping.py still walks java/ and is stale.
 
 ## Phase 8 — Java-vs-C++ benchmark (Track D: T801-T805 can be built now against the Java jar only)
 

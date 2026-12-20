@@ -1,5 +1,5 @@
 # Java source for `JsonFileSettings.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/settings/sources/SettingsSources.h`, `src/settings/sources/SettingsSources.cpp`:
 
 ## `java/app/freerouting/settings/sources/JsonFileSettings.java`
 

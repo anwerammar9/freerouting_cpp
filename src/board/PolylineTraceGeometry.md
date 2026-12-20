@@ -1,5 +1,5 @@
 # Java source for `PolylineTraceGeometry.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/board/PolylineTrace.h`, `src/board/PolylineTrace.cpp` (merged into PolylineTrace):
 
 ## `java/app/freerouting/board/trace/PolylineTraceGeometry.java`
 

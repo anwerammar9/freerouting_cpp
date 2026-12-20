@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tiny unit test for tools/class_map_check.py (stdlib unittest, not part of ctest).
 
-Builds a throwaway repo tree with one Java class per status, writes a matching
+Builds a throwaway repo tree with one Java class (.md) per status, writes a matching
 JavaToCppClassMap.csv, and asserts the checker accepts it and prints counts.
 
 Run with: python3 tools/test_class_map_check.py
@@ -33,22 +33,12 @@ class ClassMapCheckTest(unittest.TestCase):
 
     def _build_tree(self):
         tmp = tempfile.TemporaryDirectory()
-        java_root = os.path.join(tmp.name, 'java/app/freerouting')
-        os.makedirs(java_root)
+        # The Java sources live in src/**/*.md (the java/ tree is gone); out-of-scope files have no .md.
         os.makedirs(os.path.join(tmp.name, 'src/alpha'))
-        os.makedirs(os.path.join(java_root, 'alpha'))
-        os.makedirs(os.path.join(java_root, 'gui'))
-
-        with open(os.path.join(java_root, 'alpha', 'Ported.java'), 'w') as f:
-            f.write('package alpha; class Ported {}\n')
-        with open(os.path.join(java_root, 'alpha', 'HeaderOnly.java'), 'w') as f:
-            f.write('package alpha; class HeaderOnly {}\n')
-        with open(os.path.join(java_root, 'alpha', 'Partial.java'), 'w') as f:
-            f.write('package alpha; class Partial {}\n')
-        with open(os.path.join(java_root, 'alpha', 'Pending.java'), 'w') as f:
-            f.write('package alpha; class Pending {}\n')
-        with open(os.path.join(java_root, 'gui', 'Widget.java'), 'w') as f:
-            f.write('package gui; class Widget {}\n')
+        for name in ('Ported', 'HeaderOnly', 'Partial', 'Pending'):
+            with open(os.path.join(tmp.name, 'src/alpha', name + '.md'), 'w') as f:
+                f.write(f'# Java source for `{name}.java`\n\n## `java/app/freerouting/alpha/{name}.java`\n\n'
+                        f'```java\npackage alpha; class {name} {{}}\n```\n')
 
         with open(os.path.join(tmp.name, 'src/alpha', 'Ported.h'), 'w') as f:
             f.write('#pragma once\nnamespace alpha { class Ported {}; }\n')

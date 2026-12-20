@@ -1,5 +1,5 @@
 # Java source for `BoardConnectivityQueries.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/board/RoutingBoard.h`, `src/board/RoutingBoard.cpp` (merged into RoutingBoard; the debug helpers are not ported):
 
 ## `java/app/freerouting/board/facade/BoardConnectivityQueries.java`
 

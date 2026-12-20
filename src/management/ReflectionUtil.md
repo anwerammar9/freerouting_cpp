@@ -1,5 +1,5 @@
 # Java source for `ReflectionUtil.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/settings/GlobalSettings.h`, `src/settings/GlobalSettings.cpp` (copyFields over the hand-written settings field tables):
 
 ## `java/app/freerouting/util/ReflectionUtil.java`
 

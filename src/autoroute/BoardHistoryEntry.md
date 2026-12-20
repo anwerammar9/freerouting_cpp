@@ -1,5 +1,5 @@
 # Java source for `BoardHistoryEntry.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/autoroute/BoardHistory.h`, `src/autoroute/BoardHistory.cpp` (nested as BoardHistory::Entry):
 
 ## `java/app/freerouting/autoroute/BoardHistoryEntry.java`
 

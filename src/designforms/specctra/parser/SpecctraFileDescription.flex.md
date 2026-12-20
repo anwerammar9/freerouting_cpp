@@ -1,5 +1,5 @@
 # Java source for `SpecctraFileDescription.flex`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/designforms/specctra/parser/SpecctraDsnStreamReader.h`, `src/designforms/specctra/parser/SpecctraDsnStreamReader.cpp` (the JFlex lexer is hand-written as SpecctraDsnStreamReader):
 
 ## `java/app/freerouting/io/specctra/parser/SpecctraFileDescription.flex`
 

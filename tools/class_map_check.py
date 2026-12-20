@@ -2,12 +2,14 @@
 """Validate JavaToCppClassMap.csv against reality.
 
 Checks:
-  - every Java file on disk appears exactly once in the CSV (except the
-    MazeRandom marker row);
+  - every Java file held by a src/**/*.md (the java/ tree is gone) appears
+    exactly once in the CSV (except the MazeRandom marker row); a row without
+    an .md must be out of scope;
   - statuses are one of ported / header_only / partial / pending / out_of_scope;
-  - out_of_scope rows are exactly the explicit OUT_OF_SCOPE table, each with
-    its one-word reason;
-  - ported / header_only rows have an existing cpp_header declaring the class;
+  - out_of_scope rows match the explicit OUT_OF_SCOPE table (directory
+    prefixes and files), each with its one-word reason;
+  - ported / header_only rows have an existing cpp_header declaring the class
+    (class, struct, enum class, or a namespace for a Java static-only class);
   - partial rows may have an empty cpp_class but a cpp_header must exist.
 
 Prints counts per status and the pending list grouped by package. Exits
@@ -45,6 +47,7 @@ OUT_OF_SCOPE_FILES = {
     'io/specctra/parser/SessionToFusion.java': 'fusion',
     'io/KiCadNetClassNames.java': 'kicad',
     'util/VersionChecker.java': 'version-check',
+    'autoroute/pipeline/BatchAutorouterThread.java': 'dead-code',
     'util/SafeObjectInputStream.java': 'serialization',
     'settings/ApiAuthenticationSettings.java': 'ui-settings',
     'settings/ApiServerSettings.java': 'ui-settings',
@@ -60,31 +63,26 @@ OUT_OF_SCOPE_FILES = {
 }
 
 
-def build_out_of_scope():
-    table = dict(OUT_OF_SCOPE_FILES)
-    for root, dirs, files in os.walk(os.path.join(REPO_ROOT, JAVA_ROOT)):
-        rel_root = os.path.relpath(root, os.path.join(REPO_ROOT, JAVA_ROOT))
-        for name in files:
-            if not name.endswith('.java'):
-                continue
-            pkg_dir = rel_root.replace(os.sep, '/') + '/'
-            for prefix, reason in OUT_OF_SCOPE_DIRS.items():
-                if pkg_dir.startswith(prefix):
-                    table[os.path.join(rel_root, name).replace(os.sep, '/')] = reason
-                    break
-    return table
+def out_of_scope_reason(java_path):
+    """The one-word reason when java_path (relative to JAVA_ROOT) is out of scope, else None."""
+    if java_path in OUT_OF_SCOPE_FILES:
+        return OUT_OF_SCOPE_FILES[java_path]
+    for prefix, reason in OUT_OF_SCOPE_DIRS.items():
+        if java_path.startswith(prefix):
+            return reason
+    return None
 
 
-def find_java_files_on_disk():
+def find_java_files_in_md():
+    """The Java sources the src/**/*.md files hold (one "## `java/app/freerouting/...`" header each); the java/
+    tree itself is gone. Out-of-scope files have no .md."""
     files = set()
-    for root, dirs, names in os.walk(os.path.join(REPO_ROOT, JAVA_ROOT)):
+    header = re.compile(r'^## `' + re.escape(JAVA_ROOT) + r'/([^`]+\.(?:java|flex))`', re.M)
+    for root, dirs, names in os.walk(os.path.join(REPO_ROOT, 'src')):
         for name in names:
-            if name.endswith('.java'):
-                rel_root = os.path.relpath(root, os.path.join(REPO_ROOT, JAVA_ROOT))
-                p = os.path.join(rel_root, name).replace(os.sep, '/')
-                if p.startswith('./'):
-                    p = p[2:]
-                files.add(p)
+            if name.endswith('.md'):
+                with open(os.path.join(root, name), 'r', encoding='utf-8', errors='replace') as mf:
+                    files.update(header.findall(mf.read()))
     return files
 
 
@@ -97,14 +95,15 @@ def header_declares(header_rel, cpp_class):
             content = hf.read()
     except OSError:
         return 'unreadable'
-    if re.search(r'\b(class|struct)\s+' + re.escape(cpp_class) + r'\b', content):
+    if re.search(r'\b(class|struct|enum class)\s+' + re.escape(cpp_class) + r'\b', content):
+        return None
+    if re.search(r'\bnamespace\s+' + re.escape(cpp_class) + r'\s*\{', content):
         return None
     return 'not_declared'
 
 
 def main():
-    out_of_scope = build_out_of_scope()
-    disk_files = find_java_files_on_disk()
+    disk_files = find_java_files_in_md()
 
     issues = []
     status_counts = {}
@@ -135,11 +134,11 @@ def main():
                 else:
                     issues.append(f"Line {i}: java_file '{java_file}' outside {JAVA_ROOT}")
                     continue
-                if java_path not in disk_files:
-                    issues.append(f"Line {i}: java_file on disk? '{java_file}'")
+                if java_path not in disk_files and out_of_scope_reason(java_path) is None:
+                    issues.append(f"Line {i}: java_file has no .md: '{java_file}'")
                     continue
 
-            expected_reason = out_of_scope.get(java_path)
+            expected_reason = out_of_scope_reason(java_path)
             if status == 'out_of_scope':
                 if expected_reason is None:
                     issues.append(
@@ -193,7 +192,7 @@ def main():
                 p = jf[len(prefix):]
                 seen[p] = seen.get(p, 0) + 1
     for p in sorted(disk_files - set(seen)):
-        issues.append(f"disk file not in CSV: {p}")
+        issues.append(f".md Java file not in CSV: {p}")
     for p, n in sorted(seen.items()):
         if n > 1:
             issues.append(f"CSV row duplicated for {p}: {n} rows")
