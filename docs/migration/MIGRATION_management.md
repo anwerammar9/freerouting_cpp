@@ -112,3 +112,16 @@
   output file" line, and counts a written file toward the exit code (Java `anyWritten`); a failed main SES no longer
   returns before the extra files. Checked against the 2.1 jar (same files, bytes and exit codes).
 - T625f (printInfo) was dropped: dead code in Java 2.1 (no caller, no ItemInfoPrinter implementation).
+
+## T625d part 2: RoutingJobScheduler (2026-12-20)
+
+- `RoutingJobScheduler` is a singleton with its own loop thread (Java: a daemon thread sleeping 250 ms); the C++
+  loop waits on a condition variable so the destructor can stop it. Job threads are `std::thread`s kept with a
+  `done` flag and reaped on each pass; `join_job_threads()` lets the CLI and tests wait for them.
+- `prepare_job` is Java's scheduler-thread prologue: load the board, merge prototype + DSN + RULES + ApiSettings
+  (the job's router settings), `RulesReader.read`, `applyBoardSpecificOptimizations`, then the initial session.
+- The CLI (`InitializeCLI`) now enqueues a job and polls it, then `write_cli_output_if_available` writes
+  `job.output` data; exit code 0 only for COMPLETED/TIMED_OUT with the output written.
+- `RoutingJob.input`/`output` use `core::JobFile`, not `BoardFileDetails`: that class is built into
+  `freerouting_scoring`, which depends on core (T709 tracks the rest).
+- `save_job` writes the input and output files but not the job JSON (no serializer).

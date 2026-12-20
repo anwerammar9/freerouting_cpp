@@ -663,6 +663,36 @@ if(BUILD_TESTS)
     target_compile_definitions(MultiOutputGenerator_test PRIVATE FREEROUTING_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
     gtest_discover_tests(MultiOutputGenerator_test)
 
+    add_executable(RoutingJobScheduler_test ${CMAKE_SOURCE_DIR}/src/management/RoutingJobScheduler_test.cpp)
+    target_include_directories(RoutingJobScheduler_test PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(RoutingJobScheduler_test PRIVATE
+        freerouting_management
+        $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_scoring,freerouting_drc,freerouting_interactive,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
+        GTest::gtest_main
+    )
+    target_compile_definitions(RoutingJobScheduler_test PRIVATE FREEROUTING_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+    gtest_discover_tests(RoutingJobScheduler_test PROPERTIES TIMEOUT 600)
+
+    add_executable(RoutingJob_test ${CMAKE_SOURCE_DIR}/src/core/RoutingJob_test.cpp)
+    target_include_directories(RoutingJob_test PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(RoutingJob_test PRIVATE
+        freerouting_management
+        $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_scoring,freerouting_drc,freerouting_interactive,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
+        GTest::gtest_main
+    )
+    target_compile_definitions(RoutingJob_test PRIVATE FREEROUTING_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+    gtest_discover_tests(RoutingJob_test)
+
+    add_executable(RandomUuid_test ${CMAKE_SOURCE_DIR}/src/core/RandomUuid_test.cpp)
+    target_include_directories(RandomUuid_test PRIVATE ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(RandomUuid_test PRIVATE
+        freerouting_management
+        $<LINK_GROUP:RESCAN,freerouting_designforms,freerouting_settings,freerouting_board,freerouting_autoroute,freerouting_scoring,freerouting_drc,freerouting_interactive,freerouting_core,freerouting_datastructures,freerouting_geometry,freerouting_rules,freerouting_logger,freerouting_constants>
+        GTest::gtest_main
+    )
+    target_compile_definitions(RandomUuid_test PRIVATE FREEROUTING_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+    gtest_discover_tests(RandomUuid_test)
+
     # ---- management: job timeout monitor (Java RoutingJobSchedulerActionThread) ----
     add_executable(RoutingJobSchedulerActionThread_test
         ${CMAKE_SOURCE_DIR}/src/management/RoutingJobSchedulerActionThread_test.cpp)

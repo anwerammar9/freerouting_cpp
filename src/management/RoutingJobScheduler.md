@@ -1,5 +1,5 @@
 # Java source for `RoutingJobScheduler.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/management/RoutingJobScheduler.h`, `src/management/RoutingJobScheduler.cpp`:
 
 ## `java/app/freerouting/management/jobs/RoutingJobScheduler.java`
 

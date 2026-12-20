@@ -4,7 +4,12 @@
 #include <ctime>
 #include <string>
 
+#include "autoroute/RoutingPipeline.h"
 #include "core/RoutingJob.h"
+#include "management/HeadlessBoardManager.h"
+
+#include <memory>
+#include <sstream>
 #include "datastructures/Stoppable.h"
 #include "datastructures/Timespan.h"
 #include "logger/FRLogger.h"
@@ -68,7 +73,7 @@ void RoutingJobSchedulerActionThread::start()
     // Java threadAction lines 45-58.
     job_.started_at = Clock::now();
     logger::FRLogger::instance().info(
-        "Job '" + job_.get_name() + "' started at " + instant_to_string(*job_.started_at) + ".");
+        "Job '" + job_.short_name + "' started at " + instant_to_string(*job_.started_at) + ".");
 
     std::optional<long long> timeout =
         datastructures::parse_timespan_string(job_.router_settings.job_timeout_string.value_or(""));
@@ -134,16 +139,21 @@ void RoutingJobSchedulerActionThread::finish()
     // Java threadAction lines after pipeline.run(): finishedAt and the RUNNING/STOPPING -> COMPLETED transitions.
     job_.finished_at = Clock::now();
     const core::RoutingJobState state = job_.get_state();
-    if (state == core::RoutingJobState::RUNNING || state == core::RoutingJobState::STOPPING)
+    if (state == core::RoutingJobState::RUNNING)
     {
         job_.set_state(core::RoutingJobState::COMPLETED);
+    }
+    else if (state == core::RoutingJobState::STOPPING)
+    {
+        job_.set_state(job_.is_cancelled_by_user() ? core::RoutingJobState::CANCELLED
+                                                   : core::RoutingJobState::COMPLETED);
     }
     // Java logs this line right after the transition, before its daemon monitor turns COMPLETED into TIMED_OUT on
     // its next tick: a timed-out job reports "COMPLETED" here and ends TIMED_OUT (seen in the Java 2.1 CLI log).
     const double elapsed_seconds = job_.started_at.has_value()
         ? std::chrono::duration<double>(*job_.finished_at - *job_.started_at).count()
         : 0.0;
-    logger::FRLogger::instance().info("Job '" + job_.get_name() + "' finished with state: "
+    logger::FRLogger::instance().info("Job '" + job_.short_name + "' finished with state: "
         + core::to_string(job_.get_state()) + " (elapsed: " + logger::FRLogger::format_duration(elapsed_seconds)
         + ", finished at UTC: " + instant_to_string(*job_.finished_at) + ").");
 
@@ -162,6 +172,54 @@ bool RoutingJobSchedulerActionThread::timeout_fired() const
 {
     std::lock_guard<std::mutex> lock(mutex_);
     return timeout_fired_;
+}
+
+void RoutingJobSchedulerActionThread::thread_action()
+{
+    start();
+    std::unique_ptr<autoroute::RoutingPipeline> pipeline = autoroute::RoutingPipeline::create_for_headless(job_, &thread_);
+    pipeline->run();
+    set_job_output(job_);
+    finish();
+}
+
+void RoutingJobSchedulerActionThread::set_job_output(core::RoutingJob& p_job)
+{
+    if (!p_job.output.has_value())
+    {
+        p_job.output = core::JobFile{};
+        const std::string output_base_name =
+            p_job.input.has_value() ? p_job.input->filename_without_extension() : p_job.get_name();
+        if (p_job.input.has_value() && p_job.input->format == core::FileFormat::KICAD_DESIGN_JSON)
+        {
+            p_job.output->format = core::FileFormat::KICAD_SESSION_JSON;
+            p_job.output->set_filename(output_base_name + ".json");
+        }
+        else
+        {
+            p_job.output->format = core::FileFormat::SES;
+            p_job.output->set_filename(output_base_name + ".ses");
+        }
+    }
+
+    if (p_job.output->format == core::FileFormat::SES)
+    {
+        HeadlessBoardManager board_manager(&p_job);
+        board_manager.replace_routing_board(p_job.board);
+        std::ostringstream ses_stream;
+        if (board_manager.save_as_specctra_session_ses(ses_stream, p_job.get_name()))
+        {
+            p_job.output->data = ses_stream.str();
+        }
+    }
+    else if (p_job.output->format == core::FileFormat::KICAD_SESSION_JSON)
+    {
+        logger::FRLogger::instance().error("Couldn't save the JSON output into the job object: the KiCad JSON writer is not ported.");
+    }
+    else if (p_job.output->format == core::FileFormat::SCR)
+    {
+        logger::FRLogger::instance().error("Couldn't save the SCR output into the job object: the Fusion script writer is not ported.");
+    }
 }
 
 } // namespace freerouting::management

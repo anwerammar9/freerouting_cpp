@@ -14,6 +14,7 @@
 
 namespace freerouting {
 namespace board { class RoutingBoard; }
+namespace datastructures { class Stoppable; }
 
 namespace core {
 
@@ -31,11 +32,41 @@ enum class RoutingJobState
     TERMINATED
 };
 
+/** Java core/RoutingJobPriority, in declaration order (the scheduler sorts by the ordinal). */
 enum class RoutingJobPriority
 {
+    LOWEST,
     LOW,
+    BELOWNORMAL,
     NORMAL,
-    HIGH
+    ABOVENORMAL,
+    HIGH,
+    HIGHEST
+};
+
+/**
+ * The part of Java core/BoardFileDetails that the job's input, rules, initial session and output use:
+ * the file name and directory, the format and the data (std::nullopt for Java's null data). The full
+ * class (size, CRC32, statistics, listeners) is core::BoardFileDetails (scoring library); moving the
+ * job onto it is T709.
+ */
+struct JobFile
+{
+    std::string filename;
+    std::string directory_path;
+    FileFormat format = FileFormat::UNKNOWN;
+    std::optional<std::string> data;
+
+    /**
+     * Java setFilename: the directory (absolute) only when p_filename contains a path separator, the file name,
+     * the format from the extension when still unknown, and the format's default extension when the name has
+     * none.
+     */
+    void set_filename(const std::string& p_filename);
+    /** Java getFilenameWithoutExtension. */
+    std::string filename_without_extension() const;
+    /** Java getAbsolutePath: directory + filename. */
+    std::string absolute_path() const;
 };
 
 std::string to_string(RoutingJobState p_state);
@@ -60,8 +91,12 @@ public:
      */
     static FileFormat get_file_format_from_path(const std::string& p_path);
 
+    /** Java RoutingJob(): a random id, name "J-<ID6>", shortName "<ID6>". */
     RoutingJob();
+    /** C++ test helper: a job with the given name (no session). */
     explicit RoutingJob(const std::string& p_name);
+    /** Java RoutingJob(UUID sessionId): shortName "<SESSION6>\<ID6>". */
+    static std::shared_ptr<RoutingJob> for_session(const std::string& p_session_id);
     RoutingJob(const std::string& p_name, const std::string& p_input_file,
              const std::string& p_output_file);
 
@@ -83,13 +118,39 @@ public:
 
     const std::chrono::time_point<std::chrono::system_clock>& get_created_at() const { return created_at_; }
 
+    /**
+     * Java setInput(String) / setInputFromFile: reads the file into input (format from the content; the data
+     * stays unset when the content is not recognised, as in Java tryToSetInput), falls back to the extension
+     * for the format, prepares the output file name for DSN/FRB/KiCad input and names the job after the
+     * input file. Throws std::ios_base::failure when the file cannot be read (Java IOException).
+     */
     void set_input(const std::string& p_file_path);
+    /** Java tryToSetOutputFile(File): DSN/FRB/SES/SCR/KiCad JSON (as KICAD_SESSION_JSON) only. */
     bool try_to_set_output_file(const std::string& p_file_path);
+    /** Java setRules(String): the file content when the file exists. */
+    void set_rules(const std::string& p_file_path);
+
+    /** Java compareTo: by priority ordinal (the scheduler sorts ascending). */
+    bool operator<(const RoutingJob& p_other) const { return priority_ < p_other.priority_; }
+
+    bool is_cancelled_by_user() const { return cancelled_by_user_.load(); }
+    void set_cancelled_by_user(bool p_value) { cancelled_by_user_.store(p_value); }
 
     std::string to_string() const;
 
     // Public fields matching Java RoutingJob
+    /** Java id (UUID). */
+    std::string id;
+    /** Java shortName. */
+    std::string short_name = "N/A";
     std::string session_id;
+    /** Java input / rules / initialSession / output (BoardFileDetails, see JobFile). */
+    std::optional<JobFile> input;
+    std::optional<JobFile> rules;
+    std::optional<JobFile> initial_session;
+    std::optional<JobFile> output;
+    /** Java thread: the job's stoppable while it runs (RoutingJobScheduler sets it). */
+    std::shared_ptr<datastructures::Stoppable> thread;
     RoutingStage stage = RoutingStage::IDLE;
     settings::RouterSettings router_settings;
     settings::DesignRulesCheckerSettings drc_settings;
@@ -106,6 +167,7 @@ private:
     std::string input_file_;
     std::string output_file_;
     std::atomic<RoutingJobState> state_{RoutingJobState::INVALID};
+    std::atomic<bool> cancelled_by_user_{false};
     RoutingJobPriority priority_ = RoutingJobPriority::NORMAL;
     std::chrono::time_point<std::chrono::system_clock> created_at_;
 };

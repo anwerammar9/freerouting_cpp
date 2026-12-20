@@ -1,5 +1,8 @@
 #include "core/RoutingJob.h"
 #include "logger/FRLogger.h"
+#include "core/RandomUuid.h"
+
+#include <iterator>
 
 #include <algorithm>
 #include <cctype>
@@ -209,37 +212,139 @@ std::string to_string(RoutingJobState p_state)
 std::string to_string(RoutingJobPriority p_priority)
 {
     switch (p_priority) {
-        case RoutingJobPriority::LOW:
-            return "LOW";
-        case RoutingJobPriority::NORMAL:
-            return "NORMAL";
-        case RoutingJobPriority::HIGH:
-            return "HIGH";
-        default:
-            return "UNKNOWN";
+        case RoutingJobPriority::LOWEST: return "LOWEST";
+        case RoutingJobPriority::LOW: return "LOW";
+        case RoutingJobPriority::BELOWNORMAL: return "BELOWNORMAL";
+        case RoutingJobPriority::NORMAL: return "NORMAL";
+        case RoutingJobPriority::ABOVENORMAL: return "ABOVENORMAL";
+        case RoutingJobPriority::HIGH: return "HIGH";
+        case RoutingJobPriority::HIGHEST: return "HIGHEST";
     }
+    return "UNKNOWN";
 }
 
 RoutingJob::RoutingJob()
-    : created_at_(std::chrono::system_clock::now())
+    : id(random_uuid()), created_at_(std::chrono::system_clock::now())
 {
-    logger::FRLogger::instance().info("Creating default RoutingJob");
+    name_ = "J-" + uuid_short_code(id);
+    short_name = uuid_short_code(id);
 }
 
-RoutingJob::RoutingJob(const std::string& p_name)
-    : name_(p_name), created_at_(std::chrono::system_clock::now())
+RoutingJob::RoutingJob(const std::string& p_name) : RoutingJob()
 {
-    logger::FRLogger::instance().info("Creating RoutingJob with name: " + p_name);
+    name_ = p_name;
 }
 
 RoutingJob::RoutingJob(const std::string& p_name, const std::string& p_input_file,
                        const std::string& p_output_file)
-    : name_(p_name), input_file_(p_input_file), output_file_(p_output_file),
-      created_at_(std::chrono::system_clock::now())
+    : RoutingJob()
 {
-    logger::FRLogger::instance().info("Creating RoutingJob: " + p_name + 
-                                     " (input: " + p_input_file + 
-                                     ", output: " + p_output_file + ")");
+    name_ = p_name;
+    input_file_ = p_input_file;
+    output_file_ = p_output_file;
+}
+
+std::shared_ptr<RoutingJob> RoutingJob::for_session(const std::string& p_session_id)
+{
+    auto job = std::make_shared<RoutingJob>();
+    job->session_id = p_session_id;
+    job->short_name = uuid_short_code(p_session_id) + "\\" + uuid_short_code(job->id);
+    return job;
+}
+
+namespace {
+
+/** Java RoutingJob.changeFileExtension(filename, newFileExtension). */
+std::string change_file_extension(const std::string& p_filename, const std::string& p_new_extension)
+{
+    namespace fs = std::filesystem;
+    const fs::path file_path(p_filename);
+    std::error_code ec;
+    const fs::path parent = fs::absolute(file_path, ec).parent_path();
+    const std::string original_filename = file_path.filename().string();
+    const std::size_t dot = original_filename.find_last_of('.');
+    if (dot != std::string::npos && dot > 0)
+    {
+        std::string extension = original_filename.substr(dot + 1);
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (extension == p_new_extension)
+        {
+            return file_path.string();
+        }
+        return (parent / (original_filename.substr(0, dot) + "." + p_new_extension)).string();
+    }
+    return (parent / (original_filename + "." + p_new_extension)).string();
+}
+
+std::string read_whole_file(const std::string& p_file_path)
+{
+    std::ifstream input(p_file_path, std::ios::binary);
+    if (!input.good())
+    {
+        throw std::ios_base::failure("Couldn't read the input file '" + p_file_path + "'");
+    }
+    return std::string((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+}
+
+} // namespace
+
+void JobFile::set_filename(const std::string& p_filename)
+{
+    namespace fs = std::filesystem;
+    if (p_filename.empty())
+    {
+        directory_path.clear();
+        filename.clear();
+        return;
+    }
+    std::error_code ec;
+    fs::path path = fs::absolute(p_filename, ec);
+    if (ec)
+    {
+        path = fs::path(p_filename);
+    }
+    if (p_filename.find('/') != std::string::npos || p_filename.find('\\') != std::string::npos)
+    {
+        directory_path = path.parent_path().string();
+    }
+    else
+    {
+        directory_path.clear();
+    }
+    filename = path.filename().string();
+    if (format == FileFormat::UNKNOWN)
+    {
+        format = RoutingJob::get_file_format_from_path(filename);
+    }
+    if (format != FileFormat::UNKNOWN && filename.find('.') == std::string::npos)
+    {
+        const char* extension = "";
+        switch (format)
+        {
+            case FileFormat::SES: extension = "ses"; break;
+            case FileFormat::DSN: extension = "dsn"; break;
+            case FileFormat::FRB: extension = "frb"; break;
+            case FileFormat::RULES: extension = "rules"; break;
+            case FileFormat::SCR: extension = "scr"; break;
+            default: break;
+        }
+        if (*extension != '\0')
+        {
+            filename += std::string(".") + extension;
+        }
+    }
+}
+
+std::string JobFile::filename_without_extension() const
+{
+    const std::size_t dot = filename.find_last_of('.');
+    return dot == std::string::npos ? filename : filename.substr(0, dot);
+}
+
+std::string JobFile::absolute_path() const
+{
+    return (std::filesystem::path(directory_path) / filename).string();
 }
 
 std::string RoutingJob::to_string() const
@@ -268,34 +373,81 @@ std::string RoutingJob::to_string() const
 
 void RoutingJob::set_input(const std::string& p_file_path)
 {
-    // Java setInput(String) reads the file into a BoardFileDetails (input) and lets the IOException
-    // of a missing/unreadable file reach the caller, which then aborts the CLI run. BoardFileDetails
-    // is not ported yet (T709), so the path is stored and only its readability is checked here.
-    std::ifstream input(p_file_path, std::ios::binary);
-    if (!input.good())
-    {
-        throw std::ios_base::failure("Couldn't read the input file '" + p_file_path + "'");
-    }
+    namespace fs = std::filesystem;
+    // Java setInputFromFile: an unreadable file throws (the CLI aborts).
+    const std::string content = read_whole_file(p_file_path);
     input_file_ = p_file_path;
+
+    // Java setInput(byte[]) -> tryToSetInput: the data is only kept when the content has a known format.
+    input = JobFile{};
+    input->format = get_file_format(content);
+    if (input->format != FileFormat::UNKNOWN)
+    {
+        input->data = content;
+    }
+    std::error_code ec;
+    const fs::path absolute = fs::absolute(p_file_path, ec);
+    input->set_filename(ec ? p_file_path : absolute.string());
+    if (input->format == FileFormat::UNKNOWN)
+    {
+        input->format = get_file_format_from_path(input->absolute_path());
+    }
+
+    const auto prepare_output = [this](const std::string& p_extension) {
+        output = JobFile{};
+        output->set_filename(change_file_extension(input->absolute_path(), p_extension));
+    };
+    if (input->format == FileFormat::FRB)
+    {
+        prepare_output(BINARY_FILE_EXTENSION);
+    }
+    if (input->format == FileFormat::DSN)
+    {
+        prepare_output("ses");
+    }
+    if (input->format == FileFormat::KICAD_DESIGN_JSON)
+    {
+        prepare_output("json");
+    }
+    if (input->format != FileFormat::UNKNOWN)
+    {
+        name_ = input->filename_without_extension();
+    }
     logger::FRLogger::instance().info("RoutingJob input set to: " + p_file_path);
+}
+
+void RoutingJob::set_rules(const std::string& p_file_path)
+{
+    std::ifstream rules_stream(p_file_path, std::ios::binary);
+    if (!rules_stream.good())
+    {
+        return; // Java: only an existing file is read
+    }
+    rules = JobFile{};
+    rules->format = FileFormat::RULES;
+    rules->set_filename(std::filesystem::path(p_file_path).filename().string());
+    rules->data = std::string((std::istreambuf_iterator<char>(rules_stream)), std::istreambuf_iterator<char>());
 }
 
 bool RoutingJob::try_to_set_output_file(const std::string& p_file_path)
 {
-    namespace fs = std::filesystem;
-    std::string ext = fs::path(p_file_path).extension().string();
-
-    // Convert to lowercase for comparison
-    std::string lower_ext;
-    for (char c : ext) lower_ext += static_cast<char>(std::tolower(c));
-
-    if (lower_ext == ".dsn" || lower_ext == ".ses" || lower_ext == ".frb" || lower_ext == ".scr") {
+    // Java tryToSetOutputFile(File): DSN, FRB, SES, SCR and KiCad JSON (stored as KICAD_SESSION_JSON).
+    const FileFormat ff = get_file_format_from_path(p_file_path);
+    if (ff == FileFormat::DSN || ff == FileFormat::FRB || ff == FileFormat::SES || ff == FileFormat::SCR
+        || ff == FileFormat::KICAD_DESIGN_JSON)
+    {
+        // Java new BoardFileDetails(File): the name, and the content if the file exists.
+        output = JobFile{};
+        output->format = ff == FileFormat::KICAD_DESIGN_JSON ? FileFormat::KICAD_SESSION_JSON : ff;
+        output->set_filename(p_file_path);
+        std::ifstream existing(p_file_path, std::ios::binary);
+        if (existing.good())
+        {
+            output->data = std::string((std::istreambuf_iterator<char>(existing)), std::istreambuf_iterator<char>());
+        }
         output_file_ = p_file_path;
-        logger::FRLogger::instance().info("RoutingJob output set to: " + p_file_path);
         return true;
     }
-
-    logger::FRLogger::instance().warn("Unsupported output file format: " + ext);
     return false;
 }
 

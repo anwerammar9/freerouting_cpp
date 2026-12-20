@@ -7,6 +7,7 @@ set(CORE_SOURCES
     RoutingStage.cpp
     StopRequestState.cpp
     ProgressThrottler.cpp
+    RandomUuid.cpp
     Session.cpp
 )
 

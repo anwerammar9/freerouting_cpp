@@ -1746,6 +1746,9 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
   - done when: `-do a.ses b.ses` writes both files, an unsupported format warns like Java, and `computeCliExitCode`
     counts an additional file as output written.
 - [ ] T709 | deps: T304 | `RoutingJob.input/output` BoardFileDetails + `Session.addJob`
+  - progress (T625d): job.input/output/rules/initial_session hold filename/directory/format/data (core::JobFile),
+    the CLI aborts when input stays empty, `cliSession.addJob` runs, the SES bytes go through job.output. Left:
+    size/CRC/statistics (core::BoardFileDetails lives in freerouting_scoring, above core) and a Session gtest.
   - java: core/BoardFileDetails.java, core/RoutingJob.java setInput/setInputFromFile 319-500, core/Session.java,
     Freerouting.java initializeCli 103-120
   - what: Java loads the input file into a `BoardFileDetails` (`format`, `filename`, data, size, CRC) on the job and
@@ -1815,13 +1818,22 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     adapters across rules/board/drc (C++ Net has no board; ClearanceMatrix.Row is private and shaped differently;
     Item.clearanceViolations lives in drc). The interface and PrintableShape stay (T625c). Reopen if a GUI or an
     info printer is ever ported.
-- [~] T625d | deps: T625a | MultiOutputGenerator, BoardLoader, RoutingJobScheduler (CLI job path) as classes
+- [x] T625d | deps: T625a | MultiOutputGenerator, BoardLoader, RoutingJobScheduler (CLI job path) as classes
   - result (part 1): designforms/MultiOutputGenerator (SES only, as the 2.1 "headless baseline"; LinkedHashMap result)
     and management/BoardLoader (format from the content, else the extension; KiCad JSON logs "not ported") with 8
     gtests. Freerouting: the DRC path loads through BoardLoader; the extra "-do" files are written through
     MultiOutputGenerator and count toward the exit code (closes T708). Checked against the 2.1 jar: same files and
     bytes for `-do main.ses sub/extra.ses x.scr x.drc.json`, same exit codes when the main output cannot be written.
-  - left: RoutingJobScheduler (queue, priorities, the scheduler thread) — the CLI runs the job inline today.
+  - result (part 2): management/RoutingJobScheduler (singleton; queue of at most 5000 jobs, at most 5 running,
+    stable priority order, the 250 ms scheduler loop; enqueue/cancel/list/get/clear/save_job, prepare_job = load +
+    settings merge (prototype, DSN, RULES, API) + RulesReader + board optimizations + initial session) and
+    RoutingJobSchedulerActionThread.thread_action/set_job_output (SES into job.output data). RoutingJob gained the
+    Java id/short name ("<S6>\<J6>"), 7 priorities, input/rules/initial_session/output (JobFile, the part of
+    BoardFileDetails core can hold), core::random_uuid (Session ids, user_id). SessionManager is locked and has
+    get_sessions. The CLI now goes through the scheduler like Java initializeCli (enqueue, READY_TO_START, poll,
+    writeCliOutputIfAvailable; a "-do x.dsn" main output writes an empty file and exits 1, as the jar does); deviation: it polls every 100 ms (Java 500) and also stops on INVALID.
+    14 new gtests (RoutingJobScheduler 6, RoutingJob 6, RandomUuid 2). Not ported: the job JSON in save_job
+    (no serializer), KiCad/SCR outputs (logged).
 - [ ] T625e | deps: T625a | Refresh JavaToCppClassMap.csv from the audit; tools/class_map_check.py reads the `.md` files (java/ is gone)
 
 ## Phase 8 — Java-vs-C++ benchmark (Track D: T801-T805 can be built now against the Java jar only)

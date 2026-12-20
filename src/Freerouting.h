@@ -9,10 +9,6 @@
 #include "core/RoutingJob.h"
 #include "settings/GlobalSettings.h"
 
-namespace freerouting::management {
-class HeadlessBoardManager;
-} // namespace freerouting::management
-
 namespace freerouting {
 
 class Freerouting
@@ -28,12 +24,12 @@ public:
 private:
     static bool InitializeCLI(settings::GlobalSettings& globalSettings);
     static bool InitializeDRC(settings::GlobalSettings& globalSettings);
+    /** Java writeCliOutputIfAvailable: the job's output and the extra "-do" files; true when any was written. */
+    static bool write_cli_output_if_available(settings::GlobalSettings& globalSettings,
+                                              const core::RoutingJob& routingJob);
     static void ShutdownApplication();
     static void print_help();
 
-    /** Loads the DSN p_input_file through p_board_manager and shares the board with p_job. */
-    static bool load_board(management::HeadlessBoardManager& p_board_manager, core::RoutingJob& p_job,
-                           const std::string& p_input_file);
 
     /**
      * `--dump-board-counts <dsn> [out.json] [--omit-items]`: loads the DSN with DsnReader and prints

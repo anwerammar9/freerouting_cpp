@@ -2,6 +2,7 @@
 #include "management/SessionManager.h"
 #include "management/HeadlessBoardManager.h"
 #include "management/BoardLoader.h"
+#include "management/RoutingJobScheduler.h"
 #include "management/RoutingJobSchedulerActionThread.h"
 #include "datastructures/Stoppable.h"
 #include "board/RoutingBoard.h"
@@ -24,6 +25,7 @@
 #include "settings/AppPaths.h"
 #include "settings/sources/DefaultSettings.h"
 #include "debug/DebugControl.h"
+#include "core/RandomUuid.h"
 
 #include <iostream>
 #include <fstream>
@@ -75,50 +77,6 @@ std::shared_ptr<settings::sources::DsnFileSettings> dsn_file_settings(const std:
     }
     return std::make_shared<settings::sources::DsnFileSettings>(
         extracted, layer_count, fs::path(p_input_file).filename().string());
-}
-
-/** Java new RulesFileSettings(new ByteArrayInputStream(p_data), p_filename). */
-std::shared_ptr<settings::sources::RulesFileSettings> rules_file_settings(
-    const std::string& p_data, const std::string& p_filename)
-{
-    std::istringstream in(p_data);
-    std::shared_ptr<settings::RouterSettings> extracted =
-        designforms::specctra::RulesReader::read_router_settings(in);
-    if (extracted != nullptr) {
-        logger::FRLogger::instance().debug("Loaded router settings from RULES file: " + p_filename);
-    }
-    return std::make_shared<settings::sources::RulesFileSettings>(extracted, p_filename);
-}
-
-/** Java UUID.randomUUID().toString() (version 4). */
-std::string generate_uuid()
-{
-    std::random_device device;
-    std::mt19937 generator(device());
-    std::uniform_int_distribution<uint32_t> distribution(0, 0xFFFFFFFF);
-
-    auto hex8 = [&](uint32_t p_value) {
-        std::ostringstream oss;
-        oss << std::hex << std::setfill('0') << std::setw(8) << p_value;
-        return oss.str();
-    };
-    auto hex4 = [&](uint32_t p_value) {
-        std::ostringstream oss;
-        oss << std::hex << std::setfill('0') << std::setw(4) << (p_value & 0xFFFF);
-        return oss.str();
-    };
-
-    const uint32_t time_low = distribution(generator);
-    const uint32_t time_mid = distribution(generator) & 0xFFFF;
-    const uint32_t time_hi = (distribution(generator) & 0x0FFF) | 0x4000; // Version 4
-    const uint32_t clock_seq = (distribution(generator) & 0x3FFF) | 0x8000; // Variant 1
-    const uint32_t node1 = distribution(generator);
-    const uint32_t node2 = distribution(generator);
-
-    std::ostringstream oss;
-    oss << hex8(time_low) << "-" << hex4(time_mid) << "-" << hex4(time_hi) << "-" << hex4(clock_seq)
-        << "-" << hex8(node1) << hex8(node2).substr(0, 4);
-    return oss.str();
 }
 
 } // namespace
@@ -220,10 +178,10 @@ int Freerouting::main(const std::vector<std::string>& args)
 
     // If settings are null or version mismatch, create fresh settings
     if (!globalSettings || globalSettings->get_version() != std::string(constants::FREEROUTING_VERSION)) {
-        std::string user_id;
-        if (globalSettings) {
-            user_id = globalSettings->get_user_profile_settings().user_id.value_or("");
-        }
+        // Java: keep the user id of the loaded settings, a new random UUID when there were none.
+        std::string user_id = globalSettings
+            ? globalSettings->get_user_profile_settings().user_id.value_or("")
+            : core::random_uuid();
 
         globalSettings = std::make_unique<settings::GlobalSettings>();
         if (!user_id.empty()) {
@@ -236,6 +194,13 @@ int Freerouting::main(const std::vector<std::string>& args)
         } catch (...) {
             // Ignore errors during settings save
         }
+    }
+
+    // C++ only: earlier C++ builds saved freerouting.json without a user id (Java always has one), and
+    // RoutingJobScheduler.enqueueJob rejects a session without it.
+    if (!globalSettings->get_user_profile_settings().user_id.has_value()
+        || globalSettings->get_user_profile_settings().user_id->empty()) {
+        globalSettings->get_user_profile_settings().user_id = core::random_uuid();
     }
 
     // Set user data path on the instance
@@ -312,6 +277,8 @@ int Freerouting::main(const std::vector<std::string>& args)
     globalSettings->apply_command_line_arguments(args);
     // Java DebugControl reads Freerouting.globalSettings.debugSettings on every check.
     debug::DebugControl::instance().set_settings(&globalSettings->debug_settings);
+    // Java RoutingJobScheduler reads Freerouting.globalSettings too.
+    management::RoutingJobScheduler::instance().set_global_settings(globalSettings.get());
 
     // Handle help option
     if (globalSettings->show_help_option) {
@@ -363,13 +330,16 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
         globalSettings.get_user_profile_settings().user_id.value_or(""),
         "Freerouting/" + globalSettings.get_version());
 
-    // Create a new routing job
-    core::RoutingJob routingJob(cli_session->get_id());
+    // Create a new routing job (Java new RoutingJob(cliSession.id)).
+    std::shared_ptr<core::RoutingJob> routingJob = core::RoutingJob::for_session(cli_session->get_id());
 
+    // Load the input file
     try {
-        routingJob.set_input(globalSettings.initial_input_file);
+        routingJob->set_input(globalSettings.initial_input_file);
     } catch (const std::exception& e) {
         logger::FRLogger::instance().error("Couldn't load the input file '" + globalSettings.initial_input_file + "': " + e.what());
+    }
+    if (!routingJob->input.has_value()) {
         // Java initializeCli aborts here (routingJob.input == null) with exit code 1.
         logger::FRLogger::instance().warn(
             "Couldn't read the input file '" + globalSettings.initial_input_file + "', aborting.");
@@ -377,7 +347,17 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
         return false;
     }
 
-    // Java: cliSession.addJob(routingJob). The C++ Session has no job list yet (T709).
+    // Java cliSession.addJob(routingJob) = RoutingJobScheduler.enqueueJob (the job is QUEUED; the scheduler
+    // starts it once it is READY_TO_START below).
+    cli_session->add_job(routingJob);
+    management::RoutingJobScheduler& scheduler = management::RoutingJobScheduler::instance();
+    try {
+        scheduler.enqueue_job(routingJob);
+    } catch (const std::exception& e) {
+        logger::FRLogger::instance().error(std::string("Couldn't enqueue the routing job: ") + e.what());
+        globalSettings.cli_exit_code = 1;
+        return false;
+    }
 
     // Delete existing output file if it exists
     fs::path output_path(globalSettings.initial_output_file);
@@ -389,125 +369,99 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
         }
     }
 
-    routingJob.try_to_set_output_file(globalSettings.initial_output_file);
+    routingJob->try_to_set_output_file(globalSettings.initial_output_file);
 
-    // Java initializeCli: clone the merger prototype, add the DSN source of the input file (and the
-    // RULES source, T204a), and merge into the job's router settings.
-    std::shared_ptr<settings::sources::DsnFileSettings> dsn_settings_source;
+    // Java initializeCli: clone the merger prototype, add the DSN source of the input file and the RULES
+    // source of the job's rules file, and merge into the job's router settings.
     settings::SettingsMerger settings_merger = globalSettings.settings_merger_prototype != nullptr
         ? globalSettings.settings_merger_prototype->clone()
         : settings::SettingsMerger(std::vector<std::shared_ptr<settings::SettingsSource>>{
               std::make_shared<settings::sources::DefaultSettings>()});
-    dsn_settings_source = dsn_file_settings(globalSettings.initial_input_file);
-    settings_merger.add_or_replace_source(dsn_settings_source);
-    // Java routingJob.setRules(initialRulesFile): the file content, if the file exists.
-    std::optional<std::string> job_rules_data;
-    std::string job_rules_filename;
+    settings_merger.add_or_replace_source(management::RoutingJobScheduler::dsn_file_settings(
+        routingJob->input->data.value_or(""), routingJob->input->filename));
     if (!globalSettings.initial_rules_file.empty()) {
-        job_rules_data = read_file_if_exists(globalSettings.initial_rules_file);
-        if (job_rules_data.has_value()) {
-            job_rules_filename = fs::path(globalSettings.initial_rules_file).filename().string();
-            settings_merger.add_or_replace_source(rules_file_settings(*job_rules_data, job_rules_filename));
+        routingJob->set_rules(globalSettings.initial_rules_file);
+        if (routingJob->rules.has_value() && routingJob->rules->data.has_value()) {
+            settings_merger.add_or_replace_source(management::RoutingJobScheduler::rules_file_settings(
+                *routingJob->rules->data, routingJob->rules->filename));
         }
     }
-    routingJob.router_settings = settings_merger.merge();
-    routingJob.drc_settings = globalSettings.get_drc_settings();
-    routingJob.set_state(core::RoutingJobState::READY_TO_START);
+    routingJob->router_settings = settings_merger.merge();
+    routingJob->drc_settings = globalSettings.get_drc_settings();
+    routingJob->set_state(core::RoutingJobState::READY_TO_START);
 
-    // Load the board from the input file (Java: HeadlessBoardManager.loadFromSpecctraDsn).
-    management::HeadlessBoardManager board_manager(&routingJob);
-    if (!load_board(board_manager, routingJob, globalSettings.initial_input_file)) {
-        logger::FRLogger::instance().error("Failed to load board for routing");
+    // Wait for the RoutingJobScheduler to finish the job (success, timeout, cancel, or error). Java polls every
+    // 500 ms; 100 ms here (the same states, a shorter wait). INVALID also ends the wait: Java would wait forever
+    // for a job the scheduler rejected (an input whose content has no known format).
+    const auto is_cli_terminal_state = [](core::RoutingJobState p_state) {
+        return p_state == core::RoutingJobState::COMPLETED || p_state == core::RoutingJobState::TERMINATED
+            || p_state == core::RoutingJobState::TIMED_OUT || p_state == core::RoutingJobState::CANCELLED
+            || p_state == core::RoutingJobState::INVALID;
+    };
+    while (!is_cli_terminal_state(routingJob->get_state())) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    // The job's thread logs "finished" before the timeout monitor may still turn COMPLETED into TIMED_OUT.
+    scheduler.join_job_threads();
+
+    if (routingJob->board != nullptr) {
+        const int final_incomplete = autoroute::BatchOptimizer::calculate_incomplete_count(routingJob->board.get());
+        logger::FRLogger::instance().info(
+            "Routing completed. Incomplete connections: " + std::to_string(final_incomplete));
+    }
+
+    const bool output_written = write_cli_output_if_available(globalSettings, *routingJob);
+
+    // Java computeCliExitCode: COMPLETED/TIMED_OUT with an output file written is a success.
+    globalSettings.cli_exit_code = (output_written
+                                    && (routingJob->get_state() == core::RoutingJobState::COMPLETED
+                                        || routingJob->get_state() == core::RoutingJobState::TIMED_OUT))
+        ? 0
+        : 1;
+    return globalSettings.cli_exit_code == 0;
+}
+
+bool Freerouting::write_cli_output_if_available(settings::GlobalSettings& globalSettings,
+                                                const core::RoutingJob& routingJob)
+{
+    auto& log = logger::FRLogger::instance();
+    // Java writeCliOutputIfAvailable: only a finished job with an output writes anything. Java's
+    // BoardFileDetails data is never null (new byte[0]), so an output without data (a DSN output, which the
+    // job never fills) still writes an empty file that does not count as written.
+    if (!routingJob.output.has_value()) {
+        return false;
+    }
+    if (routingJob.get_state() != core::RoutingJobState::COMPLETED
+        && routingJob.get_state() != core::RoutingJobState::TIMED_OUT) {
         return false;
     }
 
-    // The layer count, the board-specific optimizations and the clearance/plane overrides were
-    // applied by HeadlessBoardManager::apply_router_settings_for_loaded_board during the load.
-
-    // Java RoutingJobScheduler after the load: merge again (the prototype, the DSN source, the RULES
-    // file and the job's settings as ApiSettings on top), apply the RULES file to the board and the
-    // settings, then the board-specific optimizations. The RULES file is the job's (-dr), else the
-    // CLI file if it exists by now, else <input dir>/<input name>.rules.
-    {
-        std::optional<std::string> rules_data;
-        std::string rules_filename;
-        if (job_rules_data.has_value()) {
-            rules_data = job_rules_data;
-            rules_filename = job_rules_filename;
-        } else if (!globalSettings.initial_rules_file.empty()) {
-            rules_data = read_file_if_exists(globalSettings.initial_rules_file);
-            rules_filename = fs::path(globalSettings.initial_rules_file).filename().string();
-        } else {
-            const fs::path input_path(globalSettings.initial_input_file);
-            const fs::path adjacent = input_path.parent_path() / (input_path.stem().string() + ".rules");
-            rules_data = read_file_if_exists(adjacent.string());
-            rules_filename = adjacent.filename().string();
+    bool any_written = false;
+    try {
+        const fs::path output_file_path(globalSettings.initial_output_file);
+        log.info("Saving output file '" + fs::absolute(output_file_path).string() + "' ("
+                 + core::to_string(routingJob.output->format) + ")...");
+        {
+            std::ofstream out(output_file_path, std::ios::binary);
+            out << routingJob.output->data.value_or("");
+            if (!out) {
+                throw std::ios_base::failure("write failed");
+            }
         }
-
-        settings::SettingsMerger scheduler_merger = globalSettings.settings_merger_prototype != nullptr
-            ? globalSettings.settings_merger_prototype->clone()
-            : settings::SettingsMerger(std::vector<std::shared_ptr<settings::SettingsSource>>{
-                  std::make_shared<settings::sources::DefaultSettings>()});
-        if (dsn_settings_source != nullptr) {
-            scheduler_merger.add_or_replace_source(dsn_settings_source);
+        std::error_code ec;
+        if (fs::exists(output_file_path, ec) && fs::file_size(output_file_path, ec) > 0) {
+            log.info("Successfully saved output file '" + fs::absolute(output_file_path).string() + "' ("
+                     + std::to_string(fs::file_size(output_file_path)) + " bytes).");
+            any_written = true;
         }
-        if (rules_data.has_value()) {
-            scheduler_merger.add_or_replace_source(rules_file_settings(*rules_data, rules_filename));
-        }
-        scheduler_merger.add_or_replace_source(std::make_shared<settings::sources::ApiSettings>(
-            std::make_shared<settings::RouterSettings>(routingJob.router_settings)));
-        routingJob.router_settings = scheduler_merger.merge();
-
-        if (rules_data.has_value() && routingJob.board != nullptr) {
-            // Java uses job.name, the input file name without its extension.
-            std::istringstream rules_stream(*rules_data);
-            designforms::specctra::RulesReader::read(rules_stream,
-                fs::path(globalSettings.initial_input_file).stem().string(), *routingJob.board,
-                &routingJob.router_settings);
-        }
-        routingJob.router_settings.apply_board_specific_optimizations(*routingJob.board);
+    } catch (const std::exception& e) {
+        log.error("Couldn't save the output file '" + globalSettings.initial_output_file + "': " + e.what());
     }
 
-    routingJob.set_state(core::RoutingJobState::RUNNING);
-
-    // Java runs the job on a RoutingJobSchedulerActionThread (job.thread): its monitor stops the job at
-    // --router.job_timeout. Here the pipeline runs on this thread between start() and finish().
-    datastructures::Stoppable job_thread;
-    management::RoutingJobSchedulerActionThread job_action(routingJob, job_thread);
-    job_action.start();
-
-    // Java RoutingPipeline.createForHeadless(job).run(): the routing stage (batch loop with the
-    // fanout pre-pass) and the optimization stage; both publish their final board into job.board.
-    std::unique_ptr<autoroute::RoutingPipeline> pipeline =
-        autoroute::RoutingPipeline::create_for_headless(routingJob, &job_thread);
-    pipeline->run();
-    job_action.finish();
-    // The session is written from the job's final board (Java SesWriter on job.board).
-    board_manager.replace_routing_board(routingJob.board);
-
-    const int final_incomplete = autoroute::BatchOptimizer::calculate_incomplete_count(routingJob.board.get());
-    logger::FRLogger::instance().info(
-        "Routing completed. Incomplete connections: " + std::to_string(final_incomplete));
-
-    // Write the resulting routes into the output SES file. Java writes the session with the job
-    // name, the input file name without extension.
-    const std::string design_name = fs::path(globalSettings.initial_input_file).stem().string();
-    bool output_written = false;
-    {
-        std::ofstream ses_stream(globalSettings.initial_output_file, std::ios::binary);
-        output_written = ses_stream.is_open()
-            && board_manager.save_as_specctra_session_ses(ses_stream, design_name);
-    }
-    if (output_written) {
-        logger::FRLogger::instance().info("Output file: " + globalSettings.initial_output_file);
-    } else {
-        // Java logs the failure and still writes the additional "-do" files.
-        logger::FRLogger::instance().error("Failed to write SES output file");
-    }
-
-    // Java writeCliOutputIfAvailable: every "-do" file beyond the first is generated by
-    // MultiOutputGenerator (only SES in 2.1); a format it does not produce is skipped silently.
+    // Every "-do" file beyond the first is generated by MultiOutputGenerator (only SES in 2.1); a format it
+    // does not produce is skipped silently.
     if (routingJob.board != nullptr) {
+        const std::string design_name = routingJob.get_name();
         for (const std::string& add_path_str : globalSettings.additional_output_files) {
             try {
                 const fs::path add_path(add_path_str);
@@ -540,43 +494,15 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
                         throw std::ios_base::failure("write failed");
                     }
                 }
-                output_written = true; // Java anyWritten: an additional file counts as output
-                logger::FRLogger::instance().info("Successfully saved additional output file '"
-                    + fs::absolute(add_path).string() + "' (" + std::to_string(fs::file_size(add_path))
-                    + " bytes).");
+                any_written = true; // Java anyWritten: an additional file counts as output
+                log.info("Successfully saved additional output file '" + fs::absolute(add_path).string() + "' ("
+                         + std::to_string(fs::file_size(add_path)) + " bytes).");
             } catch (const std::exception& ex) {
-                logger::FRLogger::instance().error(
-                    "Failed to write additional output file '" + add_path_str + "': " + ex.what());
+                log.error("Failed to write additional output file '" + add_path_str + "': " + ex.what());
             }
         }
     }
-
-    if (!output_written) {
-        // Java computeCliExitCode: no output written means exit code 1.
-        globalSettings.cli_exit_code = 1;
-        return false;
-    }
-
-    // Java computeCliExitCode: COMPLETED/TIMED_OUT with an output file written is a success.
-    globalSettings.cli_exit_code = (routingJob.get_state() == core::RoutingJobState::COMPLETED
-                                       || routingJob.get_state() == core::RoutingJobState::TIMED_OUT)
-        ? 0
-        : 1;
-
-    return true;
-}
-
-bool Freerouting::load_board(management::HeadlessBoardManager& p_board_manager, core::RoutingJob& p_job,
-                             const std::string& p_input_file)
-{
-    std::ifstream dsn_stream(p_input_file, std::ios::binary);
-    if (!dsn_stream.good()) {
-        logger::FRLogger::instance().error("Couldn't open the input file '" + p_input_file + "'");
-        return false;
-    }
-    p_board_manager.load_from_specctra_dsn(dsn_stream, fs::path(p_input_file).filename().string());
-    p_job.board = p_board_manager.get_shared_routing_board();
-    return p_job.board != nullptr;
+    return any_written;
 }
 
 bool Freerouting::InitializeDRC(settings::GlobalSettings& globalSettings)
