@@ -159,8 +159,8 @@ core.library,Packages,java/app/freerouting/core/library/Packages.java,Packages,s
 core.library,Padstack,java/app/freerouting/core/library/Padstack.java,Padstack,src/board/Padstack.h,ported,
 core.library,Padstacks,java/app/freerouting/core/library/Padstacks.java,Padstacks,src/board/Padstacks.h,ported,
 core.results,RoutingResultManifest,java/app/freerouting/core/results/RoutingResultManifest.java,,,pending,T704
-core.scoring,BenchmarkScoreCalculator,java/app/freerouting/core/scoring/BenchmarkScoreCalculator.java,,,pending,T703
-core.scoring,BoardScoreBreakdown,java/app/freerouting/core/scoring/BoardScoreBreakdown.java,,,pending,T703
+core.scoring,BenchmarkScoreCalculator,java/app/freerouting/core/scoring/BenchmarkScoreCalculator.java,BenchmarkScoreCalculator,src/core/scoring/BenchmarkScoreCalculator.h,ported,
+core.scoring,BoardScoreBreakdown,java/app/freerouting/core/scoring/BoardScoreBreakdown.java,BoardScoreBreakdown,src/core/scoring/BoardScoreBreakdown.h,ported,
 core.scoring,BoardStatistics,java/app/freerouting/core/scoring/BoardStatistics.java,BoardStatistics,src/core/scoring/BoardStatistics.h,ported,
 core.scoring,BoardStatisticsBends,java/app/freerouting/core/scoring/BoardStatisticsBends.java,BoardStatisticsBends,src/core/scoring/BoardStatistics.h,ported,
 core.scoring,BoardStatisticsBoard,java/app/freerouting/core/scoring/BoardStatisticsBoard.java,BoardStatisticsBoard,src/core/scoring/BoardStatistics.h,ported,
@@ -176,7 +176,7 @@ core.scoring,BoardStatisticsNets,java/app/freerouting/core/scoring/BoardStatisti
 core.scoring,BoardStatisticsPads,java/app/freerouting/core/scoring/BoardStatisticsPads.java,BoardStatisticsPads,src/core/scoring/BoardStatistics.h,ported,
 core.scoring,BoardStatisticsTraces,java/app/freerouting/core/scoring/BoardStatisticsTraces.java,BoardStatisticsTraces,src/core/scoring/BoardStatistics.h,ported,
 core.scoring,BoardStatisticsVias,java/app/freerouting/core/scoring/BoardStatisticsVias.java,BoardStatisticsVias,src/core/scoring/BoardStatistics.h,ported,
-core.scoring,ScoringWeightComparison,java/app/freerouting/core/scoring/ScoringWeightComparison.java,,,pending,T703
+core.scoring,ScoringWeightComparison,java/app/freerouting/core/scoring/ScoringWeightComparison.java,ScoringWeightComparison,src/core/scoring/ScoringWeightComparison.h,ported,
 datastructures,ArrayStack,java/app/freerouting/datastructures/ArrayStack.java,ArrayStack,src/datastructures/ArrayStack.h,header_only,
 datastructures,BigIntAux,java/app/freerouting/datastructures/BigIntAux.java,BigIntAux,src/datastructures/BigIntAux.h,header_only,
 datastructures,IdGenerator,java/app/freerouting/datastructures/IdGenerator.java,IdGenerator,src/datastructures/IdGenerator.h,header_only,

@@ -29,6 +29,19 @@ std::string java_float_to_string(float p_value);
  */
 std::string java_number_format(double p_value, int p_min_fraction_digits, int p_max_fraction_digits);
 
+/**
+ * Java String.format(Locale.ROOT, "%.<p_digits>f", v) for a double (a float argument is widened to double
+ * first, as Java's Formatter does): the shortest decimal representation rounded HALF_UP (103.505 -> "103.51"
+ * for 2 digits, where printf gives "103.50"). Finite values only.
+ */
+std::string java_format_fixed(double p_value, int p_digits);
+
+/**
+ * Java Formatter width: pads p_text with spaces to p_width characters (code points, as Java counts the
+ * UTF-16 chars of these texts), on the right when p_left_justify ("%-34s"), else on the left ("%12s").
+ */
+std::string java_pad(const std::string& p_text, int p_width, bool p_left_justify = false);
+
 /** Java Math.round(double): floor(p_value + 0.5) as a long (NaN gives 0; the long range is clamped). */
 long long java_math_round(double p_value);
 

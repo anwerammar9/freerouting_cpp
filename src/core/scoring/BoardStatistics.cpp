@@ -1,5 +1,9 @@
 #include "core/scoring/BoardStatistics.h"
 
+#include <stdexcept>
+
+#include "settings/Json.h"
+
 #include <limits>
 
 #include "board/Communication.h"
@@ -126,6 +130,177 @@ bool pin_is_escaped(board::Pin* p_pin, board::RoutingBoard* p_board)
 BoardStatistics::BoardStatistics() {}
 
 BoardStatistics::~BoardStatistics() {}
+
+namespace {
+
+const settings::Json* json_member(const settings::Json& p_object, const char* p_key)
+{
+    if (!p_object.is_object())
+    {
+        return nullptr;
+    }
+    for (const auto& member : p_object.as_object())
+    {
+        if (member.first == p_key)
+        {
+            return member.second.is_null() ? nullptr : &member.second;
+        }
+    }
+    return nullptr;
+}
+
+void read_int(const settings::Json& p_object, const char* p_key, int& o_value)
+{
+    if (const settings::Json* value = json_member(p_object, p_key))
+    {
+        if (!value->is_number())
+        {
+            throw std::runtime_error(std::string("Expected a number for ") + p_key);
+        }
+        o_value = static_cast<int>(value->as_long());
+    }
+}
+
+template <class T>
+void read_real(const settings::Json& p_object, const char* p_key, T& o_value)
+{
+    if (const settings::Json* value = json_member(p_object, p_key))
+    {
+        if (!value->is_number())
+        {
+            throw std::runtime_error(std::string("Expected a number for ") + p_key);
+        }
+        o_value = static_cast<T>(value->as_double());
+    }
+}
+
+void read_optional_int(const settings::Json& p_object, const char* p_key, std::optional<int>& o_value)
+{
+    if (const settings::Json* value = json_member(p_object, p_key))
+    {
+        o_value = static_cast<int>(value->as_long());
+    }
+}
+
+void read_optional_float(const settings::Json& p_object, const char* p_key, std::optional<float>& o_value)
+{
+    if (const settings::Json* value = json_member(p_object, p_key))
+    {
+        o_value = static_cast<float>(value->as_double());
+    }
+}
+
+void read_string(const settings::Json& p_object, const char* p_key, std::string& o_value)
+{
+    if (const settings::Json* value = json_member(p_object, p_key))
+    {
+        o_value = value->as_string();
+    }
+}
+
+} // namespace
+
+BoardStatistics BoardStatistics::from_json(const settings::Json& p_json)
+{
+    BoardStatistics stats;
+    read_string(p_json, "host", stats.host_);
+    read_string(p_json, "unit", stats.unit_);
+    if (const settings::Json* board = json_member(p_json, "board"))
+    {
+        read_real(*board, "area_cm2", stats.board_.areaCm2);
+    }
+    if (const settings::Json* layers = json_member(p_json, "layers"))
+    {
+        read_int(*layers, "total_count", stats.layers_.totalCount);
+        read_int(*layers, "signal_count", stats.layers_.signalCount);
+    }
+    if (const settings::Json* items = json_member(p_json, "items"))
+    {
+        read_int(*items, "total_count", stats.items_.totalCount);
+        read_int(*items, "trace_count", stats.items_.traceCount);
+        read_int(*items, "via_count", stats.items_.viaCount);
+        read_int(*items, "conduction_area_count", stats.items_.conductionAreaCount);
+        read_int(*items, "drill_item_count", stats.items_.drillItemCount);
+        read_int(*items, "pin_count", stats.items_.pinCount);
+        read_int(*items, "component_count", stats.items_.componentOutlineCount);
+        read_int(*items, "other_count", stats.items_.otherCount);
+    }
+    if (const settings::Json* components = json_member(p_json, "components"))
+    {
+        read_int(*components, "total_count", stats.components_.totalCount);
+    }
+    if (const settings::Json* pads = json_member(p_json, "pads"))
+    {
+        read_int(*pads, "total_count", stats.pads_.totalCount);
+    }
+    if (const settings::Json* nets = json_member(p_json, "nets"))
+    {
+        read_int(*nets, "total_count", stats.nets_.totalCount);
+        read_int(*nets, "class_count", stats.nets_.classCount);
+    }
+    if (const settings::Json* connections = json_member(p_json, "connections"))
+    {
+        read_int(*connections, "maximum_count", stats.connections_.maximumCount);
+        read_int(*connections, "incomplete_count", stats.connections_.incompleteCount);
+    }
+    if (const settings::Json* traces = json_member(p_json, "traces"))
+    {
+        read_int(*traces, "total_count", stats.traces_.totalCount);
+        read_int(*traces, "total_segment_count", stats.traces_.totalSegmentCount);
+        read_real(*traces, "total_length", stats.traces_.totalLength);
+        read_real(*traces, "total_length_mm", stats.traces_.totalLengthMm);
+        read_real(*traces, "total_weighted_length", stats.traces_.totalWeightedLength);
+        read_real(*traces, "average_length", stats.traces_.averageLength);
+        read_real(*traces, "total_vertical_length", stats.traces_.totalVerticalLength);
+        read_real(*traces, "total_horizontal_length", stats.traces_.totalHorizontalLength);
+        read_real(*traces, "total_angled_length", stats.traces_.totalAngledLength);
+    }
+    if (const settings::Json* bends = json_member(p_json, "bends"))
+    {
+        read_int(*bends, "total_count", stats.bends_.totalCount);
+        read_int(*bends, "90_degree_count", stats.bends_.ninetyDegreeCount);
+        read_int(*bends, "45_degree_count", stats.bends_.fortyFiveDegreeCount);
+        read_int(*bends, "other_angle_count", stats.bends_.otherAngleCount);
+    }
+    if (const settings::Json* vias = json_member(p_json, "vias"))
+    {
+        read_int(*vias, "total_count", stats.vias_.totalCount);
+        read_int(*vias, "through_hole_count", stats.vias_.throughHoleCount);
+        read_int(*vias, "blind_count", stats.vias_.blindCount);
+        read_int(*vias, "buried_count", stats.vias_.buriedCount);
+    }
+    if (const settings::Json* violations = json_member(p_json, "clearance_violations"))
+    {
+        read_int(*violations, "total_count", stats.clearanceViolations_.totalCount);
+        read_int(*violations, "pre_existing_count", stats.clearanceViolations_.preExistingCount);
+        read_int(*violations, "router_introduced_count", stats.clearanceViolations_.routerIntroducedCount);
+        read_real(*violations, "total_violation_um", stats.clearanceViolations_.totalViolationUm);
+        read_real(*violations, "min_violation_um", stats.clearanceViolations_.minViolationUm);
+        read_real(*violations, "max_violation_um", stats.clearanceViolations_.maxViolationUm);
+        read_real(*violations, "avg_violation_um", stats.clearanceViolations_.avgViolationUm);
+    }
+    if (const settings::Json* difficulty = json_member(p_json, "difficulty"))
+    {
+        read_int(*difficulty, "pin_count", stats.difficulty_.pinCount);
+        read_int(*difficulty, "signal_layer_count", stats.difficulty_.signalLayerCount);
+        read_int(*difficulty, "complexity_c", stats.difficulty_.complexityC);
+        read_real(*difficulty, "difficulty_d", stats.difficulty_.difficultyD);
+        read_real(*difficulty, "board_area_cm2", stats.difficulty_.boardAreaCm2);
+    }
+    if (const settings::Json* bounds = json_member(p_json, "bounds"))
+    {
+        read_optional_float(*bounds, "min_trace_length_mm", stats.bounds_.min_trace_length_mm);
+        read_optional_int(*bounds, "min_via_count", stats.bounds_.min_via_count);
+        read_optional_int(*bounds, "min_bend_count", stats.bounds_.min_bend_count);
+    }
+    if (const settings::Json* fanout = json_member(p_json, "fanout"))
+    {
+        read_int(*fanout, "total_smd_pins", stats.fanout_.totalSmdPins);
+        read_int(*fanout, "pins_to_escape", stats.fanout_.pinsToEscape);
+        read_int(*fanout, "escaped_count", stats.fanout_.escapedCount);
+    }
+    return stats;
+}
 
 BoardStatistics::BoardStatistics(board::RoutingBoard* board) : BoardStatistics(board, "") {}
 

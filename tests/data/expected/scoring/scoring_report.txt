@@ -1,0 +1,52 @@
+    score=908.1/1000 (raw=167998144/185000000) |     unrouted=3×5000000=15000000 | violations=2×1000000=2000000 | bends=17×10.0=170 |     length=1234.6mm×1.00=1235 | vias=9×50=450
+    
+╔══ Scoring Weight Comparison ══════════════════════════════════════╗    
+║ Board:  37 connections, 3 unrouted, 2 violations, 17 bends    
+║         total trace 1234.6 mm, 9 vias    
+╠══ Component breakdown ═════════════════════════════════════════════╣    
+║                                    A (baseline)  B (candidate)       Delta    
+║ Maximum score                       185000000.0   185000000.0        +0.0    
+║ Unrouted penalty                     15000000.0    15000000.0        +0.0   (w: 5000000 → 5000000)    
+║ Clearance penalty                     2000000.0     2000000.0        +0.0   (w: 1000000 → 1000000)    
+║ Bend penalty                              170.0         425.0      +255.0   (w: 10.0 → 25.0)    
+║ Trace length cost                        1234.6        1851.9      +617.3   (w: 1.00 → 1.50)    
+║ Via cost                                  450.0         720.0      +270.0   (w: 50 → 80)    
+╠════════════════════════════════════════════════════════════════════╣    
+║ Raw score                           167998144.0   167997008.0     -1136.0    
+║ Normalised score (0–1000)                 908.1         908.1        -0.0
+╚═══════════════════════════════════════════════════════════════════╝
+Verdict: A and B produce identical scores for this board.
+    
+╔══ Scoring Weight Comparison ══════════════════════════════════════╗    
+║ Board:  37 connections, 3 unrouted, 2 violations, 17 bends    
+║         total trace 1234.6 mm, 9 vias    
+╠══ Component breakdown ═════════════════════════════════════════════╣    
+║                                    A (baseline)  B (candidate)       Delta    
+║ Maximum score                       185000000.0   185000000.0        +0.0    
+║ Unrouted penalty                     15000000.0    15000000.0        +0.0   (w: 5000000 → 5000000)    
+║ Clearance penalty                     2000000.0     2000000.0        +0.0   (w: 1000000 → 1000000)    
+║ Bend penalty                              170.0         170.0        +0.0   (w: 10.0 → 10.0)    
+║ Trace length cost                        1234.6        1234.6        +0.0   (w: 1.00 → 1.00)    
+║ Via cost                                  450.0         450.0        +0.0   (w: 50 → 50)    
+╠════════════════════════════════════════════════════════════════════╣    
+║ Raw score                           167998144.0   167998144.0        +0.0    
+║ Normalised score (0–1000)                 908.1         908.1        +0.0
+╚═══════════════════════════════════════════════════════════════════╝
+Verdict: A and B produce identical scores for this board.
+    
+╔══ Scoring Weight Comparison ══════════════════════════════════════╗    
+║ Board:  37 connections, 3 unrouted, 2 violations, 17 bends    
+║         total trace 1234.6 mm, 9 vias    
+╠══ Component breakdown ═════════════════════════════════════════════╣    
+║                                    A (baseline)  B (candidate)       Delta    
+║ Maximum score                       185000000.0   185000000.0        +0.0    
+║ Unrouted penalty                     15000000.0    15000000.0        +0.0   (w: 5000000 → 5000000)    
+║ Clearance penalty                     2000000.0     2000000.0        +0.0   (w: 1000000 → 1000000)    
+║ Bend penalty                              425.0         170.0      -255.0   (w: 25.0 → 10.0)    
+║ Trace length cost                        1851.9        1234.6      -617.3   (w: 1.50 → 1.00)    
+║ Via cost                                  720.0         450.0      -270.0   (w: 80 → 50)    
+╠════════════════════════════════════════════════════════════════════╣    
+║ Raw score                           167997008.0   167998144.0     +1136.0    
+║ Normalised score (0–1000)                 908.1         908.1        +0.0
+╚═══════════════════════════════════════════════════════════════════╝
+Verdict: A and B produce identical scores for this board.

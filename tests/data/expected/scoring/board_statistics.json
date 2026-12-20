@@ -1,0 +1,4 @@
+{"host":"x","unit":"mm","layers":{"total_count":2,"signal_count":2},"items":{"total_count":100,"pin_count":40},
+ "connections":{"maximum_count":37,"incomplete_count":3},"traces":{"total_count":20,"total_length":1234.5678,"total_length_mm":1234.5678,"total_segment_count":90},
+ "bends":{"total_count":17,"90_degree_count":5,"45_degree_count":12,"other_angle_count":0},"vias":{"total_count":9},
+ "clearance_violations":{"total_count":2,"pre_existing_count":0,"router_introduced_count":2,"total_violation_um":12.5}}

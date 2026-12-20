@@ -13,6 +13,9 @@
 #include "geometry/planar/Point.h"
 
 namespace freerouting {
+namespace settings {
+class Json;
+}
 namespace board {
 class Item;
 class Trace;
@@ -140,6 +143,14 @@ class BoardStatistics
 public:
     BoardStatistics();
     ~BoardStatistics();
+
+    /**
+     * Gson fromJson(json, BoardStatistics.class) for the BenchmarkScoreCalculator: fills the fields from their
+     * @SerializedName keys; missing or null values keep the defaults (0 for Java's null Integer/Float).
+     * Board bounding box / size (Rectangle2D) are not read. Throws std::runtime_error on a value of the
+     * wrong JSON type, like Gson's JsonSyntaxException.
+     */
+    static BoardStatistics from_json(const settings::Json& p_json);
 
     BoardStatistics(board::RoutingBoard* board);
     BoardStatistics(board::RoutingBoard* board, const std::string& unit);

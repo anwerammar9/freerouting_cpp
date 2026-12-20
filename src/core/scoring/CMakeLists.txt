@@ -4,6 +4,9 @@
 set(SCORING_SOURCES
     BoardStatistics.cpp
     BoardStatisticsBoundsCalculator.cpp
+    BoardScoreBreakdown.cpp
+    ScoringWeightComparison.cpp
+    BenchmarkScoreCalculator.cpp
     ../BoardFileDetails.cpp
 )
 

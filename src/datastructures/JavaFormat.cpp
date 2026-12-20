@@ -180,4 +180,64 @@ long long java_math_round(double p_value)
     return static_cast<long long>(rounded);
 }
 
+std::string java_format_fixed(double p_value, int p_digits)
+{
+    char buffer[400];
+    const auto result = std::to_chars(buffer, buffer + sizeof(buffer), p_value, std::chars_format::fixed);
+    std::string text(buffer, result.ptr);
+    const bool negative = !text.empty() && text[0] == '-';
+    if (negative)
+    {
+        text.erase(0, 1);
+    }
+    const std::size_t dot = text.find('.');
+    std::string int_part = dot == std::string::npos ? text : text.substr(0, dot);
+    std::string frac_part = dot == std::string::npos ? std::string() : text.substr(dot + 1);
+    const std::size_t digits_wanted = static_cast<std::size_t>(p_digits);
+    const bool round_up = frac_part.size() > digits_wanted && frac_part[digits_wanted] >= '5';
+    frac_part.resize(digits_wanted, '0');
+    std::string digits = int_part + frac_part;
+    if (round_up)
+    {
+        int i = static_cast<int>(digits.size()) - 1;
+        for (; i >= 0 && digits[static_cast<std::size_t>(i)] == '9'; --i)
+        {
+            digits[static_cast<std::size_t>(i)] = '0';
+        }
+        if (i < 0)
+        {
+            digits.insert(digits.begin(), '1');
+        }
+        else
+        {
+            ++digits[static_cast<std::size_t>(i)];
+        }
+    }
+    std::string out = digits.substr(0, digits.size() - digits_wanted);
+    if (digits_wanted > 0)
+    {
+        out += "." + digits.substr(digits.size() - digits_wanted);
+    }
+    // Java keeps the sign of a negative value that rounds to zero ("-0.0").
+    return (negative ? "-" : "") + out;
+}
+
+std::string java_pad(const std::string& p_text, int p_width, bool p_left_justify)
+{
+    int length = 0;
+    for (const char c : p_text)
+    {
+        if ((static_cast<unsigned char>(c) & 0xC0) != 0x80)
+        {
+            ++length;
+        }
+    }
+    if (length >= p_width)
+    {
+        return p_text;
+    }
+    const std::string padding(static_cast<std::size_t>(p_width - length), ' ');
+    return p_left_justify ? p_text + padding : padding + p_text;
+}
+
 } // namespace freerouting::datastructures

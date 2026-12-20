@@ -1,5 +1,5 @@
-# Java source for `BoardScoreBreakdown.java`
-Reference Java file, not ported yet (no C++ counterpart):
+# Java source for `BoardScoreBreakdown`
+Reference Java file for `src/core/scoring/BoardScoreBreakdown.h`, `src/core/scoring/BoardScoreBreakdown.cpp`:
 
 ## `java/app/freerouting/core/scoring/BoardScoreBreakdown.java`
 

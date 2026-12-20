@@ -1,0 +1,26 @@
+{
+  "a": {
+    "router_score": 999.33,
+    "is_failed": false
+  },
+  "b": {
+    "router_score": 0.00,
+    "is_failed": true
+  },
+  "c": {
+    "router_score": 0.00,
+    "is_failed": true
+  },
+  "d": {
+    "router_score": 999.33,
+    "is_failed": false
+  },
+  "e": {
+    "router_score": 1000.00,
+    "is_failed": false
+  },
+  "f": {
+    "router_score": 0.00,
+    "is_failed": true
+  }
+}

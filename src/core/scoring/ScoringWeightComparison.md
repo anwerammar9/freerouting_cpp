@@ -1,5 +1,5 @@
-# Java source for `ScoringWeightComparison.java`
-Reference Java file, not ported yet (no C++ counterpart):
+# Java source for `ScoringWeightComparison`
+Reference Java file for `src/core/scoring/ScoringWeightComparison.h`, `src/core/scoring/ScoringWeightComparison.cpp`:
 
 ## `java/app/freerouting/core/scoring/ScoringWeightComparison.java`
 

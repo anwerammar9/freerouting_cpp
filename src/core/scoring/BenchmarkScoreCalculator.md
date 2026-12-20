@@ -1,5 +1,5 @@
-# Java source for `BenchmarkScoreCalculator.java`
-Reference Java file, not ported yet (no C++ counterpart):
+# Java source for `BenchmarkScoreCalculator`
+Reference Java file for `src/core/scoring/BenchmarkScoreCalculator.h`, `src/core/scoring/BenchmarkScoreCalculator.cpp`:
 
 ## `java/app/freerouting/core/scoring/BenchmarkScoreCalculator.java`
 

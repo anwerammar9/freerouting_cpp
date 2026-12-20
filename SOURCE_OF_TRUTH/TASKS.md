@@ -1736,8 +1736,14 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
   - note (T306a): the scheduler's post-load block (second settings merge, RULES file/auto-load, RulesReader,
     applyBoardSpecificOptimizations) is inlined in `Freerouting::InitializeCLI`; move it when the scheduler exists.
   - result: done in T625d part 2 (RoutingJobScheduler::prepare_job holds that block; threaded like Java, not synchronous).
-- [ ] T703 | deps: T002,T421 | Scoring stragglers: BenchmarkScoreCalculator (`--calculate-benchmark-scores`), BoardScoreBreakdown, ScoringWeightComparison
+- [x] T703 | deps: T002,T421 | Scoring stragglers: BenchmarkScoreCalculator (`--calculate-benchmark-scores`), BoardScoreBreakdown, ScoringWeightComparison
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T703)
+  - result: src/core/scoring/{BenchmarkScoreCalculator,BoardScoreBreakdown,ScoringWeightComparison}.{h,cpp},
+    BoardStatistics::from_json (Gson keys), JavaFormat java_format_fixed/java_pad, the Freerouting main hook
+    (--calculate-benchmark-scores, Java's order and messages). Golden files tests/data/expected/scoring/ from
+    tools/java_ref/scoring_oracle.sh: the summary + 3 comparison reports and the benchmark scores JSON
+    (TwoDecimalFloatAdapter "%.2f") are byte-identical in C++; exit codes and errors (missing input, missing
+    --output, a null run) match the jar. No gtests (user: skip unit tests for now).
 - [ ] T704 | deps: T415,T421,T303b | core/results RoutingResultManifest (`--router.result_json`; the benchmark's per-phase metrics channel on BOTH sides, T801 depends on it)
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T704)
   - java: core/results/RoutingResultManifest.java (256)

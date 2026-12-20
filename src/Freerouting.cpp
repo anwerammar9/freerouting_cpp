@@ -3,6 +3,7 @@
 #include "management/HeadlessBoardManager.h"
 #include "management/BoardLoader.h"
 #include "management/RoutingJobScheduler.h"
+#include "core/scoring/BenchmarkScoreCalculator.h"
 #include "management/RoutingJobSchedulerActionThread.h"
 #include "datastructures/Stoppable.h"
 #include "board/RoutingBoard.h"
@@ -279,6 +280,17 @@ int Freerouting::main(const std::vector<std::string>& args)
     debug::DebugControl::instance().set_settings(&globalSettings->debug_settings);
     // Java RoutingJobScheduler reads Freerouting.globalSettings too.
     management::RoutingJobScheduler::instance().set_global_settings(globalSettings.get());
+
+    // Java Freerouting.main: --calculate-benchmark-scores runs the bulk score recalculation and exits.
+    if (globalSettings->calculate_benchmark_scores) {
+        if (globalSettings->benchmark_scores_input.empty() || globalSettings->benchmark_scores_output.empty()) {
+            logger::FRLogger::instance().error(
+                "Both --input=<path> and --output=<path> must be specified with --calculate-benchmark-scores");
+            return 1;
+        }
+        return core::scoring::BenchmarkScoreCalculator::run(globalSettings->benchmark_scores_input,
+                                                           globalSettings->benchmark_scores_output);
+    }
 
     // Handle help option
     if (globalSettings->show_help_option) {

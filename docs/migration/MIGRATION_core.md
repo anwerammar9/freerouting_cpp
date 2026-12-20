@@ -78,3 +78,15 @@
 - `core::ProgressThrottler` (Java class; C++ adds a clock argument for tests). `BatchFanout` uses it like Java,
   including the short-circuit `passCompleted || shouldUpdate()`: the throttler is not asked (its time not reset)
   after a completed pass, which the inlined C++ version did.
+
+## T703 scoring stragglers (BenchmarkScoreCalculator, BoardScoreBreakdown, ScoringWeightComparison)
+
+- `BoardStatistics::from_json` maps the Gson `@SerializedName` keys (Java null → the 0 default; `bounds` stays
+  `std::optional`). The board bounding box/size (Rectangle2D) are not read; the router score does not use them.
+- GsonProvider writes Float/Double through `TwoDecimal*Adapter`: `"%.2f"` text (non-finite → null). The benchmark
+  scores JSON therefore has `0.00`, not Gson's default `0.0`; `settings::Json(float)` must not be used for it.
+- Java's streaming reader throws on a non-object run (`Expected a com.google.gson.JsonObject but was
+  com.google.gson.JsonNull; at path $.runs[8]`) and the whole run fails with exit 1; the C++ throws the same text.
+- `java_format_fixed(v, n)` is Java `%.nf` (HALF_UP on the shortest repr, a float is widened first); `java_pad`
+  is `%-Ns`/`%Ns` counting code points (the report uses `×` and box characters).
+- Oracle: `tools/java_ref/scoring_oracle.sh` → `tests/data/expected/scoring/`.
