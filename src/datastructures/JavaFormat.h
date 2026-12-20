@@ -29,4 +29,7 @@ std::string java_float_to_string(float p_value);
  */
 std::string java_number_format(double p_value, int p_min_fraction_digits, int p_max_fraction_digits);
 
+/** Java Math.round(double): floor(p_value + 0.5) as a long (NaN gives 0; the long range is clamped). */
+long long java_math_round(double p_value);
+
 } // namespace freerouting::datastructures

@@ -19,7 +19,9 @@ add_library(freerouting_designforms STATIC
     specctra/parser/Network.cpp
     specctra/parser/Package.cpp
     specctra/parser/Parser.cpp
+    specctra/parser/Net.cpp
     specctra/parser/PartLibrary.cpp
+    specctra/parser/Placement.cpp
     specctra/parser/Path.cpp
     specctra/parser/PlaceControl.cpp
     specctra/parser/Plane.cpp
@@ -35,6 +37,7 @@ add_library(freerouting_designforms STATIC
     specctra/BoardCountsDump.cpp
     specctra/DsnReader.cpp
     specctra/RulesReader.cpp
+    specctra/DsnWriter.cpp
     specctra/RulesWriter.cpp
     specctra/SesReader.cpp
     specctra/parser/WriteScopeParameter.cpp

@@ -1,5 +1,5 @@
 # Java source for `DsnWriter.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/designforms/specctra/DsnWriter.h`, `src/designforms/specctra/DsnWriter.cpp`:
 
 ## `java/app/freerouting/io/specctra/DsnWriter.java`
 

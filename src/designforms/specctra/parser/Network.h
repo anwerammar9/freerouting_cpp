@@ -37,7 +37,7 @@ class ReadScopeParameter;
 class WriteScopeParameter;
 
 /**
- * Reads the (network ...) scope of a dsn file. Port of the read part of Java
+ * Reads and writes the (network ...) scope of a dsn file. Port of Java
  * parser.Network. T113 ports the scope skeleton plus the net scopes
  * (read_net_scope / read_net_pins / create_ordered_subnets), T114a/T114b the
  * via, via-rule, class and class-class branches, T115 the component and
@@ -49,6 +49,9 @@ public:
     Network() : ScopeKeyword("network") {}
 
     bool read_scope(ReadScopeParameter& p_par) const override;
+
+    /** Writes the (network ...) scope: nets, vias, via rules, classes. Java Network.writeScope. */
+    static void write_scope(WriteScopeParameter& p_par);
 
     /** Writes a (via <name> <padstack> <clearance class> [attach]) scope per via info. Java Network.writeViaInfos. */
     static void write_via_infos(const rules::BoardRules& p_rules, datastructures::IndentFileWriter& p_file,

@@ -508,4 +508,26 @@ void Library::write_padstack_scope(WriteScopeParameter& p_par, const board::Pads
     p_par.file.end_scope();
 }
 
+
+void Library::write_scope(WriteScopeParameter& p_par)
+{
+    board::RoutingBoard& board = p_par.routing_board();
+    p_par.file.start_scope();
+    p_par.file << "library";
+
+    const board::Packages& packages = board.library().packages();
+    for (int i = 1; i <= packages.count(); ++i)
+    {
+        Package::write_scope(p_par, *packages.get(i));
+    }
+
+    const board::Padstacks& padstacks = board.library().padstacks();
+    for (int i = 1; i <= padstacks.count(); ++i)
+    {
+        write_padstack_scope(p_par, *padstacks.get(i));
+    }
+
+    p_par.file.end_scope();
+}
+
 } // namespace freerouting::designforms::specctra::parser

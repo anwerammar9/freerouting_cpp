@@ -1,4 +1,5 @@
 #include "designforms/specctra/parser/Network.h"
+#include "board/Pin.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1546,6 +1547,24 @@ void Network::write_circuit(const rules::NetClass& p_net_class, WriteScopeParame
         p_par.file << datastructures::java_double_to_string(transformed_min_length);
         p_par.file << ")";
     }
+    p_par.file.end_scope();
+}
+
+
+void Network::write_scope(WriteScopeParameter& p_par)
+{
+    board::RoutingBoard& board = p_par.routing_board();
+    p_par.file.start_scope();
+    p_par.file << "network";
+    const std::vector<board::Pin*> board_pins = board.get_pins();
+    const rules::Nets& nets = board.get_rules().get_nets();
+    for (int i = 1; i <= nets.max_net_no(); ++i)
+    {
+        Net::write_scope(p_par, *nets.get(i), board_pins);
+    }
+    write_via_infos(board.get_rules(), p_par.file, p_par.identifier_type);
+    write_via_rules(board.get_rules(), p_par.file, p_par.identifier_type);
+    write_net_classes(p_par);
     p_par.file.end_scope();
 }
 

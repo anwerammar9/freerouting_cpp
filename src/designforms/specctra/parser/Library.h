@@ -20,7 +20,7 @@ class WriteScopeParameter;
 
 /**
  * Reads the (library ...) scope of a dsn file: padstacks and images. Port of the read part of
- * Java parser.Library and of writePadstackScope (the rest of the write part is T204c).
+ * Java parser.Library and of its write part (writeScope, writePadstackScope).
  */
 class Library : public ScopeKeyword
 {
@@ -49,6 +49,9 @@ public:
      * nothing when it has no shape. Java Library.writePadstackScope.
      */
     static void write_padstack_scope(WriteScopeParameter& p_par, const board::Padstack& p_padstack);
+
+    /** Writes the (library ...) scope: the images, then all padstacks. Java Library.writeScope. */
+    static void write_scope(WriteScopeParameter& p_par);
 };
 
 } // namespace freerouting::designforms::specctra::parser

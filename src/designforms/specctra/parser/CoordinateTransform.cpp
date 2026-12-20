@@ -101,15 +101,9 @@ std::unique_ptr<Shape> CoordinateTransform::board_to_dsn(
         {
             return board_to_dsn(dynamic_cast<const fp::IntBox&>(tile->tile()), std::move(p_layer));
         }
-        // IntOctagon/Simplex are PolylineShapes in Java: write their corners as a polygon.
-        const fp::TileShape& shape = tile->tile();
-        std::vector<fp::FloatPoint> corners;
-        corners.reserve(static_cast<std::size_t>(shape.border_line_count()));
-        for (int i = 0; i < shape.border_line_count(); ++i)
-        {
-            corners.push_back(shape.corner(i).to_float());
-        }
-        return std::make_unique<Polygon>(std::move(p_layer), board_to_dsn(corners));
+        // IntOctagon/Simplex are PolylineShapes in Java: write their cornerApproxArr() as a polygon
+        // (the exact corners as floats, not the rounded corner(i) points).
+        return std::make_unique<Polygon>(std::move(p_layer), board_to_dsn(tile->tile().corner_approx_arr()));
     }
     if (const auto* polyline = dynamic_cast<const fp::PolylineShape*>(&p_board_shape))
     {
@@ -135,14 +129,8 @@ std::unique_ptr<Shape> CoordinateTransform::board_to_dsn_rel(
         {
             return board_to_dsn_rel(dynamic_cast<const fp::IntBox&>(tile->tile()), std::move(p_layer));
         }
-        const fp::TileShape& shape = tile->tile();
-        std::vector<fp::FloatPoint> corners;
-        corners.reserve(static_cast<std::size_t>(shape.border_line_count()));
-        for (int i = 0; i < shape.border_line_count(); ++i)
-        {
-            corners.push_back(shape.corner(i).to_float());
-        }
-        return std::make_unique<Polygon>(std::move(p_layer), board_to_dsn_rel(corners));
+        // Java cornerApproxArr(), as in board_to_dsn.
+        return std::make_unique<Polygon>(std::move(p_layer), board_to_dsn_rel(tile->tile().corner_approx_arr()));
     }
     if (const auto* polyline = dynamic_cast<const fp::PolylineShape*>(&p_board_shape))
     {

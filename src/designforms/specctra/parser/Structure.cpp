@@ -1,4 +1,13 @@
 #include "designforms/specctra/parser/Structure.h"
+#include "rules/ViaInfo.h"
+#include "designforms/specctra/parser/WriteScopeParameter.h"
+#include "designforms/specctra/parser/Plane.h"
+#include "designforms/specctra/parser/Layer.h"
+#include "board/ViaObstacleArea.h"
+#include "board/Padstack.h"
+#include "board/ObstacleArea.h"
+#include "board/BoardOutline.h"
+#include "board/BoardLibrary.h"
 
 #include <cmath>
 
@@ -1189,6 +1198,246 @@ void Structure::write_snap_angle(datastructures::IndentFileWriter& p_file, board
         p_file << "none";
     }
     p_file.end_scope();
+}
+
+
+// ---- write part (T204c) -------------------------------------------------------------------------------------
+
+namespace {
+
+/** Java has one AngleRestriction enum; the C++ BoardRules keeps its own (see RulesReader.cpp). */
+board::AngleRestriction to_board_angle_restriction(rules::AngleRestriction p_angle)
+{
+    switch (p_angle)
+    {
+    case rules::AngleRestriction::RIGHT:
+        return board::AngleRestriction::NINETY_DEGREE;
+    case rules::AngleRestriction::FORTY_FIVE:
+        return board::AngleRestriction::FORTYFIVE_DEGREE;
+    default:
+        return board::AngleRestriction::NONE;
+    }
+}
+
+} // namespace
+
+void Structure::write_scope(WriteScopeParameter& p_par)
+{
+    board::RoutingBoard& board = p_par.routing_board();
+    p_par.file.start_scope();
+    p_par.file << "structure";
+
+    // write the layer structure
+    write_layers(p_par);
+
+    // write the boundaries
+    write_boundaries(p_par);
+
+    // write the routing vias
+    write_via_padstacks(board.library(), p_par.file, p_par.identifier_type);
+
+    // write the rules
+    write_default_rules(p_par);
+
+    // write the snap angles
+    write_snap_angle(p_par.file, to_board_angle_restriction(board.get_rules().get_trace_angle_restriction()));
+
+    // write the control scope
+    write_control_scope(board.get_rules(), p_par.file);
+
+    if (p_par.autoroute_settings != nullptr)
+    {
+        // write the auto-route settings
+        AutorouteSettings::write_scope(
+            p_par.file, *p_par.autoroute_settings, board.get_layer_structure(), p_par.identifier_type);
+    }
+
+    // write the conduction areas
+    write_conduction_areas(p_par);
+
+    // write the keepouts
+    write_keepouts(p_par);
+
+    p_par.file.end_scope();
+}
+
+void Structure::write_conduction_areas(WriteScopeParameter& p_par)
+{
+    board::RoutingBoard& board = p_par.routing_board();
+    for (board::Item* curr_object : board.get_items())
+    {
+        const auto* curr_area = board::item_cast<board::ConductionArea>(curr_object);
+        if (curr_area == nullptr)
+        {
+            continue;
+        }
+        if (board.get_layer_structure().get_layer(curr_area->get_layer())->is_signal)
+        {
+            // These conduction areas are written in the wiring scope.
+            continue;
+        }
+        Plane::write_scope(p_par, *curr_area);
+    }
+}
+
+void Structure::write_keepouts(WriteScopeParameter& p_par)
+{
+    for (board::Item* curr_object : p_par.routing_board().get_items())
+    {
+        const auto* curr_keepout = dynamic_cast<const board::ObstacleArea*>(curr_object);
+        if (curr_keepout == nullptr)
+        {
+            continue;
+        }
+        if (curr_keepout->get_component_no() != 0)
+        {
+            // keepouts belonging to a component are not written individually.
+            continue;
+        }
+        if (board::item_cast<board::ConductionArea>(curr_object) != nullptr)
+        {
+            // conduction area will be written later.
+            continue;
+        }
+        write_keepout_scope(p_par, *curr_keepout);
+    }
+}
+
+void Structure::write_boundaries(WriteScopeParameter& p_par)
+{
+    board::RoutingBoard& board = p_par.routing_board();
+    // write the bounding box
+    p_par.file.start_scope();
+    p_par.file << "boundary";
+    const geometry::planar::IntBox bounds = board.get_bounding_box();
+    const std::vector<double> rect_coor = p_par.coordinate_transform.board_to_dsn(bounds);
+    const Rectangle bounding_rectangle(Layer::pcb(), {rect_coor[0], rect_coor[1], rect_coor[2], rect_coor[3]});
+    bounding_rectangle.write_scope(p_par.file, p_par.identifier_type);
+    p_par.file.end_scope();
+    // lookup the outline in the board
+    const board::BoardOutline* outline = nullptr;
+    for (board::Item* curr_object : board.get_items())
+    {
+        if (const auto* curr_outline = dynamic_cast<const board::BoardOutline*>(curr_object))
+        {
+            outline = curr_outline;
+            break;
+        }
+    }
+    if (outline == nullptr)
+    {
+        logger::FRLogger::instance().warn("Structure.write_scope: board outline not found");
+        return;
+    }
+
+    // write the outline
+    for (int i = 0; i < outline->shape_count(); ++i)
+    {
+        std::unique_ptr<Shape> outline_shape = p_par.coordinate_transform.board_to_dsn(*outline->get_shape(i), Layer::signal());
+        p_par.file.start_scope();
+        p_par.file << "boundary";
+        outline_shape->write_scope(p_par.file, p_par.identifier_type);
+        p_par.file.end_scope();
+    }
+}
+
+void Structure::write_layers(WriteScopeParameter& p_par)
+{
+    const rules::BoardRules& board_rules = p_par.board->get_rules();
+    const int layer_count = p_par.board->get_layer_structure().layer_count();
+    for (int i = 0; i < layer_count; ++i)
+    {
+        const bool write_layer_rule = board_rules.get_default_net_class()->get_trace_half_width(i)
+                != board_rules.get_default_net_class()->get_trace_half_width(0)
+            || !clearance_equals(board_rules.get_clearance_matrix(), i, 0);
+        Layer::write_scope(p_par, i, write_layer_rule);
+    }
+}
+
+void Structure::write_default_rules(WriteScopeParameter& p_par)
+{
+    // write the default rule using 0 as default layer.
+    Rule::write_default_rule(p_par, 0);
+}
+
+void Structure::write_via_padstacks(const board::BoardLibrary& p_library, datastructures::IndentFileWriter& p_file,
+    const datastructures::IdentifierType& p_identifier_type)
+{
+    p_file.new_line();
+    p_file << "(via";
+    for (int i = 0; i < p_library.via_padstack_count(); ++i)
+    {
+        const board::Padstack* curr_padstack = p_library.get_via_padstack(i);
+        if (curr_padstack != nullptr)
+        {
+            p_file << " ";
+            p_identifier_type.write(curr_padstack->get_name(), p_file.stream());
+        }
+        else
+        {
+            logger::FRLogger::instance().warn("Structure.write_via_padstacks: padstack is null");
+        }
+    }
+    p_file << ")";
+}
+
+void Structure::write_control_scope(const rules::BoardRules& p_rules, datastructures::IndentFileWriter& p_file)
+{
+    p_file.start_scope();
+    p_file << "control";
+    p_file.new_line();
+    p_file << "(via_at_smd ";
+    bool via_at_smd_allowed = false;
+    for (int i = 0; i < p_rules.get_via_infos().count(); ++i)
+    {
+        if (p_rules.get_via_infos().get(i)->attach_smd_allowed())
+        {
+            via_at_smd_allowed = true;
+            break;
+        }
+    }
+    p_file << (via_at_smd_allowed ? "on)" : "off)");
+    p_file.end_scope();
+}
+
+void Structure::write_keepout_scope(WriteScopeParameter& p_par, const board::ObstacleArea& p_keepout)
+{
+    const std::shared_ptr<geometry::planar::Area> keepout_area = p_keepout.get_area();
+    const int layer_index = p_keepout.get_layer();
+    const auto& board_layer = p_par.board->get_layer_structure().get_layer(layer_index);
+    auto keepout_layer = std::make_shared<Layer>(board_layer->name, layer_index, board_layer->is_signal);
+    const AreaBoundary area = split_area(*keepout_area);
+    p_par.file.start_scope();
+    if (dynamic_cast<const board::ViaObstacleArea*>(&p_keepout) != nullptr)
+    {
+        p_par.file << "via_keepout";
+    }
+    else
+    {
+        p_par.file << "keepout";
+    }
+    if (std::unique_ptr<Shape> dsn_shape = p_par.coordinate_transform.board_to_dsn(*area.boundary, keepout_layer))
+    {
+        dsn_shape->write_scope(p_par.file, p_par.identifier_type);
+    }
+    for (const geometry::planar::Shape* hole : area.holes)
+    {
+        std::unique_ptr<Shape> dsn_hole = p_par.coordinate_transform.board_to_dsn(*hole, keepout_layer);
+        dsn_hole->write_hole_scope(p_par.file, p_par.identifier_type);
+    }
+    // write clearance class if it's defined for this keepout area.
+    if (p_keepout.get_clearance_class() > 0)
+    {
+        // skip it if it's the default clearance class.
+        const std::string clearance_name =
+            p_par.board->get_rules().get_clearance_matrix().get_name(p_keepout.get_clearance_class());
+
+        if (clearance_name != "default")
+        {
+            Rule::write_item_clearance_class(clearance_name, p_par.file, p_par.identifier_type);
+        }
+    }
+    p_par.file.end_scope();
 }
 
 } // namespace freerouting::designforms::specctra::parser

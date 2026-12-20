@@ -1,5 +1,7 @@
 #pragma once
 
+#include "board/Package.h"
+
 #include <array>
 #include <memory>
 #include <optional>
@@ -9,6 +11,8 @@
 #include "designforms/specctra/parser/Shape.h"
 
 namespace freerouting::designforms::specctra::parser {
+
+class WriteScopeParameter;
 
 class IJFlexScanner;
 class LayerStructure;
@@ -42,6 +46,21 @@ private:
     static std::optional<PinInfo> read_pin_info(IJFlexScanner& p_scanner);
     static double read_rotation(IJFlexScanner& p_scanner);
     static bool read_placement_side(IJFlexScanner& p_scanner);
+
+public:
+    /** Writes an (image ...) scope of p_board_package. Java Package.writeScope. */
+    static void write_scope(WriteScopeParameter& p_par, const board::Package& p_board_package);
+
+    /**
+     * Writes the (component <image> (place ..)..) scope of the components with p_board_package that still
+     * have items or are not placed. Java Package.writePlacementScope.
+     */
+    static void write_placement_scope(WriteScopeParameter& p_par, const board::Package& p_board_package);
+
+private:
+    /** Java Package.writePackageKeepout. */
+    static void write_package_keepout(
+        const board::Package::Keepout& p_keepout, WriteScopeParameter& p_par, bool p_is_via_keepout);
 };
 
 } // namespace freerouting::designforms::specctra::parser

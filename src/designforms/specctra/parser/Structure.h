@@ -18,15 +18,19 @@
 #include "designforms/specctra/parser/Shape.h"
 
 namespace freerouting::board {
+class BoardLibrary;
+class ObstacleArea;
 class RoutingBoard;
 } // namespace freerouting::board
 
 namespace freerouting::designforms::specctra::parser {
 
+class WriteScopeParameter;
+
 class IJFlexScanner;
 
 /**
- * Reads the (structure ...) scope of a dsn file. Port of the read part of Java
+ * Reads and writes the (structure ...) scope of a dsn file. Port of Java
  * parser.Structure. T107 covers the layer, boundary and plane sections; the
  * keepouts, via list, snap angle and control scopes follow (T108), and the
  * board creation / insertion follows (T109).
@@ -68,6 +72,12 @@ public:
     static std::optional<std::vector<std::string>> read_via_padstacks(IJFlexScanner& p_scanner);
     /** Reads a (snap_angle ...) scope. Java Structure.readSnapAngle; nullopt on error. */
     static std::optional<board::AngleRestriction> read_snap_angle(IJFlexScanner& p_scanner);
+
+    /**
+     * Writes the (structure ...) scope: layers, boundaries, vias, default rule, snap angle, control,
+     * autoroute settings, planes and keepouts. Java Structure.writeScope.
+     */
+    static void write_scope(WriteScopeParameter& p_par);
 
     /** Writes (snapAngle ninety_degree|fortyfive_degree|none). Java Structure.writeSnapAngle. */
     static void write_snap_angle(datastructures::IndentFileWriter& p_file, board::AngleRestriction p_angle_restriction);
@@ -127,6 +137,25 @@ public:
      */
     static void insert_missing_power_planes(
         const std::vector<std::shared_ptr<Layer>>& p_layer_info, NetList& p_netlist, board::RoutingBoard& p_board);
+
+private:
+    /** Java Structure.writeConductionAreas: the planes on non-signal layers. */
+    static void write_conduction_areas(WriteScopeParameter& p_par);
+    /** Java Structure.writeKeepouts: the keepouts without a component. */
+    static void write_keepouts(WriteScopeParameter& p_par);
+    /** Java Structure.writeBoundaries: the bounding box and the board outline shapes. */
+    static void write_boundaries(WriteScopeParameter& p_par);
+    /** Java Structure.writeLayers. */
+    static void write_layers(WriteScopeParameter& p_par);
+    /** Java Structure.writeDefaultRules. */
+    static void write_default_rules(WriteScopeParameter& p_par);
+    /** Java Structure.writeViaPadstacks. */
+    static void write_via_padstacks(const board::BoardLibrary& p_library, datastructures::IndentFileWriter& p_file,
+        const datastructures::IdentifierType& p_identifier_type);
+    /** Java Structure.writeControlScope. */
+    static void write_control_scope(const rules::BoardRules& p_rules, datastructures::IndentFileWriter& p_file);
+    /** Java Structure.writeKeepoutScope. */
+    static void write_keepout_scope(WriteScopeParameter& p_par, const board::ObstacleArea& p_keepout);
 };
 
 } // namespace freerouting::designforms::specctra::parser

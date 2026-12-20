@@ -1,4 +1,14 @@
 #include "designforms/specctra/parser/Component.h"
+#include "rules/ClearanceMatrix.h"
+#include "rules/BoardRules.h"
+#include "designforms/specctra/parser/WriteScopeParameter.h"
+#include "designforms/specctra/parser/CoordinateTransform.h"
+#include "datastructures/JavaFormat.h"
+#include "board/RoutingBoard.h"
+#include "board/Pin.h"
+#include "board/Package.h"
+#include "board/ObstacleArea.h"
+#include "board/Component.h"
 
 #include "designforms/specctra/parser/DsnFile.h"
 #include "designforms/specctra/parser/IJFlexScanner.h"
@@ -211,6 +221,135 @@ bool Component::read_lock_type(IJFlexScanner& p_scanner)
         }
     }
     return result;
+}
+
+
+// ---- write part (T204c) -------------------------------------------------------------------------------------
+
+void Component::write_scope(WriteScopeParameter& p_par, const board::Component& p_component)
+{
+    p_par.file.start_scope();
+    p_par.file << "place ";
+    p_par.file.new_line();
+    p_par.identifier_type.write(p_component.get_name(), p_par.file.stream());
+    if (p_component.is_placed())
+    {
+        const std::vector<double> coor = p_par.coordinate_transform.board_to_dsn(p_component.get_location().to_float());
+        for (const double value : coor)
+        {
+            p_par.file << " ";
+            p_par.file << datastructures::java_double_to_string(value);
+        }
+        p_par.file << (p_component.is_placed_on_front() ? " front " : " back ");
+        const int rotation = static_cast<int>(datastructures::java_math_round(p_component.get_rotation()));
+        p_par.file << std::to_string(rotation);
+    }
+    if (p_component.is_position_fixed())
+    {
+        p_par.file.new_line();
+        p_par.file << " (lock_type position)";
+    }
+    const int pin_count = p_component.get_package()->pin_count();
+    for (int i = 0; i < pin_count; ++i)
+    {
+        write_pin_info(p_par, p_component, i);
+    }
+    write_keepout_infos(p_par, p_component);
+    p_par.file.end_scope();
+}
+
+void Component::write_pin_info(WriteScopeParameter& p_par, const board::Component& p_component, int p_pin_index)
+{
+    if (!p_component.is_placed())
+    {
+        return;
+    }
+    const board::Package::Pin* package_pin = p_component.get_package()->get_pin(p_pin_index);
+    if (package_pin == nullptr)
+    {
+        logger::FRLogger::instance().warn(
+            "Component.write_pin_info: package pin not found at '" + p_component.get_name() + "'");
+        return;
+    }
+    const board::Pin* component_pin = p_par.routing_board().get_pin(p_component.get_id(), p_pin_index);
+    if (component_pin == nullptr)
+    {
+        logger::FRLogger::instance().warn(
+            "Component.write_pin_info: component pin not found at '" + p_component.get_name() + "'");
+        return;
+    }
+    const std::string cl_class_name =
+        p_par.board->get_rules().get_clearance_matrix().get_name(component_pin->get_clearance_class());
+    p_par.file.new_line();
+    p_par.file << "(pin ";
+    p_par.identifier_type.write(package_pin->name, p_par.file.stream());
+    p_par.file << " (clearance_class ";
+    p_par.identifier_type.write(cl_class_name, p_par.file.stream());
+    p_par.file << "))";
+}
+
+void Component::write_keepout_infos(WriteScopeParameter& p_par, const board::Component& p_component)
+{
+    if (!p_component.is_placed())
+    {
+        return;
+    }
+    for (int j = 0; j < 3; ++j)
+    {
+        const std::vector<board::Package::Keepout>* curr_keepout_arr = nullptr;
+        std::string keepout_type;
+        if (j == 0)
+        {
+            curr_keepout_arr = &p_component.get_package()->keepouts();
+            keepout_type = "(keepout ";
+        }
+        else if (j == 1)
+        {
+            curr_keepout_arr = &p_component.get_package()->via_keepouts();
+            keepout_type = "(via_keepout ";
+        }
+        else
+        {
+            curr_keepout_arr = &p_component.get_package()->place_keepouts();
+            keepout_type = "(place_keepout ";
+        }
+        for (const board::Package::Keepout& curr_keepout : *curr_keepout_arr)
+        {
+            const board::ObstacleArea* curr_obstacle_area =
+                get_keepout(p_par.routing_board(), p_component.get_id(), curr_keepout.name);
+            if (curr_obstacle_area == nullptr || curr_obstacle_area->get_clearance_class() == 0)
+            {
+                continue;
+            }
+            const std::string cl_class_name =
+                p_par.board->get_rules().get_clearance_matrix().get_name(curr_obstacle_area->get_clearance_class());
+            p_par.file.new_line();
+            p_par.file << keepout_type;
+            p_par.identifier_type.write(curr_keepout.name, p_par.file.stream());
+            p_par.file << " (clearance_class ";
+            p_par.identifier_type.write(cl_class_name, p_par.file.stream());
+            p_par.file << "))";
+        }
+    }
+}
+
+const board::ObstacleArea* Component::get_keepout(
+    const board::RoutingBoard& p_board, int p_component_id, const std::string& p_name)
+{
+    for (board::Item* curr_item : p_board.get_items())
+    {
+        if (curr_item->get_component_no() == p_component_id)
+        {
+            if (const auto* curr_area = dynamic_cast<const board::ObstacleArea*>(curr_item))
+            {
+                if (curr_area->get_name() == p_name)
+                {
+                    return curr_area;
+                }
+            }
+        }
+    }
+    return nullptr;
 }
 
 } // namespace freerouting::designforms::specctra::parser

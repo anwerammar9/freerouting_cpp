@@ -1,6 +1,8 @@
 #pragma once
 
+#include <memory>
 #include <string>
+#include <vector>
 
 #include "datastructures/IdentifierType.h"
 #include "datastructures/IndentFileWriter.h"
@@ -8,6 +10,12 @@
 
 namespace freerouting::board {
 class BasicBoard;
+class RoutingBoard;
+}
+
+namespace freerouting::geometry::planar {
+class Area;
+class Shape;
 }
 
 namespace freerouting::settings {
@@ -43,6 +51,23 @@ public:
     CoordinateTransform coordinate_transform;
     bool compat_mode;
     datastructures::IdentifierType identifier_type;
+
+    /**
+     * C++ only: the board as RoutingBoard. Java reaches library, components and the item list through
+     * BasicBoard; in C++ they live on RoutingBoard (the only board type the writers get).
+     */
+    board::RoutingBoard& routing_board() const;
 };
+
+/**
+ * Java's "if (area instanceof Shape) { boundary = shape; holes = {} } else { boundary = area.getBorder();
+ * holes = area.getHoles(); }" used by the plane, keepout and conduction area writers.
+ */
+struct AreaBoundary
+{
+    const geometry::planar::Shape* boundary = nullptr;
+    std::vector<const geometry::planar::Shape*> holes;
+};
+AreaBoundary split_area(const geometry::planar::Area& p_area);
 
 } // namespace freerouting::designforms::specctra::parser

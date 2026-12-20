@@ -428,3 +428,16 @@ E2E boards (T601–T609) — C++ reader vs Java oracle:
 - The "board_edge" clearance class only exists when the board was loaded through a job with router settings
   (`copper_to_edge_clearance_um`), as in Java: an oracle or test must load with DefaultSettings to match.
 - Golden files: `tools/java_ref/rules_writer_oracle.sh` writes `tests/data/expected/rules_writer/*.rules`.
+
+## T204c: DsnWriter (2026-12-20)
+
+- `DsnWriter::write(board, out, name, compat)` takes a `RoutingBoard`; the parser write halves reach library,
+  components and items through `WriteScopeParameter::routing_board()` (C++ only).
+- `split_area` (WriteScopeParameter.h) is Java's "area instanceof Shape ? (shape, no holes) : (border, holes)";
+  a C++ CircleArea is its circle.
+- `Placement` exists only for writing; reading keeps the plain ScopeKeyword PLACEMENT_SCOPE.
+- Java `Unit.writeScope` is a local helper in DsnWriter.cpp (board::Unit has no writer).
+- `CoordinateTransform::board_to_dsn(_rel)` now writes IntOctagon/Simplex corners from `corner_approx_arr()` like
+  Java `cornerApproxArr()`; the old `corner(i)` gave rounded corners (also seen by the SES writer, which rounds
+  to integers afterwards).
+- Golden files: `tools/java_ref/dsn_writer_oracle.sh` writes `tests/data/expected/dsn_writer/*.dsn`.

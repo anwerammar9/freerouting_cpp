@@ -1,4 +1,9 @@
 #include "designforms/specctra/parser/PartLibrary.h"
+#include "designforms/specctra/parser/WriteScopeParameter.h"
+#include "board/RoutingBoard.h"
+#include "board/LogicalPart.h"
+#include "board/Component.h"
+#include "board/BoardLibrary.h"
 
 #include <optional>
 
@@ -216,6 +221,73 @@ std::optional<PartLibrary::PartPin> PartLibrary::read_part_pin(IJFlexScanner& p_
         next_token = p_scanner.next_token();
     } while (!next_token.is(Keyword::CLOSED_BRACKET) && !next_token.is_eof());
     return result;
+}
+
+
+void PartLibrary::write_scope(WriteScopeParameter& p_par)
+{
+    board::RoutingBoard& board = p_par.routing_board();
+    const board::LogicalParts& logical_parts = board.library().logical_parts();
+    if (logical_parts.count() <= 0)
+    {
+        return;
+    }
+    p_par.file.start_scope();
+    p_par.file << "part_library";
+
+    // write the logical part mappings
+
+    const board::Components& components = *board.components();
+    for (int i = 1; i <= logical_parts.count(); ++i)
+    {
+        const board::LogicalPart* curr_part = logical_parts.get(i);
+        p_par.file.start_scope();
+        p_par.file << "logical_part_mapping ";
+        p_par.identifier_type.write(curr_part->get_name(), p_par.file.stream());
+        p_par.file.new_line();
+        p_par.file << "(comp";
+        for (int j = 1; j <= components.component_count(); ++j)
+        {
+            const board::Component* curr_component = components.get(j);
+            if (curr_component->get_logical_part() == curr_part)
+            {
+                p_par.file << " ";
+                p_par.file << curr_component->get_name();
+            }
+        }
+        p_par.file << ")";
+        p_par.file.end_scope();
+    }
+
+    // write the logical parts.
+
+    for (int i = 1; i <= logical_parts.count(); ++i)
+    {
+        const board::LogicalPart* curr_part = logical_parts.get(i);
+
+        p_par.file.start_scope();
+        p_par.file << "logicalPart ";
+        p_par.identifier_type.write(curr_part->get_name(), p_par.file.stream());
+        p_par.file.new_line();
+        for (int j = 0; j < curr_part->pin_count(); ++j)
+        {
+            p_par.file.new_line();
+            const board::LogicalPart::PartPin* curr_pin = curr_part->get_pin(j);
+            p_par.file << "(pin ";
+            p_par.identifier_type.write(curr_pin->pin_name, p_par.file.stream());
+            p_par.file << " 0 ";
+            p_par.identifier_type.write(curr_pin->gate_name, p_par.file.stream());
+            p_par.file << " ";
+            p_par.file << std::to_string(curr_pin->gate_swap_code);
+            p_par.file << " ";
+            p_par.identifier_type.write(curr_pin->gate_pin_name, p_par.file.stream());
+            p_par.file << " ";
+            p_par.file << std::to_string(curr_pin->gate_pin_swap_code);
+            p_par.file << ")";
+        }
+        p_par.file.end_scope();
+    }
+    p_par.file.end_scope();
 }
 
 } // namespace freerouting::designforms::specctra::parser

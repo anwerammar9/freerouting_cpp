@@ -1,5 +1,8 @@
 #pragma once
 
+#include "datastructures/IdentifierType.h"
+#include "datastructures/IndentFileWriter.h"
+
 #include <optional>
 #include <vector>
 
@@ -8,7 +11,10 @@
 #include "designforms/specctra/parser/ScopeKeyword.h"
 
 namespace freerouting::board {
+class ConductionArea;
 class Item;
+class Trace;
+class Via;
 class Padstack;
 class RoutingBoard;
 } // namespace freerouting::board
@@ -25,10 +31,11 @@ class Net;
 namespace freerouting::designforms::specctra::parser {
 
 class IJFlexScanner;
+class WriteScopeParameter;
 
 /**
  * Reads the (wiring ...) scope of a dsn file: wires (traces and conduction areas) and vias.
- * Port of the read part of Java parser.Wiring (the write part follows with the DSN/SES writers).
+ * Port of Java parser.Wiring (read and write part).
  * The board's traces are normalized at the end of the scope (Java BasicBoard.normalizeAllTraces).
  */
 class Wiring : public ScopeKeyword
@@ -66,6 +73,23 @@ private:
     /** Java Wiring.viaExists: a via with this padstack layer range, nets and center exists already. */
     static bool via_exists(const geometry::planar::IntPoint& p_location, const board::Padstack& p_padstack,
         const std::vector<int>& p_net_numbers, const board::RoutingBoard& p_board);
+
+public:
+    /** Writes the (wiring ...) scope: wires, vias, signal-layer conduction areas. Java Wiring.writeScope. */
+    static void write_scope(WriteScopeParameter& p_par);
+
+private:
+    /** Java Wiring.writeViaScope. */
+    static void write_via_scope(WriteScopeParameter& p_par, const board::Via& p_via);
+    /** Java Wiring.writeWireScope. */
+    static void write_wire_scope(WriteScopeParameter& p_par, const board::Trace& p_wire);
+    /** Java Wiring.writeConductionAreaScope. */
+    static void write_conduction_area_scope(WriteScopeParameter& p_par, const board::ConductionArea& p_conduction_area);
+    /** Java Wiring.writeNet. */
+    static void write_net(const rules::Net& p_net, datastructures::IndentFileWriter& p_file,
+        const datastructures::IdentifierType& p_identifier_type);
+    /** Java Wiring.writeFixedState. */
+    static void write_fixed_state(datastructures::IndentFileWriter& p_file, board::FixedState p_fixed_state);
 };
 
 } // namespace freerouting::designforms::specctra::parser

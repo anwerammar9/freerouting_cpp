@@ -1,4 +1,8 @@
 #include "designforms/specctra/parser/Wiring.h"
+#include "rules/ClearanceMatrix.h"
+#include "designforms/specctra/parser/WriteScopeParameter.h"
+#include "designforms/specctra/parser/Rule.h"
+#include "datastructures/JavaFormat.h"
 
 #include <cmath>
 #include <memory>
@@ -561,6 +565,178 @@ bool Wiring::read_via_scope(ReadScopeParameter& p_par)
             current_padstack, board_location, net_numbers, clearance_class_index, fixed, attach_allowed);
     }
     return true;
+}
+
+
+// ---- write part (T204c) -------------------------------------------------------------------------------------
+
+void Wiring::write_scope(WriteScopeParameter& p_par)
+{
+    board::RoutingBoard& board = p_par.routing_board();
+    p_par.file.start_scope();
+    p_par.file << "wiring";
+    // write the wires
+    for (const board::Trace* curr_board_wire : board.get_traces())
+    {
+        write_wire_scope(p_par, *curr_board_wire);
+    }
+    for (const board::Via* curr_via : board.get_vias())
+    {
+        write_via_scope(p_par, *curr_via);
+    }
+    // write the conduction areas
+    for (board::Item* curr_object : board.get_items())
+    {
+        const auto* curr_area = board::item_cast<board::ConductionArea>(curr_object);
+        if (curr_area == nullptr)
+        {
+            continue;
+        }
+        if (!board.get_layer_structure().get_layer(curr_area->get_layer())->is_signal)
+        {
+            // This conduction areas arw written in the structure scope.
+            continue;
+        }
+        write_conduction_area_scope(p_par, *curr_area);
+    }
+    p_par.file.end_scope();
+}
+
+void Wiring::write_via_scope(WriteScopeParameter& p_par, const board::Via& p_via)
+{
+    const board::Padstack* via_padstack = p_via.get_padstack();
+    const geometry::planar::FloatPoint via_location = p_via.get_center().to_float();
+    const std::vector<double> via_coor = p_par.coordinate_transform.board_to_dsn(via_location);
+    const rules::Net* via_net = nullptr;
+    if (p_via.net_count() > 0)
+    {
+        via_net = p_par.board->get_rules().get_nets().get(p_via.get_net_nos()[0]);
+    }
+    p_par.file.start_scope();
+    p_par.file << "via ";
+    p_par.identifier_type.write(via_padstack->get_name(), p_par.file.stream());
+    for (const double coor : via_coor)
+    {
+        p_par.file << " ";
+        p_par.file << datastructures::java_double_to_string(coor);
+    }
+    if (via_net != nullptr)
+    {
+        write_net(*via_net, p_par.file, p_par.identifier_type);
+    }
+    Rule::write_item_clearance_class(p_par.board->get_rules().get_clearance_matrix().get_name(p_via.get_clearance_class()),
+        p_par.file, p_par.identifier_type);
+    write_fixed_state(p_par.file, p_via.get_fixed_state());
+    p_par.file.end_scope();
+}
+
+void Wiring::write_wire_scope(WriteScopeParameter& p_par, const board::Trace& p_wire)
+{
+    const auto* curr_wire = dynamic_cast<const board::PolylineTrace*>(&p_wire);
+    if (curr_wire == nullptr)
+    {
+        logger::FRLogger::instance().warn("Wiring.write_wire_scope: trace type not yet implemented");
+        return;
+    }
+    const int layer_index = curr_wire->get_layer();
+    const auto& board_layer = p_par.board->get_layer_structure().get_layer(layer_index);
+    auto curr_layer = std::make_shared<Layer>(board_layer->name, layer_index, board_layer->is_signal);
+    const double wire_width = p_par.coordinate_transform.board_to_dsn(2 * curr_wire->get_half_width());
+    const rules::Net* wire_net = nullptr;
+    if (curr_wire->net_count() > 0)
+    {
+        wire_net = p_par.board->get_rules().get_nets().get(curr_wire->get_net_nos()[0]);
+    }
+    if (wire_net == nullptr)
+    {
+        logger::FRLogger::instance().warn("Wiring.write_wire_scope: net not found");
+        return;
+    }
+    p_par.file.start_scope();
+    p_par.file << "wire";
+
+    if (p_par.compat_mode)
+    {
+        // Java corners()[i].toFloat(): the exact corners as floats.
+        const std::vector<geometry::planar::FloatPoint> float_corner_arr = curr_wire->polyline().corner_approx_arr();
+        const std::vector<double> coors = p_par.coordinate_transform.board_to_dsn(float_corner_arr);
+        const PolygonPath curr_path(curr_layer, wire_width, coors);
+        curr_path.write_scope(p_par.file, p_par.identifier_type);
+    }
+    else
+    {
+        const std::vector<double> coors = p_par.coordinate_transform.board_to_dsn(curr_wire->polyline().arr);
+        const PolylinePath curr_path(curr_layer, wire_width, coors);
+        curr_path.write_scope(p_par.file, p_par.identifier_type);
+    }
+    write_net(*wire_net, p_par.file, p_par.identifier_type);
+    Rule::write_item_clearance_class(p_par.board->get_rules().get_clearance_matrix().get_name(p_wire.get_clearance_class()),
+        p_par.file, p_par.identifier_type);
+    write_fixed_state(p_par.file, curr_wire->get_fixed_state());
+    p_par.file.end_scope();
+}
+
+void Wiring::write_conduction_area_scope(WriteScopeParameter& p_par, const board::ConductionArea& p_conduction_area)
+{
+    const int net_count = p_conduction_area.net_count();
+    if (net_count != 1)
+    {
+        logger::FRLogger::instance().warn("Plane.write_scope: unexpected net count");
+        return;
+    }
+    const rules::Net* curr_net = p_par.board->get_rules().get_nets().get(p_conduction_area.get_net_nos()[0]);
+    const std::shared_ptr<geometry::planar::Area> curr_area = p_conduction_area.get_area();
+    const int layer_index = p_conduction_area.get_layer();
+    const auto& board_layer = p_par.board->get_layer_structure().get_layer(layer_index);
+    auto conduction_layer = std::make_shared<Layer>(board_layer->name, layer_index, board_layer->is_signal);
+    const AreaBoundary area = split_area(*curr_area);
+    p_par.file.start_scope();
+    p_par.file << "wire ";
+    if (std::unique_ptr<Shape> dsn_shape = p_par.coordinate_transform.board_to_dsn(*area.boundary, conduction_layer))
+    {
+        dsn_shape->write_scope(p_par.file, p_par.identifier_type);
+    }
+    for (const geometry::planar::Shape* hole : area.holes)
+    {
+        std::unique_ptr<Shape> dsn_hole = p_par.coordinate_transform.board_to_dsn(*hole, conduction_layer);
+        dsn_hole->write_hole_scope(p_par.file, p_par.identifier_type);
+    }
+    write_net(*curr_net, p_par.file, p_par.identifier_type);
+    Rule::write_item_clearance_class(
+        p_par.board->get_rules().get_clearance_matrix().get_name(p_conduction_area.get_clearance_class()), p_par.file,
+        p_par.identifier_type);
+    p_par.file.end_scope();
+}
+
+void Wiring::write_net(const rules::Net& p_net, datastructures::IndentFileWriter& p_file,
+    const datastructures::IdentifierType& p_identifier_type)
+{
+    p_file.new_line();
+    p_file << "(";
+    Net::write_net_id(p_net, p_file, p_identifier_type);
+    p_file << ")";
+}
+
+void Wiring::write_fixed_state(datastructures::IndentFileWriter& p_file, board::FixedState p_fixed_state)
+{
+    if (p_fixed_state == board::FixedState::NOT_FIXED)
+    {
+        return;
+    }
+    p_file.new_line();
+    p_file << "(type ";
+    if (p_fixed_state == board::FixedState::SHOVE_FIXED)
+    {
+        p_file << "shoveFixed)";
+    }
+    else if (p_fixed_state == board::FixedState::SYSTEM_FIXED)
+    {
+        p_file << "fix)";
+    }
+    else
+    {
+        p_file << "protect)";
+    }
 }
 
 } // namespace freerouting::designforms::specctra::parser

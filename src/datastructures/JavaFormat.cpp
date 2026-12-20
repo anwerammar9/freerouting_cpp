@@ -1,5 +1,6 @@
 #include "datastructures/JavaFormat.h"
 
+#include <limits>
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -159,6 +160,24 @@ std::string java_number_format(double p_value, int p_min_fraction_digits, int p_
         result += fraction_part;
     }
     return result;
+}
+
+long long java_math_round(double p_value)
+{
+    if (std::isnan(p_value))
+    {
+        return 0;
+    }
+    const double rounded = std::floor(p_value + 0.5);
+    if (rounded >= 9.223372036854775807e18)
+    {
+        return std::numeric_limits<long long>::max();
+    }
+    if (rounded <= -9.223372036854775808e18)
+    {
+        return std::numeric_limits<long long>::min();
+    }
+    return static_cast<long long>(rounded);
 }
 
 } // namespace freerouting::datastructures

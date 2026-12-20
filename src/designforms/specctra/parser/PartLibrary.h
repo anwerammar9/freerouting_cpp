@@ -9,6 +9,8 @@
 
 namespace freerouting::designforms::specctra::parser {
 
+class WriteScopeParameter;
+
 class IJFlexScanner;
 
 /**
@@ -49,6 +51,9 @@ public:
     static std::optional<LogicalPartMapping> read_logical_part_mapping(IJFlexScanner& p_scanner);
     static std::optional<LogicalPart> read_logical_part(IJFlexScanner& p_scanner);
     static std::optional<PartPin> read_part_pin(IJFlexScanner& p_scanner);
+
+    /** Writes the (part_library ...) scope; nothing without logical parts. Java PartLibrary.writeScope. */
+    static void write_scope(WriteScopeParameter& p_par);
 };
 
 } // namespace freerouting::designforms::specctra::parser

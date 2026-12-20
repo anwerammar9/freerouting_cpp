@@ -257,7 +257,7 @@ io.kicad,KiCadDrcViolationItem,java/app/freerouting/io/kicad/KiCadDrcViolationIt
 io.kicad,KiCadJsonReader,java/app/freerouting/io/kicad/KiCadJsonReader.java,,,out_of_scope,kicad
 io.kicad,KiCadJsonWriter,java/app/freerouting/io/kicad/KiCadJsonWriter.java,,,out_of_scope,kicad
 io.specctra,DsnReader,java/app/freerouting/io/specctra/DsnReader.java,DsnReader,src/designforms/specctra/DsnReader.h,ported,
-io.specctra,DsnWriter,java/app/freerouting/io/specctra/DsnWriter.java,,,pending,T204c
+io.specctra,DsnWriter,java/app/freerouting/io/specctra/DsnWriter.java,DsnWriter,src/designforms/specctra/DsnWriter.h,ported,
 io.specctra,RulesReader,java/app/freerouting/io/specctra/RulesReader.java,RulesReader,src/designforms/specctra/RulesReader.h,ported,
 io.specctra,RulesWriter,java/app/freerouting/io/specctra/RulesWriter.java,RulesWriter,src/designforms/specctra/RulesWriter.h,ported,
 io.specctra,SesImportSummary,java/app/freerouting/io/specctra/SesImportSummary.java,SesImportSummary,src/designforms/specctra/SesImportSummary.h,header_only,
@@ -284,7 +284,7 @@ io.specctra.parser,Parser,java/app/freerouting/io/specctra/parser/Parser.java,Pa
 io.specctra.parser,PartLibrary,java/app/freerouting/io/specctra/parser/PartLibrary.java,PartLibrary,src/designforms/specctra/parser/PartLibrary.h,ported,
 io.specctra.parser,Path,java/app/freerouting/io/specctra/parser/Path.java,Path,src/designforms/specctra/parser/Path.h,ported,
 io.specctra.parser,PlaceControl,java/app/freerouting/io/specctra/parser/PlaceControl.java,PlaceControl,src/designforms/specctra/parser/PlaceControl.h,ported,
-io.specctra.parser,Placement,java/app/freerouting/io/specctra/parser/Placement.java,,,pending,T204c (write-only scope)
+io.specctra.parser,Placement,java/app/freerouting/io/specctra/parser/Placement.java,Placement,src/designforms/specctra/parser/Placement.h,ported,
 io.specctra.parser,Plane,java/app/freerouting/io/specctra/parser/Plane.java,Plane,src/designforms/specctra/parser/Plane.h,ported,
 io.specctra.parser,Polygon,java/app/freerouting/io/specctra/parser/Polygon.java,Polygon,src/designforms/specctra/parser/Polygon.h,ported,
 io.specctra.parser,PolygonPath,java/app/freerouting/io/specctra/parser/PolygonPath.java,PolygonPath,src/designforms/specctra/parser/Path.h,ported,

@@ -6,6 +6,8 @@
 
 namespace freerouting::designforms::specctra::parser {
 
+class WriteScopeParameter;
+
 /** A layer as read from a DSN file. Port of Java parser.Layer. */
 class Layer
 {
@@ -23,6 +25,9 @@ public:
     const bool is_signal;
     /** The nets of a power plane layer. */
     std::vector<std::string> net_names;
+
+    /** Writes a (layer <name> (type signal|power) [rule]) scope in the structure scope. Java Layer.writeScope. */
+    static void write_scope(WriteScopeParameter& p_par, int p_layer_index, bool p_write_rule);
 };
 
 /** The layers of a DSN file. Port of Java parser.LayerStructure. */

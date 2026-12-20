@@ -1591,12 +1591,23 @@ net classes, keepouts) equal Java's. T110 adds the count dump used as acceptance
     Issue029 with the default router settings (tools/java_ref/rules_writer_oracle.sh -> tests/data/expected/
     rules_writer/). No gtest yet (the user asked to skip unit tests for now); nothing calls the writer in the CLI,
     like Java 2.1 headless.
-- [!] T204c | deps: T204b | DsnWriter + the remaining parser write halves (Structure, Layer, Library, Package, PartLibrary, Placement, Component, Network, Net, Wiring)
+- [x] T204c | deps: T204b | DsnWriter + the remaining parser write halves (Structure, Layer, Library, Package, PartLibrary, Placement, Component, Network, Net, Wiring)
   - spec: SOURCE_OF_TRUTH/plans/M2_ses_io.md (section T204c)
   - blocked (2026-11-09): waits for decision D3 (plans/M10_production.md §3); the router only needs to read
     `.rules` (T204a, T306a) unless a use case needs the writers. Set back to `[ ]` when D3 asks for them.
   - java: io/specctra/DsnWriter.java (92) and the writeScope methods listed in plans/M2_ses_io.md
   - done when: DSN → board → DSN round-trips token-equal to Java's DsnWriter output on the 8 E2E boards.
+  - result (2026-12-20, unblocked by the user's request): designforms/specctra/DsnWriter and the write halves
+    Structure.write_scope (layers, boundaries, vias, control, planes, keepouts), Layer.write_scope,
+    Library.write_scope, Package.write_scope/write_placement_scope/write_package_keepout, PartLibrary.write_scope,
+    Placement (new class, write only), Component.write_scope/write_pin_info/write_keepout_infos/get_keepout,
+    Network.write_scope, Net.write_scope/write_net_id/write_pin (new Net.cpp), Plane.write_scope, Wiring
+    (wires, vias, conduction areas, net, fixed state). Fix on the way: CoordinateTransform.board_to_dsn(_rel) wrote
+    IntOctagon/Simplex corners through the rounded corner(i); Java uses cornerApproxArr() (exact float corners).
+    Byte-identical to Java DsnWriter.write for Issue026 (also compat mode), BBD_Mars-64, Issue107, Issue029,
+    Issue103-Board-Unrouted, Issue070 (tools/java_ref/dsn_writer_oracle.sh -> tests/data/expected/dsn_writer/;
+    Issue006 is the binary file with no board). No gtest yet (unit tests skipped for now); the CLI does not call it
+    (Java 2.1 headless writes an empty file for "-do x.dsn"). HeadlessBoardManager::calculate_crc32 still open.
 
 ## Phase 5 — Board gaps found during review
 

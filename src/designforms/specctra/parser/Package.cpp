@@ -1,4 +1,15 @@
 #include "designforms/specctra/parser/Package.h"
+#include "designforms/specctra/parser/WriteScopeParameter.h"
+#include "designforms/specctra/parser/CoordinateTransform.h"
+#include "designforms/specctra/parser/Component.h"
+#include "datastructures/JavaFormat.h"
+#include "board/RoutingBoard.h"
+#include "board/Padstacks.h"
+#include "board/Padstack.h"
+#include "board/Layer.h"
+#include "board/Item.h"
+#include "board/Component.h"
+#include "board/BoardLibrary.h"
 
 #include <stdexcept>
 
@@ -227,6 +238,134 @@ bool Package::read_placement_side(IJFlexScanner& p_scanner)
         warn("Package.read_placement_side: closing bracket expected at '" + p_scanner.get_scope_identifier() + "'");
     }
     return result;
+}
+
+
+// ---- write part (T204c) -------------------------------------------------------------------------------------
+
+void Package::write_scope(WriteScopeParameter& p_par, const board::Package& p_board_package)
+{
+    board::RoutingBoard& board = p_par.routing_board();
+    p_par.file.start_scope();
+    p_par.file << "image ";
+    p_par.identifier_type.write(p_board_package.get_name(), p_par.file.stream());
+    // write the placement side of the package
+    p_par.file.new_line();
+    p_par.file << "(side ";
+    p_par.file << (p_board_package.is_front() ? "front)" : "back)");
+    // write the pins of the package
+    for (int i = 0; i < p_board_package.pin_count(); ++i)
+    {
+        const board::Package::Pin* curr_pin = p_board_package.get_pin(i);
+        p_par.file.new_line();
+        p_par.file << "(pin ";
+        const board::Padstack* curr_padstack = board.library().padstacks().get(curr_pin->padstack_id);
+        p_par.identifier_type.write(curr_padstack->get_name(), p_par.file.stream());
+        p_par.file << " ";
+        p_par.identifier_type.write(curr_pin->name, p_par.file.stream());
+        const std::vector<double> rel_coor = p_par.coordinate_transform.board_to_dsn(curr_pin->relative_location);
+        for (const double coor : rel_coor)
+        {
+            p_par.file << " ";
+            p_par.file << datastructures::java_double_to_string(coor);
+        }
+        const int rotation = static_cast<int>(datastructures::java_math_round(curr_pin->rotation_in_degree));
+        if (rotation != 0)
+        {
+            p_par.file << "(rotate ";
+            p_par.file << std::to_string(rotation);
+            p_par.file << ")";
+        }
+        p_par.file << ")";
+    }
+    // write the keepouts belonging to  the package.
+    for (const board::Package::Keepout& keepout : p_board_package.keepouts())
+    {
+        write_package_keepout(keepout, p_par, false);
+    }
+    for (const board::Package::Keepout& keepout : p_board_package.via_keepouts())
+    {
+        write_package_keepout(keepout, p_par, true);
+    }
+    // write the package outline.
+    for (const auto& outline : p_board_package.outline())
+    {
+        p_par.file.start_scope();
+        p_par.file << "outline";
+        std::unique_ptr<Shape> curr_outline = p_par.coordinate_transform.board_to_dsn_rel(*outline, Layer::signal());
+        curr_outline->write_scope(p_par.file, p_par.identifier_type);
+        p_par.file.end_scope();
+    }
+    p_par.file.end_scope();
+}
+
+void Package::write_package_keepout(
+    const board::Package::Keepout& p_keepout, WriteScopeParameter& p_par, bool p_is_via_keepout)
+{
+    std::shared_ptr<Layer> keepout_layer;
+    if (p_keepout.layer >= 0)
+    {
+        const auto& board_layer = p_par.board->get_layer_structure().get_layer(p_keepout.layer);
+        keepout_layer = std::make_shared<Layer>(board_layer->name, p_keepout.layer, board_layer->is_signal);
+    }
+    else
+    {
+        keepout_layer = Layer::signal();
+    }
+    const AreaBoundary area = split_area(*p_keepout.area);
+    p_par.file.start_scope();
+    p_par.file << (p_is_via_keepout ? "via_keepout" : "keepout");
+    if (std::unique_ptr<Shape> dsn_shape = p_par.coordinate_transform.board_to_dsn(*area.boundary, keepout_layer))
+    {
+        dsn_shape->write_scope(p_par.file, p_par.identifier_type);
+    }
+    for (const geometry::planar::Shape* hole : area.holes)
+    {
+        std::unique_ptr<Shape> dsn_hole = p_par.coordinate_transform.board_to_dsn(*hole, keepout_layer);
+        dsn_hole->write_hole_scope(p_par.file, p_par.identifier_type);
+    }
+    p_par.file.end_scope();
+}
+
+void Package::write_placement_scope(WriteScopeParameter& p_par, const board::Package& p_board_package)
+{
+    board::RoutingBoard& board = p_par.routing_board();
+    const std::vector<board::Item*> board_items = board.get_items();
+    bool component_found = false;
+    const board::Components& components = *board.components();
+    for (int i = 1; i <= components.component_count(); ++i)
+    {
+        const board::Component* curr_component = components.get(i);
+        if (curr_component->get_package() == &p_board_package)
+        {
+            // check, if not all items of the component are deleted
+            bool undeleted_item_found = false;
+            for (const board::Item* curr_item : board_items)
+            {
+                if (curr_item->get_component_no() == curr_component->get_id())
+                {
+                    undeleted_item_found = true;
+                    break;
+                }
+            }
+            if (undeleted_item_found || !curr_component->is_placed())
+            {
+                if (!component_found)
+                {
+                    // write the scope header
+                    p_par.file.start_scope();
+                    p_par.file << "component ";
+                    p_par.identifier_type.write(p_board_package.get_name(), p_par.file.stream());
+                    component_found = true;
+                }
+                Component::write_scope(p_par, *curr_component);
+            }
+        }
+    }
+    if (component_found)
+    {
+        p_par.file.end_scope();
+    }
 }
 
 } // namespace freerouting::designforms::specctra::parser

@@ -1,5 +1,5 @@
 # Java source for `Placement.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/designforms/specctra/parser/Placement.h`, `src/designforms/specctra/parser/Placement.cpp`:
 
 ## `java/app/freerouting/io/specctra/parser/Placement.java`
 

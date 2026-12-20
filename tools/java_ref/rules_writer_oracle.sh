@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # T204b: regenerate tests/data/expected/rules_writer/*.rules with tools/java_ref/RulesWriterOracle.java
-# (Java RulesWriter.write of a loaded board). Compared by `freerouting --write-rules` output (see MIGRATION notes).
+# (Java RulesWriter.write of a loaded board). Golden files for the C++ writer (see docs/migration/MIGRATION_designforms.md).
 # Env: FREEROUTING_JAR, JAVA25_HOME (see build.sh).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
