@@ -1578,11 +1578,19 @@ net classes, keepouts) equal Java's. T110 adds the count dump used as acceptance
     rule with an existing name, a via info replaced by name moves to the end. Cosmetic difference: the
     "designName not matching at '<scope>'" warning shows '' where Java shows a scope identifier left over from the
     DSN scanner. CLI wiring and E2E: see T306a.
-- [!] T204b | deps: T204a | RulesWriter + the write halves it needs (Rule, Library.writePadstackScope, Network via/net-class writes, snap angle)
+- [x] T204b | deps: T204a | RulesWriter + the write halves it needs (Rule, Library.writePadstackScope, Network via/net-class writes, snap angle)
   - spec: SOURCE_OF_TRUTH/plans/M2_ses_io.md (section T204b)
   - blocked (2026-11-09): waits for decision D3 (plans/M10_production.md §3); the router only needs to read
     `.rules` (T204a, T306a) unless a use case needs the writers. Set back to `[ ]` when D3 asks for them.
   - java: io/specctra/RulesWriter.java (104), parser/Rule.java 119-343, Library.java 54-100, Network.java 58-192, Structure.java 510-524
+  - result (2026-12-20, unblocked by the user's request): designforms/specctra/RulesWriter (write with and without
+    router settings) and the write halves Rule.write_scope/write_default_rule/write_item_clearance_class (+ the
+    private layer-rule, named and non-default clearance writers), Library.write_padstack_scope,
+    Network.write_via_infos/write_via_rules/write_net_classes/write_net_class/write_circuit,
+    Structure.write_snap_angle. Byte-identical to Java RulesWriter.write for Issue026, BBD_Mars-64, Issue107 and
+    Issue029 with the default router settings (tools/java_ref/rules_writer_oracle.sh -> tests/data/expected/
+    rules_writer/). No gtest yet (the user asked to skip unit tests for now); nothing calls the writer in the CLI,
+    like Java 2.1 headless.
 - [!] T204c | deps: T204b | DsnWriter + the remaining parser write halves (Structure, Layer, Library, Package, PartLibrary, Placement, Component, Network, Net, Wiring)
   - spec: SOURCE_OF_TRUTH/plans/M2_ses_io.md (section T204c)
   - blocked (2026-11-09): waits for decision D3 (plans/M10_production.md §3); the router only needs to read

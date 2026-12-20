@@ -2,6 +2,9 @@
 
 #include <regex>
 #include <cmath>
+#include "designforms/specctra/parser/WriteScopeParameter.h"
+#include "board/Padstack.h"
+#include "board/Layer.h"
 #include <cctype>
 #include <string>
 #include <vector>
@@ -450,6 +453,59 @@ bool Library::read_scope(ReadScopeParameter& p_par) const
     }
     create_board_packages(package_list, p_par, *board);
     return true;
+}
+
+
+void Library::write_padstack_scope(WriteScopeParameter& p_par, const board::Padstack& p_padstack)
+{
+    // search the layer range of the padstack
+    const int layer_count = p_par.board->get_layer_count();
+    int first_layer_no = 0;
+    while (first_layer_no < layer_count && p_padstack.get_shape(first_layer_no) == nullptr)
+    {
+        ++first_layer_no;
+    }
+    int last_layer_no = layer_count - 1;
+    while (last_layer_no >= 0 && p_padstack.get_shape(last_layer_no) == nullptr)
+    {
+        --last_layer_no;
+    }
+    if (first_layer_no >= layer_count || last_layer_no < 0)
+    {
+        logger::FRLogger::instance().warn(
+            "Library.write_padstack_scope: padstack shape not found at '" + p_padstack.get_name() + "'");
+        return;
+    }
+
+    p_par.file.start_scope();
+    p_par.file << "padstack ";
+    p_par.identifier_type.write(p_padstack.get_name(), p_par.file.stream());
+    for (int i = first_layer_no; i <= last_layer_no; ++i)
+    {
+        const fp::Shape* curr_board_shape = p_padstack.get_shape(i);
+        if (curr_board_shape == nullptr)
+        {
+            continue;
+        }
+        const auto& board_layer = p_par.board->get_layer_structure().get_layer(i);
+        auto curr_layer = std::make_shared<Layer>(board_layer->name, i, board_layer->is_signal);
+        std::unique_ptr<Shape> curr_shape = p_par.coordinate_transform.board_to_dsn_rel(*curr_board_shape, curr_layer);
+        p_par.file.start_scope();
+        p_par.file << "shape";
+        curr_shape->write_scope(p_par.file, p_par.identifier_type);
+        p_par.file.end_scope();
+    }
+    if (!p_padstack.is_attach_allowed())
+    {
+        p_par.file.new_line();
+        p_par.file << "(attach off)";
+    }
+    if (p_padstack.is_placed_absolute())
+    {
+        p_par.file.new_line();
+        p_par.file << "(absolute on)";
+    }
+    p_par.file.end_scope();
 }
 
 } // namespace freerouting::designforms::specctra::parser

@@ -417,3 +417,14 @@ E2E boards (T601–T609) — C++ reader vs Java oracle:
 - A design-name mismatch only warns (the CLI passes the input stem, which rarely matches the name in the file).
 - Oracle: `tools/java_ref/RulesReaderOracle.java` + `rules_reader_oracle.sh` → `tests/data/expected/rules_reader/*.txt`,
   compared line by line by `RulesReader_test`.
+
+## T204b: RulesWriter (2026-12-20)
+
+- `RulesWriter::write(board, [settings,] out, name)` takes a `RoutingBoard` (Java: BasicBoard), because the C++
+  library and Communication live on RoutingBoard. The coordinate transform is rebuilt from Communication's three
+  numbers, as in RulesReader.
+- BoardRules keeps `rules::AngleRestriction`; Java has one enum, so the writer maps it to `board::AngleRestriction`
+  for `Structure::write_snap_angle`.
+- The "board_edge" clearance class only exists when the board was loaded through a job with router settings
+  (`copper_to_edge_clearance_um`), as in Java: an oracle or test must load with DefaultSettings to match.
+- Golden files: `tools/java_ref/rules_writer_oracle.sh` writes `tests/data/expected/rules_writer/*.rules`.

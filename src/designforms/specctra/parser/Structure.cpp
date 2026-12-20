@@ -1169,4 +1169,26 @@ void Structure::insert_missing_power_planes(
     }
 }
 
+
+void Structure::write_snap_angle(datastructures::IndentFileWriter& p_file, board::AngleRestriction p_angle_restriction)
+{
+    p_file.start_scope();
+    p_file << "snapAngle ";
+    p_file.new_line();
+
+    if (p_angle_restriction == board::AngleRestriction::NINETY_DEGREE)
+    {
+        p_file << "ninety_degree";
+    }
+    else if (p_angle_restriction == board::AngleRestriction::FORTYFIVE_DEGREE)
+    {
+        p_file << "fortyfive_degree";
+    }
+    else
+    {
+        p_file << "none";
+    }
+    p_file.end_scope();
+}
+
 } // namespace freerouting::designforms::specctra::parser

@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include "designforms/specctra/parser/WriteScopeParameter.h"
+#include "datastructures/JavaFormat.h"
+#include "board/BasicBoard.h"
 #include <cmath>
 #include <memory>
 #include <regex>
@@ -1399,6 +1402,151 @@ void Network::insert_component(const ComponentPlacement::ComponentLocation& p_lo
         routing_board->insert_component_outline(to_board_area(outline[i]), p_location.is_front, *component_translation,
             rotation_in_degree, new_component->get_id(), is_courtyard, is_fabrication, is_closed, fixed_state);
     }
+}
+
+
+// ---- write part (T204b) -------------------------------------------------------------------------------------
+
+void Network::write_via_infos(const rules::BoardRules& p_rules, datastructures::IndentFileWriter& p_file,
+    const datastructures::IdentifierType& p_identifier_type)
+{
+    for (int i = 0; i < p_rules.get_via_infos().count(); ++i)
+    {
+        const std::shared_ptr<rules::ViaInfo> curr_via = p_rules.get_via_infos().get(i);
+        p_file.start_scope();
+        p_file << "via ";
+        p_file.new_line();
+        p_identifier_type.write(curr_via->get_name(), p_file.stream());
+        p_file << " ";
+        p_identifier_type.write(curr_via->get_padstack()->get_name(), p_file.stream());
+        p_file << " ";
+        p_identifier_type.write(p_rules.get_clearance_matrix().get_name(curr_via->get_clearance_class()), p_file.stream());
+        if (curr_via->attach_smd_allowed())
+        {
+            p_file << " attach";
+        }
+        p_file.end_scope();
+    }
+}
+
+void Network::write_via_rules(const rules::BoardRules& p_rules, datastructures::IndentFileWriter& p_file,
+    const datastructures::IdentifierType& p_identifier_type)
+{
+    for (const auto& curr_rule : p_rules.get_via_rules())
+    {
+        p_file.start_scope();
+        p_file << "viaRule";
+        p_file.new_line();
+        p_identifier_type.write(curr_rule->get_name(), p_file.stream());
+        for (int i = 0; i < curr_rule->via_count(); ++i)
+        {
+            p_file << " ";
+            p_identifier_type.write(curr_rule->get_via(i)->get_name(), p_file.stream());
+        }
+        p_file.end_scope();
+    }
+}
+
+void Network::write_net_classes(WriteScopeParameter& p_par)
+{
+    const rules::NetClasses& net_classes = p_par.board->get_rules().get_net_classes();
+    for (int i = 0; i < net_classes.count(); ++i)
+    {
+        write_net_class(*net_classes.get(i), p_par);
+    }
+}
+
+void Network::write_net_class(const rules::NetClass& p_net_class, WriteScopeParameter& p_par)
+{
+    const rules::BoardRules& board_rules = p_par.board->get_rules();
+    p_par.file.start_scope();
+    p_par.file << "class ";
+    p_par.identifier_type.write(p_net_class.get_name(), p_par.file.stream());
+    constexpr int nets_per_row = 8;
+    int net_counter = 0;
+    for (int i = 1; i <= board_rules.get_nets().max_net_no(); ++i)
+    {
+        const rules::Net* curr_net = board_rules.get_nets().get(i);
+        if (curr_net->get_net_class() == &p_net_class)
+        {
+            if (net_counter % nets_per_row == 0)
+            {
+                p_par.file.new_line();
+            }
+            else
+            {
+                p_par.file << " ";
+            }
+            p_par.identifier_type.write(curr_net->get_name(), p_par.file.stream());
+            ++net_counter;
+        }
+    }
+
+    // write the trace clearance class
+    Rule::write_item_clearance_class(board_rules.get_clearance_matrix().get_name(p_net_class.get_trace_clearance_class()),
+        p_par.file, p_par.identifier_type);
+
+    if (p_net_class.get_via_rule() != nullptr)
+    {
+        // write the via rule
+        p_par.file.new_line();
+        p_par.file << "(via_rule ";
+        p_par.identifier_type.write(p_net_class.get_via_rule()->get_name(), p_par.file.stream());
+        p_par.file << ")";
+    }
+
+    // write the rules, if they are different from the default rule.
+    Rule::write_scope(p_net_class, p_par);
+
+    write_circuit(p_net_class, p_par);
+
+    if (!p_net_class.is_pull_tight())
+    {
+        p_par.file.new_line();
+        p_par.file << "(pull_tight off)";
+    }
+
+    if (p_net_class.is_shove_fixed())
+    {
+        p_par.file.new_line();
+        p_par.file << "(shove_fixed on)";
+    }
+
+    p_par.file.end_scope();
+}
+
+void Network::write_circuit(const rules::NetClass& p_net_class, WriteScopeParameter& p_par)
+{
+    const double min_trace_length = p_net_class.get_minimum_trace_length();
+    const double max_trace_length = p_net_class.get_maximum_trace_length();
+    p_par.file.start_scope();
+    p_par.file << "circuit ";
+    p_par.file.new_line();
+    p_par.file << "(use_layer";
+    const int layer_count = p_net_class.layer_count();
+    for (int i = 0; i < layer_count; ++i)
+    {
+        if (p_net_class.is_active_routing_layer(i))
+        {
+            p_par.file << " ";
+            p_par.file << p_par.board->get_layer_structure().get_layer(i)->name;
+        }
+    }
+    p_par.file << ")";
+    if (min_trace_length > 0 || max_trace_length > 0)
+    {
+        p_par.file.new_line();
+        p_par.file << "(length ";
+        const double transformed_max_length =
+            max_trace_length <= 0 ? -1 : p_par.coordinate_transform.board_to_dsn(max_trace_length);
+        p_par.file << datastructures::java_double_to_string(transformed_max_length);
+        p_par.file << " ";
+        const double transformed_min_length =
+            min_trace_length <= 0 ? 0 : p_par.coordinate_transform.board_to_dsn(min_trace_length);
+        p_par.file << datastructures::java_double_to_string(transformed_min_length);
+        p_par.file << ")";
+    }
+    p_par.file.end_scope();
 }
 
 } // namespace freerouting::designforms::specctra::parser

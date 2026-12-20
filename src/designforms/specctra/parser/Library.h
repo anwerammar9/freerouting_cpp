@@ -5,6 +5,7 @@
 #include <vector>
 
 namespace freerouting::board {
+class Padstack;
 class Padstacks;
 class RoutingBoard;
 } // namespace freerouting::board
@@ -15,10 +16,11 @@ class CoordinateTransform;
 class IJFlexScanner;
 class LayerStructure;
 class Package;
+class WriteScopeParameter;
 
 /**
  * Reads the (library ...) scope of a dsn file: padstacks and images. Port of the read part of
- * Java parser.Library.
+ * Java parser.Library and of writePadstackScope (the rest of the write part is T204c).
  */
 class Library : public ScopeKeyword
 {
@@ -41,6 +43,12 @@ public:
      */
     static void create_board_packages(std::vector<Package>& p_package_list, ReadScopeParameter& p_par,
         board::RoutingBoard& p_board);
+
+    /**
+     * Writes the (padstack <name> (shape ..)..) scope of p_padstack over its layer range; warns and writes
+     * nothing when it has no shape. Java Library.writePadstackScope.
+     */
+    static void write_padstack_scope(WriteScopeParameter& p_par, const board::Padstack& p_padstack);
 };
 
 } // namespace freerouting::designforms::specctra::parser

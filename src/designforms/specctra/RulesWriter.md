@@ -1,5 +1,5 @@
 # Java source for `RulesWriter.java`
-Reference Java file, not ported yet (no C++ counterpart):
+Reference Java file for `src/designforms/specctra/RulesWriter.h`, `src/designforms/specctra/RulesWriter.cpp`:
 
 ## `java/app/freerouting/io/specctra/RulesWriter.java`
 

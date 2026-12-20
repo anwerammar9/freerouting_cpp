@@ -7,6 +7,7 @@
 
 #include "board/AngleRestriction.h"
 #include "board/FixedState.h"
+#include "datastructures/IndentFileWriter.h"
 #include "designforms/specctra/parser/NetList.h"
 #include "geometry/planar/PolylineShape.h"
 #include "designforms/specctra/parser/CoordinateTransform.h"
@@ -67,6 +68,9 @@ public:
     static std::optional<std::vector<std::string>> read_via_padstacks(IJFlexScanner& p_scanner);
     /** Reads a (snap_angle ...) scope. Java Structure.readSnapAngle; nullopt on error. */
     static std::optional<board::AngleRestriction> read_snap_angle(IJFlexScanner& p_scanner);
+
+    /** Writes (snapAngle ninety_degree|fortyfive_degree|none). Java Structure.writeSnapAngle. */
+    static void write_snap_angle(datastructures::IndentFileWriter& p_file, board::AngleRestriction p_angle_restriction);
     /** Reads a (control ...) scope. Java Structure.readControlScope. */
     static bool read_control_scope(ReadScopeParameter& p_par);
 

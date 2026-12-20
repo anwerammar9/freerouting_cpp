@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "datastructures/IdentifierType.h"
+#include "datastructures/IndentFileWriter.h"
 #include "designforms/specctra/parser/ComponentPlacement.h"
 #include "designforms/specctra/parser/Net.h"
 #include "designforms/specctra/parser/NetClass.h"
@@ -19,6 +21,7 @@ class RoutingBoard;
 } // namespace freerouting::board
 
 namespace freerouting::rules {
+class BoardRules;
 class ClearanceMatrix;
 class NetClass;
 class ViaInfo;
@@ -31,6 +34,7 @@ class IJFlexScanner;
 class LayerStructure;
 class NetList;
 class ReadScopeParameter;
+class WriteScopeParameter;
 
 /**
  * Reads the (network ...) scope of a dsn file. Port of the read part of Java
@@ -45,6 +49,23 @@ public:
     Network() : ScopeKeyword("network") {}
 
     bool read_scope(ReadScopeParameter& p_par) const override;
+
+    /** Writes a (via <name> <padstack> <clearance class> [attach]) scope per via info. Java Network.writeViaInfos. */
+    static void write_via_infos(const rules::BoardRules& p_rules, datastructures::IndentFileWriter& p_file,
+        const datastructures::IdentifierType& p_identifier_type);
+
+    /** Writes a (viaRule <name> <vias>) scope per via rule. Java Network.writeViaRules. */
+    static void write_via_rules(const rules::BoardRules& p_rules, datastructures::IndentFileWriter& p_file,
+        const datastructures::IdentifierType& p_identifier_type);
+
+    /** Writes every net class. Java Network.writeNetClasses. */
+    static void write_net_classes(WriteScopeParameter& p_par);
+
+    /**
+     * Writes the (class <name> <nets> (clearance_class ..) (via_rule ..) (rule ..) (circuit ..)..) scope of
+     * p_net_class. Java Network.writeNetClass.
+     */
+    static void write_net_class(const rules::NetClass& p_net_class, WriteScopeParameter& p_par);
 
     /** Java Network.createOrderedSubnets: 2-pin subnets from consecutive pins. */
     static std::vector<std::set<Net::Pin>> create_ordered_subnets(const std::vector<Net::Pin>& p_pin_list);
@@ -139,6 +160,10 @@ private:
     /** Java Network.createActiveTraceLayers. */
     static void create_active_trace_layers(const std::vector<std::string>& p_use_layer,
         const LayerStructure& p_layer_structure, rules::NetClass* p_net_class);
+
+private:
+    /** Writes the (circuit (use_layer ..) [(length max min)]) scope. Java Network.writeCircuit. */
+    static void write_circuit(const rules::NetClass& p_net_class, WriteScopeParameter& p_par);
 };
 
 } // namespace freerouting::designforms::specctra::parser

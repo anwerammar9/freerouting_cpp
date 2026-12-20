@@ -259,7 +259,7 @@ io.kicad,KiCadJsonWriter,java/app/freerouting/io/kicad/KiCadJsonWriter.java,,,ou
 io.specctra,DsnReader,java/app/freerouting/io/specctra/DsnReader.java,DsnReader,src/designforms/specctra/DsnReader.h,ported,
 io.specctra,DsnWriter,java/app/freerouting/io/specctra/DsnWriter.java,,,pending,T204c
 io.specctra,RulesReader,java/app/freerouting/io/specctra/RulesReader.java,RulesReader,src/designforms/specctra/RulesReader.h,ported,
-io.specctra,RulesWriter,java/app/freerouting/io/specctra/RulesWriter.java,,,pending,T204b
+io.specctra,RulesWriter,java/app/freerouting/io/specctra/RulesWriter.java,RulesWriter,src/designforms/specctra/RulesWriter.h,ported,
 io.specctra,SesImportSummary,java/app/freerouting/io/specctra/SesImportSummary.java,SesImportSummary,src/designforms/specctra/SesImportSummary.h,header_only,
 io.specctra,SesReader,java/app/freerouting/io/specctra/SesReader.java,SesReader,src/designforms/specctra/SesReader.h,ported,
 io.specctra,SesWriter,java/app/freerouting/io/specctra/SesWriter.java,SessionWriter,src/designforms/specctra/SessionWriter.h,ported,

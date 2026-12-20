@@ -35,6 +35,7 @@ add_library(freerouting_designforms STATIC
     specctra/BoardCountsDump.cpp
     specctra/DsnReader.cpp
     specctra/RulesReader.cpp
+    specctra/RulesWriter.cpp
     specctra/SesReader.cpp
     specctra/parser/WriteScopeParameter.cpp
 )

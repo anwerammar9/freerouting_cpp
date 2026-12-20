@@ -1,10 +1,17 @@
 #include "designforms/specctra/parser/Rule.h"
 
+#include "board/BasicBoard.h"
+#include "board/Layer.h"
+#include "datastructures/JavaFormat.h"
 #include "designforms/specctra/parser/DsnFile.h"
 #include "designforms/specctra/parser/Keyword.h"
 #include "designforms/specctra/parser/ScopeKeyword.h"
 #include "designforms/specctra/parser/SpecctraDsnStreamReader.h"
+#include "designforms/specctra/parser/WriteScopeParameter.h"
 #include "logger/FRLogger.h"
+#include "rules/BoardRules.h"
+#include "rules/ClearanceMatrix.h"
+#include "rules/NetClass.h"
 
 namespace freerouting::designforms::specctra::parser {
 
@@ -146,6 +153,153 @@ std::shared_ptr<ClearanceRule> ClearanceRule::read(IJFlexScanner& p_scanner)
         }
     }
     return std::make_shared<ClearanceRule>(value, std::move(class_pairs));
+}
+
+
+// ---- write part (T204b) -------------------------------------------------------------------------------------
+
+void Rule::write_scope(const rules::NetClass& p_net_class, WriteScopeParameter& p_par)
+{
+    p_par.file.start_scope();
+    p_par.file << "rule";
+
+    // write the trace width
+    const int default_trace_half_width = p_net_class.get_trace_half_width(0);
+    const double trace_width = 2 * p_par.coordinate_transform.board_to_dsn(default_trace_half_width);
+    p_par.file.new_line();
+    p_par.file << "(width ";
+    p_par.file << datastructures::java_double_to_string(trace_width);
+    p_par.file << ")";
+    p_par.file.end_scope();
+    const int layer_count = p_par.board->get_layer_structure().layer_count();
+    for (int i = 1; i < layer_count; ++i)
+    {
+        if (p_net_class.get_trace_half_width(i) != default_trace_half_width)
+        {
+            write_layer_rule(p_net_class, i, p_par);
+        }
+    }
+}
+
+void Rule::write_layer_rule(const rules::NetClass& p_net_class, int p_layer_no, WriteScopeParameter& p_par)
+{
+    p_par.file.start_scope();
+    p_par.file << "layer_rule ";
+
+    const auto& curr_board_layer = p_par.board->get_layer_structure().get_layer(p_layer_no);
+
+    p_par.file << curr_board_layer->name;
+    p_par.file.start_scope();
+    p_par.file << "rule ";
+
+    const int curr_trace_half_width = p_net_class.get_trace_half_width(p_layer_no);
+
+    // write the trace width
+    const double trace_width = 2 * p_par.coordinate_transform.board_to_dsn(curr_trace_half_width);
+    p_par.file.new_line();
+    p_par.file << "(width ";
+    p_par.file << datastructures::java_double_to_string(trace_width);
+    p_par.file << ") ";
+    p_par.file.end_scope();
+    p_par.file.end_scope();
+}
+
+void Rule::write_default_rule(WriteScopeParameter& p_par, int p_layer)
+{
+    const rules::BoardRules& board_rules = p_par.board->get_rules();
+    p_par.file.start_scope();
+    p_par.file << "rule";
+    // write the trace width
+    const double trace_width =
+        2 * p_par.coordinate_transform.board_to_dsn(board_rules.get_default_net_class()->get_trace_half_width(0));
+    p_par.file.new_line();
+    p_par.file << "(width ";
+    p_par.file << datastructures::java_double_to_string(trace_width);
+    p_par.file << ")";
+    // write the default clearance rule
+    const int default_cl_no = rules::BoardRules::default_clearance_class();
+    const int default_board_clearance =
+        board_rules.get_clearance_matrix().get_value(default_cl_no, default_cl_no, p_layer, false);
+    const double default_clearance = p_par.coordinate_transform.board_to_dsn(default_board_clearance);
+    p_par.file.new_line();
+    // write the default clearance
+    p_par.file << "(clearance ";
+    p_par.file << datastructures::java_double_to_string(default_clearance);
+    p_par.file << ")";
+    // write the smd_to_turn_gap
+    const double smd_to_turn_dist = p_par.coordinate_transform.board_to_dsn(board_rules.get_pin_edge_to_turn_dist());
+    p_par.file.new_line();
+    p_par.file << "(clearance ";
+    p_par.file << datastructures::java_double_to_string(smd_to_turn_dist);
+    p_par.file << " (type smd_to_turn_gap))";
+
+    // write the named clearance rules from the clearance matrix
+    write_named_clearance_rules(p_par, p_layer);
+    // write_non_default_clearance_rules(p_par, p_layer, default_board_clearance);  (commented out in Java)
+
+    p_par.file.end_scope();
+}
+
+void Rule::write_non_default_clearance_rules(WriteScopeParameter& p_par, int p_layer, int p_default_clearance)
+{
+    const rules::ClearanceMatrix& cl_matrix = p_par.board->get_rules().get_clearance_matrix();
+    const int cl_count = cl_matrix.get_class_count();
+
+    for (int i = 1; i <= cl_count; ++i)
+    {
+        for (int j = i; j < cl_count; ++j)
+        {
+            const int curr_board_clearance = cl_matrix.get_value(i, j, p_layer, false);
+
+            if (curr_board_clearance == p_default_clearance)
+            {
+                continue;
+            }
+
+            const double curr_clearance = p_par.coordinate_transform.board_to_dsn(curr_board_clearance);
+            p_par.file.new_line();
+            p_par.file << "(clearance ";
+            p_par.file << datastructures::java_double_to_string(curr_clearance);
+            p_par.file << " (type ";
+            p_par.identifier_type.write(cl_matrix.get_name(i), p_par.file.stream());
+            p_par.file << DsnFile::kClassClearanceSeparator;
+            p_par.identifier_type.write(cl_matrix.get_name(j), p_par.file.stream());
+            p_par.file << "))";
+        }
+    }
+}
+
+void Rule::write_named_clearance_rules(WriteScopeParameter& p_par, int p_layer)
+{
+    const rules::ClearanceMatrix& cl_matrix = p_par.board->get_rules().get_clearance_matrix();
+    const int cl_count = cl_matrix.get_class_count();
+
+    for (int i = 1; i < cl_count; ++i)
+    {
+        if (cl_matrix.get_name(i) == "default")
+        {
+            continue;
+        }
+
+        const int curr_board_clearance = cl_matrix.get_value(i, i, p_layer, false);
+        const double curr_clearance = p_par.coordinate_transform.board_to_dsn(curr_board_clearance);
+
+        p_par.file.new_line();
+        p_par.file << "(clearance ";
+        p_par.file << datastructures::java_double_to_string(curr_clearance);
+        p_par.file << " (type ";
+        p_par.identifier_type.write(cl_matrix.get_name(i), p_par.file.stream());
+        p_par.file << "))";
+    }
+}
+
+void Rule::write_item_clearance_class(const std::string& p_name, datastructures::IndentFileWriter& p_file,
+    const datastructures::IdentifierType& p_identifier_type)
+{
+    p_file.new_line();
+    p_file << "(clearance_class ";
+    p_identifier_type.write(p_name, p_file.stream());
+    p_file << ")";
 }
 
 } // namespace freerouting::designforms::specctra::parser
