@@ -148,7 +148,7 @@ void MazeExpansionEngine::expand_to_drill(ExpansionDrill* p_drill,
         if (auto* backtrack_door = dynamic_cast<TargetItemExpansionDoor*>(
                 p_from_element.backtrack_door))
         {
-            if (auto* pin = dynamic_cast<board::Pin*>(backtrack_door->item))
+            if (auto* pin = item_cast<board::Pin>(backtrack_door->item))
             {
                 std::optional<geometry::planar::FloatPoint> nearest_exit_corner =
                     pin->nearest_trace_exit_corner(p_drill->location.to_float(),
@@ -348,7 +348,7 @@ void MazeExpansionEngine::expand_to_other_layers(const MazeListElement& p_list_e
 
     CompleteExpansionRoom* drill_room =
         current_drill->room_arr[static_cast<size_t>(section_no_of_door)];
-    if (auto* obstacle_room = dynamic_cast<ObstacleExpansionRoom*>(drill_room))
+    if (auto* obstacle_room = room_cast<ObstacleExpansionRoom>(drill_room))
     {
         // The drill hits an obstacle room, which may only be expanded when that
         // obstacle is a via of the via rule of the current net.
@@ -357,7 +357,7 @@ void MazeExpansionEngine::expand_to_other_layers(const MazeListElement& p_list_e
             return;
         }
         board::Item* current_obstacle_item = obstacle_room->get_item();
-        auto* current_obstacle_via = dynamic_cast<board::Via*>(current_obstacle_item);
+        auto* current_obstacle_via = item_cast<board::Via>(current_obstacle_item);
         if (current_obstacle_via == nullptr)
         {
             return;

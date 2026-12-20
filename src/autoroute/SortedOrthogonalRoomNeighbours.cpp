@@ -206,7 +206,7 @@ SortedOrthogonalRoomNeighbours::SortedOrthogonalRoomNeighbours(ExpansionRoom* p_
     , room_shape_(p_room_shape)
 {
     edge_interior_touches_obstacle_.fill(false);
-    is_obstacle_expansion_room_ = dynamic_cast<ObstacleExpansionRoom*>(from_room_) != nullptr;
+    is_obstacle_expansion_room_ = room_cast<ObstacleExpansionRoom>(from_room_) != nullptr;
 }
 
 CompleteExpansionRoom* SortedOrthogonalRoomNeighbours::calculate(ExpansionRoom* p_room,
@@ -247,7 +247,7 @@ CompleteExpansionRoom* SortedOrthogonalRoomNeighbours::calculate(ExpansionRoom* 
     // this room and the sorted neighbours.
     if (room_neighbours->sorted_neighbours_.empty())
     {
-        if (auto* obstacle_room = dynamic_cast<ObstacleExpansionRoom*>(result))
+        if (auto* obstacle_room = room_cast<ObstacleExpansionRoom>(result))
         {
             calculate_incomplete_rooms_with_empty_neighbours(obstacle_room, p_autoroute_engine);
         }
@@ -284,13 +284,13 @@ std::unique_ptr<SortedOrthogonalRoomNeighbours> SortedOrthogonalRoomNeighbours::
 
     CompleteExpansionRoom* completed_room = nullptr;
     std::unique_ptr<CompleteFreeSpaceExpansionRoom> owned_completed_room;
-    if (dynamic_cast<IncompleteFreeSpaceExpansionRoom*>(p_room) != nullptr)
+    if (room_cast<IncompleteFreeSpaceExpansionRoom>(p_room) != nullptr)
     {
         owned_completed_room =
             std::make_unique<CompleteFreeSpaceExpansionRoom>(p_room->get_layer(), p_room_id_no, room_shape_simplex);
         completed_room = owned_completed_room.get();
     }
-    else if (auto* obstacle_room = dynamic_cast<ObstacleExpansionRoom*>(p_room))
+    else if (auto* obstacle_room = room_cast<ObstacleExpansionRoom>(p_room))
     {
         completed_room = obstacle_room;
     }
@@ -332,7 +332,7 @@ std::unique_ptr<SortedOrthogonalRoomNeighbours> SortedOrthogonalRoomNeighbours::
         {
             continue;
         }
-        if (auto* free_room = dynamic_cast<CompleteFreeSpaceExpansionRoom*>(completed_room))
+        if (auto* free_room = room_cast<CompleteFreeSpaceExpansionRoom>(completed_room))
         {
             if (!current_object->is_trace_obstacle(p_net_no))
             {
@@ -355,11 +355,11 @@ std::unique_ptr<SortedOrthogonalRoomNeighbours> SortedOrthogonalRoomNeighbours::
         const fp::IntBox current_box = current_shape_ptr->bounding_box();
         const fp::IntBox intersection = room_box.intersection(current_box);
         int dimension = intersection.dimension();
-        auto* obstacle_room = dynamic_cast<ObstacleExpansionRoom*>(completed_room);
+        auto* obstacle_room = room_cast<ObstacleExpansionRoom>(completed_room);
         if (dimension > 1 && obstacle_room != nullptr)
         {
             // only an obstacle expansion room may have a 2-dimensional overlap
-            if (auto* current_item = dynamic_cast<board::Item*>(current_object))
+            if (auto* current_item = board::as_board_item(current_object))
             {
                 if (current_item->is_routable())
                 {
@@ -385,7 +385,7 @@ std::unique_ptr<SortedOrthogonalRoomNeighbours> SortedOrthogonalRoomNeighbours::
             {
                 neighbour_room = neighbour_expansion_room;
             }
-            else if (auto* current_item = dynamic_cast<board::Item*>(current_object))
+            else if (auto* current_item = board::as_board_item(current_object))
             {
                 if (current_item->is_routable())
                 {
@@ -548,7 +548,7 @@ void SortedOrthogonalRoomNeighbours::insert_incomplete_room(
 bool SortedOrthogonalRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree)
 {
     // Port of Java SortedOrthogonalRoomNeighbours.tryRemoveEdge().
-    auto* current_incomplete_room = dynamic_cast<IncompleteFreeSpaceExpansionRoom*>(from_room_);
+    auto* current_incomplete_room = room_cast<IncompleteFreeSpaceExpansionRoom>(from_room_);
     if (current_incomplete_room == nullptr)
     {
         // Only the shape of an incomplete free space room may be enlarged.
@@ -601,7 +601,7 @@ bool SortedOrthogonalRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeS
         {
             continue;
         }
-        auto* other_room = dynamic_cast<CompleteFreeSpaceExpansionRoom*>(current_door->other_room(completed_room_));
+        auto* other_room = room_cast<CompleteFreeSpaceExpansionRoom>(current_door->other_room(completed_room_));
         if (other_room == nullptr)
         {
             continue;

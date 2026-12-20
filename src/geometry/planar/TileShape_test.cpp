@@ -499,6 +499,24 @@ TEST(TileShapeIntersectionTest, DegenerateOctagonIntersectionKeepsTheOctagonCorn
     EXPECT_EQ(nearest->round(), IntPoint(1824170, -988511));
 }
 
+// TileShape::tile_kind is a field set by the constructor (C++ only); copies keep it.
+TEST(TileShapeTest, TileKindIsTheConcreteClassAndSurvivesCopies)
+{
+    IntOctagon octagon(0, 0, 10, 10, -10, 10, 0, 20);
+    IntBox box(0, 0, 10, 10);
+    std::unique_ptr<TileShape> simplex = octagon.to_Simplex().clone();
+    EXPECT_EQ(planar::TileKind::INT_OCTAGON, octagon.tile_kind());
+    EXPECT_EQ(planar::TileKind::INT_BOX, box.tile_kind());
+    EXPECT_EQ(planar::TileKind::SIMPLEX, simplex->tile_kind());
+    EXPECT_EQ(planar::TileKind::INT_OCTAGON, IntOctagon().tile_kind());
+    EXPECT_EQ(planar::TileKind::INT_BOX, IntBox().tile_kind());
+    IntOctagon octagon_copy = octagon;
+    EXPECT_EQ(planar::TileKind::INT_OCTAGON, octagon_copy.tile_kind());
+    EXPECT_EQ(&octagon, tile_cast<IntOctagon>(static_cast<const TileShape*>(&octagon)));
+    EXPECT_EQ(nullptr, tile_cast<IntBox>(static_cast<const TileShape*>(&octagon)));
+    EXPECT_EQ(nullptr, tile_cast<IntOctagon>(simplex.get()));
+}
+
 } // namespace
 } // namespace planar
 } // namespace geometry

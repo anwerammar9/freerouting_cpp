@@ -36,11 +36,11 @@ std::string describe_bounds(const fp::IntBox& p_bounds)
  */
 std::string describe_shape_type(const fp::TileShape& p_shape)
 {
-    if (dynamic_cast<const fp::IntBox*>(&p_shape) != nullptr)
+    if (fp::tile_cast<fp::IntBox>(&p_shape) != nullptr)
     {
         return "IntBox";
     }
-    return dynamic_cast<const fp::IntOctagon*>(&p_shape) != nullptr ? "IntOctagon" : "Simplex";
+    return fp::tile_cast<fp::IntOctagon>(&p_shape) != nullptr ? "IntOctagon" : "Simplex";
 }
 
 } // namespace
@@ -333,7 +333,7 @@ CompleteExpansionRoom* Sorted45DegreeRoomNeighbours::calculate(ExpansionRoom* p_
     // this room and the sorted neighbours.
     if (room_neighbours->sorted_neighbours_.empty())
     {
-        if (dynamic_cast<ObstacleExpansionRoom*>(result) != nullptr)
+        if (room_cast<ObstacleExpansionRoom>(result) != nullptr)
         {
             room_neighbours->calculate_edge_incomplete_rooms_of_obstacle_expansion_room(
                 0, 7, p_autoroute_engine);
@@ -365,13 +365,13 @@ std::unique_ptr<Sorted45DegreeRoomNeighbours> Sorted45DegreeRoomNeighbours::calc
 
     CompleteExpansionRoom* completed_room = nullptr;
     std::unique_ptr<CompleteFreeSpaceExpansionRoom> owned_completed_room;
-    if (dynamic_cast<IncompleteFreeSpaceExpansionRoom*>(p_room) != nullptr)
+    if (room_cast<IncompleteFreeSpaceExpansionRoom>(p_room) != nullptr)
     {
         owned_completed_room = std::make_unique<CompleteFreeSpaceExpansionRoom>(
             p_room->get_layer(), p_room_id_no, room_shape_simplex);
         completed_room = owned_completed_room.get();
     }
-    else if (auto* obstacle_room = dynamic_cast<ObstacleExpansionRoom*>(p_room))
+    else if (auto* obstacle_room = room_cast<ObstacleExpansionRoom>(p_room))
     {
         completed_room = obstacle_room;
     }
@@ -392,8 +392,9 @@ std::unique_ptr<Sorted45DegreeRoomNeighbours> Sorted45DegreeRoomNeighbours::calc
     std::sort(overlapping_objects.begin(), overlapping_objects.end(),
         [](const datastructures::ShapeTree::TreeEntry& p_e1, const datastructures::ShapeTree::TreeEntry& p_e2)
         {
-            auto* object1 = dynamic_cast<board::SearchTreeObject*>(p_e1.object);
-            auto* object2 = dynamic_cast<board::SearchTreeObject*>(p_e2.object);
+            // The search tree stores SearchTreeObjects only (Java casts too).
+            auto* object1 = static_cast<board::SearchTreeObject*>(p_e1.object);
+            auto* object2 = static_cast<board::SearchTreeObject*>(p_e2.object);
             int id1 = object1 != nullptr ? object1->get_id() : 0;
             int id2 = object2 != nullptr ? object2->get_id() : 0;
             int id_diff = id1 - id2;
@@ -404,16 +405,18 @@ std::unique_ptr<Sorted45DegreeRoomNeighbours> Sorted45DegreeRoomNeighbours::calc
             return p_e1.shape_index_in_object < p_e2.shape_index_in_object;
         });
 
+    auto* const free_room = room_cast<CompleteFreeSpaceExpansionRoom>(completed_room);
+    auto* const obstacle_room = room_cast<ObstacleExpansionRoom>(completed_room);
     // Calculate the touching neighbour objects and sort them in counterclock
     // sense around the border of the room shape.
     for (const datastructures::ShapeTree::TreeEntry& current_entry : overlapping_objects)
     {
-        auto* current_object = dynamic_cast<board::SearchTreeObject*>(current_entry.object);
+        auto* current_object = static_cast<board::SearchTreeObject*>(current_entry.object);
         if (current_object == nullptr || static_cast<const void*>(current_object) == static_cast<const void*>(p_room))
         {
             continue;
         }
-        if (auto* free_room = dynamic_cast<CompleteFreeSpaceExpansionRoom*>(completed_room))
+        if (free_room != nullptr)
         {
             if (!current_object->is_trace_obstacle(p_net_no))
             {
@@ -430,14 +433,15 @@ std::unique_ptr<Sorted45DegreeRoomNeighbours> Sorted45DegreeRoomNeighbours::calc
         {
             continue;
         }
-        const fp::IntOctagon current_oct = current_shape_ptr->to_Simplex().bounding_octagon();
+        // Java currentShape.boundingOctagon() (the port went through to_Simplex() first; same octagon on all
+        // test boards, checked when this changed).
+        const fp::IntOctagon current_oct = current_shape_ptr->bounding_octagon();
         const fp::IntOctagon intersection = room_oct.intersection(current_oct);
         int dimension = java_dimension(intersection);
-        auto* obstacle_room = dynamic_cast<ObstacleExpansionRoom*>(completed_room);
         if (dimension > 1 && obstacle_room != nullptr)
         {
             // only an obstacle expansion room may have a 2-dimensional overlap
-            if (auto* current_item = dynamic_cast<board::Item*>(current_object))
+            if (auto* current_item = board::as_board_item(current_object))
             {
                 if (current_item->is_routable())
                 {
@@ -460,11 +464,11 @@ std::unique_ptr<Sorted45DegreeRoomNeighbours> Sorted45DegreeRoomNeighbours::calc
         {
             // make sure, that there is a door to the neighbour room.
             ExpansionRoom* neighbour_room = nullptr;
-            if (auto* neighbour_expansion_room = dynamic_cast<ExpansionRoom*>(current_object))
+            if (auto* neighbour_expansion_room = as_free_space_room(current_object))
             {
                 neighbour_room = neighbour_expansion_room;
             }
-            else if (auto* current_item = dynamic_cast<board::Item*>(current_object))
+            else if (auto* current_item = board::as_board_item(current_object))
             {
                 if (current_item->is_routable())
                 {
@@ -551,7 +555,7 @@ fp::IntOctagon Sorted45DegreeRoomNeighbours::remove_not_touching_border_lines(co
 void Sorted45DegreeRoomNeighbours::calculate_edge_incomplete_rooms_of_obstacle_expansion_room(int p_from_side_index,
     int p_to_side_index, AutorouteEngine* p_autoroute_engine)
 {
-    if (dynamic_cast<ObstacleExpansionRoom*>(from_room_) == nullptr)
+    if (room_cast<ObstacleExpansionRoom>(from_room_) == nullptr)
     {
         logger::FRLogger::instance().warn("Sorted45DegreeRoomNeighbours"
                                            "::calculate_edge_incomplete_rooms_of_obstacle_expansion_room: "
@@ -654,7 +658,7 @@ void Sorted45DegreeRoomNeighbours::insert_incomplete_room(AutorouteEngine* p_aut
 
 bool Sorted45DegreeRoomNeighbours::try_remove_edge_line(int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree)
 {
-    auto* current_incomplete_room = dynamic_cast<IncompleteFreeSpaceExpansionRoom*>(from_room_);
+    auto* current_incomplete_room = room_cast<IncompleteFreeSpaceExpansionRoom>(from_room_);
     if (current_incomplete_room == nullptr)
     {
         // Only the shape of an incomplete free space room may be enlarged.
@@ -718,7 +722,7 @@ bool Sorted45DegreeRoomNeighbours::try_remove_edge_line(int p_net_no, board::Sha
         {
             continue;
         }
-        auto* other_room = dynamic_cast<CompleteFreeSpaceExpansionRoom*>(current_door->other_room(completed_room_));
+        auto* other_room = room_cast<CompleteFreeSpaceExpansionRoom>(current_door->other_room(completed_room_));
         if (other_room == nullptr)
         {
             continue;
@@ -917,7 +921,7 @@ void Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngin
         return;
     }
     const fp::IntOctagon board_bounding_oct = p_autoroute_engine->board()->get_bounding_box().bounding_octagon();
-    const bool from_room_is_obstacle = dynamic_cast<ObstacleExpansionRoom*>(from_room_) != nullptr;
+    const bool from_room_is_obstacle = room_cast<ObstacleExpansionRoom>(from_room_) != nullptr;
     size_t prev_neighbour_index = sorted_neighbours_.size() - 1;
     if (from_room_is_obstacle && sorted_neighbours_.size() == 1)
     {
@@ -933,7 +937,7 @@ void Sorted45DegreeRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngin
         const Sorted45DegreeRoomNeighbour& next_neighbour = sorted_neighbours_[next_neighbour_index];
         bool insert_incomplete_room_needed;
 
-        if (dynamic_cast<ObstacleExpansionRoom*>(completed_room_) != nullptr && sorted_neighbours_.size() == 2)
+        if (room_cast<ObstacleExpansionRoom>(completed_room_) != nullptr && sorted_neighbours_.size() == 2)
         {
             // check, if this site is touching or open.
             const fp::IntOctagon intersection =

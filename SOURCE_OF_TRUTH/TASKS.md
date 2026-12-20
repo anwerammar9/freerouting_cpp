@@ -1237,6 +1237,23 @@ them first; open decisions D1–D4 (M10 §3) use their recommended defaults unti
     11 new gtests (4 Stoppable, 7 monitor). Release ctest 1428/1428, parity SES unchanged. Not run yet: build-asan /
     build-tsan on the monitor thread (the T610 sweep was running; do it with the next sanitizer run).
 
+- [x] T624 | deps: T619 | Issue508-DAC2020_bm11 (4 layers) routes differently from Java 2.1
+  - what: the C++ SES differs from the Java 2.1 SES (both deterministic with `-mt 1`): 71 diff lines of 2600, first at
+    SES line 135 (a wire on x=1491461 ends at y=-1039056 in C++, -1046284 in Java); C++ 335 wires / 53 vias, Java
+    334 / 50. Every C++ build since before the T809 round 6/7 commits gives the same SES, so it is an older divergence.
+  - now: guarded by the regression test `Regression.Issue508-DAC2020_bm11` against the C++'s own SES
+    (`<board>.cpp.ses`, `tools/parity_regen.sh --cpp`); the Java oracle `Issue508-DAC2020_bm11.java21.ses` is committed.
+  - done when: the first divergence is found and fixed (tools/first_divergence.py, route_trace_diff.py), the test is
+    `add_parity_test(Issue508-DAC2020_bm11 300 slow)` and the .cpp.ses file is gone; the other parity tests green.
+  - note: filed as T622 on the perf/optimizer-gap branch; renumbered at the merge into main (T622 is BBD_Mars-64).
+  - result (2026-12-20): fixed by the merge of perf/optimizer-gap (T809) into main: with main's T610d/T610e fixes
+    (Java TileShape.intersection dispatch, enlarge in spring_over, reference NextCorner, exact Polyline corners) the
+    C++ SES is byte-identical to Issue508-DAC2020_bm11.java21.ses (334 wires / 50 vias, two runs). The test is now
+    `add_parity_test(Issue508-DAC2020_bm11 300 slow)`; the .cpp.ses baseline is gone. Merge: ctest 1473/1473
+    non-parity, 6/6 parity, run_tests pass. Conflicts resolved: BoardStatistics keeps Java's DRC connection count
+    (T701) under Java's includeConnections switch; TileShape::intersection_of keeps the Java dispatch with tile_cast;
+    the T610b typeid fast paths in MinAreaTree/ShapeSearchTree gave way to T809's tile_cast/as_leaf/layer masks.
+
 ## Phase 1 — DSN reader parity (`io/specctra/parser`, Java ≈ 11.4k lines, C++ ≈ 2.2k)
 
 **THIS IS THE HEADLESS BLOCKER (found 2026-10-08, see T417):** the current loader
@@ -1782,12 +1799,70 @@ RAM, ~1.3 GB free: fixed `-Xmx` for Java, no builds in parallel), report in-prog
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T805)
 - [ ] T806 | deps: T801 | Optional: warm-JVM measurement (compiled harness that routes N times in one JVM) to separate JIT warm-up from cold CLI runs
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T806)
-- [ ] T807 | deps: T610 | Profile the C++ router on a medium + a large board (valgrind/callgrind or `-pg`; `perf` is not installed), list hot spots
+- [~] T807 | deps: T610 | Profile the C++ router on a medium + a large board (valgrind/callgrind or `-pg`; `perf` is not installed), list hot spots
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T807)
+  - result (2026-12-12, partial): valgrind 3.22 unpacked without root to ~/.local/opt/valgrind (run with
+    VALGRIND_LIB=~/.local/opt/valgrind/usr/libexec/valgrind; callgrind_annotate needs no extra setup). Issue558
+    (`-mt 1 --router.optimizer.enabled=false`, Release g++-15): 31.9 G instructions, ~39 % in dynamic_cast
+    (MinAreaTree::overlaps, TileShape::bounding_octagon, Item::compare_to, IntOctagon::intersects,
+    ShapeSearchTree45Degree::complete_shape, incl. the type_info strcmp), ~5 % building trace strings that were
+    never written, ~10 % malloc/free. Large board still to do.
 - [ ] T808 | deps: T807 | CMake preset `release-perf` (-O3 -march=native -flto, optional mimalloc); never used for parity gates
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T808)
-- [ ] T809 | deps: T807 | Profile-driven optimizations, each guarded by the T6xx parity suite (output must not change)
+- [~] T809 | deps: T807 | Profile-driven optimizations, each guarded by the T6xx parity suite (output must not change)
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T809)
+  - result (2026-12-12, round 1, branch perf/optimizer-gap): Issue558 31.9 G -> 22.3 G instructions before the
+    trace guard; optimizer CPU per candidate on Issue558 ~460 ms -> ~260 ms. (1) BoardStatistics gets Java's
+    (board, unit, includeClearanceViolations, includeConnections) constructor; BatchOptimizer (2) and BatchFanout (3)
+    use (board, null, false) like Java (the port ran a whole-board clearance check per optimizer candidate); the
+    candidate statistics skip the unread connections and BatchOptimizer::measure_baseline measures the baseline once
+    per pass (FREEROUTING_VERIFY_CACHES=1 re-measures every candidate and aborts on a difference). (2) TileKind +
+    tile_cast<T> (Simplex/IntBox/IntOctagon final), TreeNode::node_kind, Storable::is_board_item replace the hot
+    dynamic_casts. (3) FR_TRACE(...) only builds the message when trace output is on (88 call sites). Parity 5/5
+    byte-identical, ctest 1411/1411. Next: IntOctagon::intersects/corner_approx, TileShape::area, allocations,
+    then per-net incomplete counts after a candidate (calculate_incomplete_count is a whole-board DRC per candidate).
+  - result (round 2): TileShape::area() virtual like Java (IntOctagon/IntBox closed formulas; same value, the
+    corner products are exact in double), IntPoint ctor and to_float inline. Callgrind Issue558 after round 1:
+    17.5 G (from 31.9 G). Same load, original vs new binary: Issue034 65.7 -> 32.8 s, Issue558 27.1 -> 10.7 s wall
+    (108 -> 36 CPU s). Parity 5/5, ctest 1411/1411.
+  - result (round 3): incremental incomplete count per candidate. DesignRulesChecker::snapshot_incompletes keeps
+    each net's incomplete count and a hash of its connectable items; incomplete_count_since recounts only the nets
+    whose items changed (FREEROUTING_VERIFY_CACHES=1 compares with the full count). MinAreaTree::position_locate
+    unions octagons by value (no allocation per candidate leaf). Issue558 10.7 -> 4.9 s wall. Parity 5/5 (also with
+    verify on), ctest 1412/1412.
+  - result (round 4): TileShape kind as a field (tile_cast without a virtual call); MinAreaTree::overlaps returns a
+    sorted vector (same leaves and order as the Java TreeSet) and tests octagons inline; item_cast<T>/room_cast<T>/
+    as_board_item/as_free_space_room replace every non-test dynamic_cast to Trace, PolylineTrace, DrillItem, Via,
+    Pin, ConductionArea, Item and the room classes (virtual as_...() accessors, exact dynamic_cast results);
+    calculate_neighbours uses Java's bounding_octagon() without to_Simplex(). Callgrind Issue558 13.7 -> 11.3 G;
+    wall Issue558 4.9 -> 3.4 s, Issue034 32.8 (round 2) -> 12.2 s. Parity 5/5 (also with verify on), ctest 1415/1415.
+  - result (round 5): Simplex move constructor (Simplex(const Simplex&) suppressed the implicit one, so every
+    returned Simplex copied its lines) and Simplex(std::vector<Line>&&); remove_redundant_lines keeps its side flags
+    on the stack and builds the result in place; complete_shape (45 degree) reuses its piece vector and tests the
+    node octagons inline (tile_intersects); MinAreaTree::overlaps reserves its result. Callgrind Issue558 11.3 -> 10.1 G
+    (13.7 G before round 4). Benchmark (single core, round 4 binary): SES byte-identical to the original C++ build
+    on all 10 benchmark boards; wall vs the original C++: BBD_Mars-64 408 -> 133 s, Issue070 571 -> 237 s,
+    DAC2020_bm11 78 -> 31 s, Issue034 32 -> 11 s, Issue558 11 -> 3 s. Parity 5/5 (also with verify on), ctest 1415/1415.
+  - result (round 6, 2026-12-14): memoized normal contacts, ported from fastroute (board/epoch.rs, connectivity.rs).
+    datastructures/ContentEpoch (process-wide unique numbers); ShapeTree::get_item_epoch renewed by every insert/remove
+    of a board-item leaf (rooms do not count); BasicBoard::get_item_content_epoch renewed by in-place item changes
+    (nets, Trace::set_layer, polyline changes, DrillItem center/padstack, clear_derived_data, area side change).
+    Item::get_normal_contacts is now the non-virtual memo (per-thread NormalContactsCache, 4 slots keyed by the two
+    epochs, items on the board only); the classes override calculate_normal_contacts. FREEROUTING_CONTACTS_CACHE=0
+    turns it off, FREEROUTING_VERIFY_CACHES=1 recomputes every hit and aborts on a difference. Hit rate Issue034 74 %
+    (237k hits / 82k misses). Wall (-mt 1, same machine, noisy): Issue558 ~4.3 -> ~3.2 s (CPU 21 -> 15 s), Issue034
+    ~16.3 -> ~15.7 s, BBD_Mars-64 191.9 -> 187.1 s (SES identical). Much smaller than fastroute's CM5 gain (22.7 ->
+    13.7 s, mostly fanout); the parity boards spend little time in contacts. Parity 5/5 (also with verify on),
+    ctest 1421/1421.
+  - result (round 7, 2026-12-14): layer masks in the search trees, from fastroute (min_area_tree.rs mask,
+    complete_shape.rs). TreeNode::layer_mask: leaf = Storable::leaf_layer_mask (SearchTreeObject: bit of shape_layer;
+    BoardOutline: all), inner = union, kept by MinAreaTree insert/position_locate/remove_leaf. Masked
+    MinAreaTree::overlaps(shape, mask); ShapeSearchTree::overlaps_on_layer for the two layer-filtered overlap
+    searches (all overlapping_objects/_tree_entries/_with_clearance go through them) and the room-layer prune in the
+    three complete_shape walks. FREEROUTING_VERIFY_CACHES=1 walks unpruned and checks the masks of every used leaf.
+    complete_shape node visits: 2-layer boards -6 % (Issue558, Issue034; all parity boards are 2-layer, no measurable
+    wall change), DAC2020_bm11 (4 layers) -21 %, 74.3 -> 62.7 s; DAC2020_bm04 (16 layers) -32 %, 385 -> 352 s (SES
+    identical). Parity 5/5 (also with verify on, and bm11), ctest 1423/1423.
 - [ ] T810 | deps: T809,T804,T423 | Final benchmark run (st + mt, all tiers that pass G4) and write-up in docs/migration/BENCHMARK.md
   - spec: SOURCE_OF_TRUTH/plans/M8_benchmark.md (section T810)
 

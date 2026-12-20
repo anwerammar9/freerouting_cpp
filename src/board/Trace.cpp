@@ -35,6 +35,7 @@ Trace::Trace(int p_layer, int p_half_width,
 void Trace::set_layer(int p_layer)
 {
     layer_ = std::max(p_layer, 0);
+    content_changed();
 }
 
 int Trace::get_compensated_half_width(const ShapeSearchTree& p_search_tree) const
@@ -73,7 +74,7 @@ ItemSet Trace::get_normal_contacts(const geometry::planar::Point& p_point, bool 
     const std::set<SearchTreeObject*, TreeStorableLess> overlaps = board_->overlapping_objects(search_shape, layer_);
     for (SearchTreeObject* curr_ob : overlaps)
     {
-        Item* curr_item = dynamic_cast<Item*>(curr_ob);
+        Item* curr_item = as_board_item(curr_ob);
         if (curr_item == nullptr || curr_item == this)
         {
             continue;
@@ -86,21 +87,21 @@ ItemSet Trace::get_normal_contacts(const geometry::planar::Point& p_point, bool 
         {
             continue;
         }
-        if (const Trace* curr_trace = dynamic_cast<const Trace*>(curr_item))
+        if (const Trace* curr_trace = item_cast<Trace>(curr_item))
         {
             if (p_point.equals(&curr_trace->first_corner()) || p_point.equals(&curr_trace->last_corner()))
             {
                 result.insert(curr_item);
             }
         }
-        else if (const DrillItem* curr_drill_item = dynamic_cast<const DrillItem*>(curr_item))
+        else if (const DrillItem* curr_drill_item = item_cast<DrillItem>(curr_item))
         {
             if (p_point.equals(&curr_drill_item->get_center()))
             {
                 result.insert(curr_item);
             }
         }
-        else if (const ConductionArea* curr_area = dynamic_cast<const ConductionArea*>(curr_item))
+        else if (const ConductionArea* curr_area = item_cast<ConductionArea>(curr_item))
         {
             if (curr_area->get_area() != nullptr &&
                 curr_area->get_area()->contains_point(p_point))
@@ -122,7 +123,7 @@ ItemSet Trace::get_end_contacts() const
     return get_normal_contacts(last_corner(), false);
 }
 
-std::vector<Item*> Trace::get_normal_contacts() const
+std::vector<Item*> Trace::calculate_normal_contacts() const
 {
     ItemSet contacts = get_normal_contacts(first_corner(), false);
     const ItemSet end_contacts = get_normal_contacts(last_corner(), false);
@@ -143,7 +144,7 @@ bool Trace::is_obstacle(const Item* p_other) const
     {
         return false;
     }
-    if (const auto* p_conduction_area = dynamic_cast<const ConductionArea*>(p_other))
+    if (const auto* p_conduction_area = item_cast<ConductionArea>(p_other))
     {
         if (!p_conduction_area->get_is_obstacle())
         {
@@ -159,7 +160,7 @@ const geometry::planar::Point* Trace::normal_contact_point(const Item* p_other) 
     {
         return nullptr;
     }
-    if (const Trace* other_trace = dynamic_cast<const Trace*>(p_other))
+    if (const Trace* other_trace = item_cast<Trace>(p_other))
     {
         // Java Trace.normal_contact_point(Trace)
         if (layer_ != other_trace->layer_)
@@ -182,7 +183,7 @@ const geometry::planar::Point* Trace::normal_contact_point(const Item* p_other) 
         }
         return &last_corner();
     }
-    if (const DrillItem* other_drill = dynamic_cast<const DrillItem*>(p_other))
+    if (const DrillItem* other_drill = item_cast<DrillItem>(p_other))
     {
         // Mirrors Java DrillItem.normal_contact_point(Trace): the drill center
         // is the unique contact point iff it equals a trace corner on a
@@ -361,7 +362,7 @@ std::set<Pin*> Trace::touching_pins_at_end_corners() const
             curr_oct, layer_, empty_nets, clearance_class_);
         for (Item* curr_item : overlaps)
         {
-            if (auto* pin = dynamic_cast<Pin*>(curr_item))
+            if (auto* pin = item_cast<Pin>(curr_item))
             {
                 if (curr_item->shares_net(this))
                 {
@@ -383,7 +384,7 @@ std::vector<Trace*> Trace::split(const geometry::planar::Point& p_point)
 std::vector<PolylineTrace*> Trace::split(const geometry::planar::IntOctagon* p_clip_shape)
 {
     (void)p_clip_shape;
-    if (auto* poly_trace = dynamic_cast<PolylineTrace*>(this))
+    if (auto* poly_trace = item_cast<PolylineTrace>(this))
     {
         return {poly_trace};
     }

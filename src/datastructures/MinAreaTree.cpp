@@ -1,10 +1,12 @@
 #include "datastructures/MinAreaTree.h"
 
+#include <algorithm>
 #include <memory>
 #include <typeinfo>
 
 #include "geometry/planar/IntOctagon.h"
 #include "geometry/planar/RegularTileShape.h"
+#include "geometry/planar/IntOctagon.h"
 #include "logger/FRLogger.h"
 
 namespace freerouting {
@@ -12,6 +14,7 @@ namespace datastructures {
 
 using geometry::planar::IntOctagon;
 using geometry::planar::RegularTileShape;
+using geometry::planar::IntOctagon;
 
 // ============== MinAreaTree ==============
 
@@ -20,15 +23,22 @@ MinAreaTree::MinAreaTree(const geometry::planar::ShapeBoundingDirections& p_dire
 {
 }
 
-std::set<MinAreaTree::Leaf*, MinAreaTree::LeafLess> MinAreaTree::overlaps(const RegularTileShape& p_shape)
+MinAreaTree::LeafList MinAreaTree::overlaps(const RegularTileShape& p_shape)
 {
-    std::set<Leaf*, LeafLess> found_overlaps;
+    return overlaps(p_shape, ALL_LAYERS);
+}
+
+MinAreaTree::LeafList MinAreaTree::overlaps(const RegularTileShape& p_shape, std::uint64_t p_layer_mask)
+{
+    LeafList found_overlaps;
     if (this->root == nullptr)
     {
         return found_overlaps;
     }
-    const IntOctagon* query_octagon =
-        typeid(p_shape) == typeid(IntOctagon) ? static_cast<const IntOctagon*>(&p_shape) : nullptr;
+    // The search shape and the bounding shapes of a 45 degree tree are octagons: test them
+    // inline instead of through two virtual calls per node.
+    const IntOctagon* shape_octagon = geometry::planar::tile_cast<IntOctagon>(&p_shape);
+    found_overlaps.reserve(32);
     this->node_stack.clear();
     this->node_stack.push_back(this->root);
     TreeNode* curr_node = nullptr;
@@ -40,21 +50,20 @@ std::set<MinAreaTree::Leaf*, MinAreaTree::LeafLess> MinAreaTree::overlaps(const 
         }
         curr_node = this->node_stack.back();
         this->node_stack.pop_back();
-        if (curr_node == nullptr)
+        if (curr_node == nullptr || (curr_node->layer_mask & p_layer_mask) == 0)
         {
             continue;
         }
-        // Same test as bounding_shape->intersects(p_shape); the octagon/octagon case of a 45-degree tree skips the
-        // double dispatch (T610b: the hottest loop of the router).
-        const RegularTileShape& node_shape = *curr_node->bounding_shape;
-        const bool node_intersects = query_octagon != nullptr && typeid(node_shape) == typeid(IntOctagon)
-            ? static_cast<const IntOctagon&>(node_shape).intersects(*query_octagon)
-            : node_shape.intersects(p_shape);
-        if (node_intersects)
+        const RegularTileShape* node_shape = curr_node->bounding_shape.get();
+        const IntOctagon* node_octagon =
+            shape_octagon != nullptr ? geometry::planar::tile_cast<IntOctagon>(node_shape) : nullptr;
+        bool intersects = node_octagon != nullptr ? node_octagon->intersects(*shape_octagon)
+                                                  : node_shape->intersects(p_shape);
+        if (intersects)
         {
-            if (curr_node->is_leaf)
+            if (Leaf* leaf = curr_node->as_leaf())
             {
-                found_overlaps.insert(static_cast<Leaf*>(curr_node));
+                found_overlaps.push_back(leaf);
             }
             else
             {
@@ -64,12 +73,18 @@ std::set<MinAreaTree::Leaf*, MinAreaTree::LeafLess> MinAreaTree::overlaps(const 
             }
         }
     }
+    LeafLess less;
+    std::stable_sort(found_overlaps.begin(), found_overlaps.end(), less);
+    found_overlaps.erase(std::unique(found_overlaps.begin(), found_overlaps.end(),
+                             [&less](Leaf* p_a, Leaf* p_b) { return !less(p_a, p_b) && !less(p_b, p_a); }),
+        found_overlaps.end());
     return found_overlaps;
 }
 
 void MinAreaTree::insert(Leaf& p_leaf)
 {
     ++this->leaf_count;
+    item_entries_changed(p_leaf);
 
     // Tree is empty - just insert the new leaf.
     if (root == nullptr)
@@ -85,6 +100,7 @@ void MinAreaTree::insert(Leaf& p_leaf)
     std::unique_ptr<RegularTileShape> new_bounds = p_leaf.bounding_shape->union_with(*leaf_to_replace->bounding_shape);
     InnerNode* curr_parent = leaf_to_replace->parent;
     InnerNode* new_node = this->create_inner_node(std::move(new_bounds), curr_parent);
+    new_node->layer_mask = p_leaf.layer_mask | leaf_to_replace->layer_mask;
 
     if (leaf_to_replace->parent != nullptr)
     {
@@ -112,28 +128,48 @@ void MinAreaTree::insert(Leaf& p_leaf)
     }
 }
 
+namespace {
+
+// union_with(p_child)->area() - p_child.area(), computed on the stack for two octagons (the
+// common case: the 45 degree trees); the same functions, so the same value.
+double area_increase(const RegularTileShape& p_leaf, const RegularTileShape& p_child)
+{
+    const auto* leaf_octagon = geometry::planar::tile_cast<IntOctagon>(&p_leaf);
+    const auto* child_octagon = geometry::planar::tile_cast<IntOctagon>(&p_child);
+    if (leaf_octagon != nullptr && child_octagon != nullptr)
+    {
+        return leaf_octagon->union_with(*child_octagon).area() - child_octagon->area();
+    }
+    return p_leaf.union_with(p_child)->area() - p_child.area();
+}
+
+} // namespace
+
 MinAreaTree::Leaf* MinAreaTree::position_locate(TreeNode* p_curr_node, const Leaf& p_leaf_to_insert)
 {
     TreeNode* curr_node = p_curr_node;
 
-    while (dynamic_cast<Leaf*>(curr_node) == nullptr)
+    while (curr_node->as_leaf() == nullptr)
     {
         InnerNode* curr_inner_node = static_cast<InnerNode*>(curr_node);
-        curr_inner_node->bounding_shape =
-            p_leaf_to_insert.bounding_shape->union_with(*curr_inner_node->bounding_shape);
+        curr_inner_node->layer_mask |= p_leaf_to_insert.layer_mask;
+        const RegularTileShape& leaf_shape = *p_leaf_to_insert.bounding_shape;
+        auto* inner_octagon = geometry::planar::tile_cast<IntOctagon>(curr_inner_node->bounding_shape.get());
+        const auto* leaf_octagon = geometry::planar::tile_cast<IntOctagon>(&leaf_shape);
+        if (inner_octagon != nullptr && leaf_octagon != nullptr)
+        {
+            // Same union as below, without a heap allocation per level (C++ only).
+            *inner_octagon = leaf_octagon->union_with(*inner_octagon);
+        }
+        else
+        {
+            curr_inner_node->bounding_shape = leaf_shape.union_with(*curr_inner_node->bounding_shape);
+        }
 
         // Choose the child, so that the area increase of that child after taking the union
         // with the shape of p_leaf_to_insert is minimal.
-
-        RegularTileShape* first_child_shape = curr_inner_node->first_child->bounding_shape.get();
-        std::unique_ptr<RegularTileShape> union_with_first_child_shape =
-            p_leaf_to_insert.bounding_shape->union_with(*first_child_shape);
-        double first_area_increase = union_with_first_child_shape->area() - first_child_shape->area();
-
-        RegularTileShape* second_child_shape = curr_inner_node->second_child->bounding_shape.get();
-        std::unique_ptr<RegularTileShape> union_with_second_child_shape =
-            p_leaf_to_insert.bounding_shape->union_with(*second_child_shape);
-        double second_area_increase = union_with_second_child_shape->area() - second_child_shape->area();
+        double first_area_increase = area_increase(leaf_shape, *curr_inner_node->first_child->bounding_shape);
+        double second_area_increase = area_increase(leaf_shape, *curr_inner_node->second_child->bounding_shape);
 
         if (first_area_increase <= second_area_increase)
         {
@@ -159,6 +195,7 @@ void MinAreaTree::remove_leaf(Leaf* p_leaf)
         return;
     }
     // remove the leaf node
+    item_entries_changed(*p_leaf);
     InnerNode* parent = p_leaf->parent;
     p_leaf->bounding_shape.reset();
     p_leaf->parent = nullptr;
@@ -216,6 +253,17 @@ void MinAreaTree::remove_leaf(Leaf* p_leaf)
     parent->second_child = nullptr;
     parent->bounding_shape.reset();
     this->destroy_inner_node(parent);
+
+    // C++ only: recalculate the layer masks of the ancestors as long as they change.
+    for (InnerNode* node = grand_parent; node != nullptr; node = node->parent)
+    {
+        const std::uint64_t new_mask = node->first_child->layer_mask | node->second_child->layer_mask;
+        if (new_mask == node->layer_mask)
+        {
+            break;
+        }
+        node->layer_mask = new_mask;
+    }
 
     // recalculate the bounding shapes of the ancestors
     // as long as it gets smaller after removing p_leaf

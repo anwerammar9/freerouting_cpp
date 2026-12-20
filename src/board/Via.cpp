@@ -103,7 +103,7 @@ void DrillItem::move_by(const geometry::planar::Vector& p_vector)
     std::vector<TraceInfo> contact_trace_info;
     for (Item* curr_contact : get_normal_contacts())
     {
-        auto* curr_trace = dynamic_cast<Trace*>(curr_contact);
+        auto* curr_trace = item_cast<Trace>(curr_contact);
         if (curr_trace == nullptr)
         {
             continue;
@@ -246,7 +246,7 @@ const geometry::planar::TileShape* DrillItem::get_tree_shape_on_layer(
     return get_tree_shape(*p_search_tree, p_layer - from_layer_);
 }
 
-std::vector<Item*> DrillItem::get_normal_contacts() const
+std::vector<Item*> DrillItem::calculate_normal_contacts() const
 {
     std::vector<Item*> result;
     if (board_ == nullptr)
@@ -271,7 +271,7 @@ std::vector<Item*> DrillItem::get_normal_contacts() const
     ItemSet result_set;
     for (SearchTreeObject* curr_ob : overlaps)
     {
-        Item* curr_item = dynamic_cast<Item*>(curr_ob);
+        Item* curr_item = as_board_item(curr_ob);
         if (curr_item == nullptr || curr_item == this)
         {
             continue;
@@ -280,21 +280,21 @@ std::vector<Item*> DrillItem::get_normal_contacts() const
         {
             continue;
         }
-        if (const auto* curr_trace = dynamic_cast<const Trace*>(curr_item))
+        if (const auto* curr_trace = item_cast<Trace>(curr_item))
         {
             if (drill_center.equals(&curr_trace->first_corner()) || drill_center.equals(&curr_trace->last_corner()))
             {
                 result_set.insert(curr_item);
             }
         }
-        else if (const auto* curr_drill_item = dynamic_cast<const DrillItem*>(curr_item))
+        else if (const auto* curr_drill_item = item_cast<DrillItem>(curr_item))
         {
             if (drill_center == curr_drill_item->get_center())
             {
                 result_set.insert(curr_item);
             }
         }
-        else if (const auto* curr_area = dynamic_cast<const ConductionArea*>(curr_item))
+        else if (const auto* curr_area = item_cast<ConductionArea>(curr_item))
         {
             if (curr_area->get_area()->contains(get_center()))
             {
@@ -319,7 +319,7 @@ const geometry::planar::Point* DrillItem::normal_contact_point(const Item* p_oth
     {
         return nullptr;
     }
-    if (const Trace* other_trace = dynamic_cast<const Trace*>(p_other))
+    if (const Trace* other_trace = item_cast<Trace>(p_other))
     {
         // Mirrors Java DrillItem.normal_contact_point(Trace): the drill center
         // is the unique contact point iff it equals a trace corner on a
@@ -335,7 +335,7 @@ const geometry::planar::Point* DrillItem::normal_contact_point(const Item* p_oth
         }
         return nullptr;
     }
-    if (const DrillItem* other_drill = dynamic_cast<const DrillItem*>(p_other))
+    if (const DrillItem* other_drill = item_cast<DrillItem>(p_other))
     {
         // Mirrors Java DrillItem.normal_contact_point(DrillItem): contact iff
         // centers are equal and the drill items share a layer.
@@ -389,6 +389,7 @@ Via::Via(Padstack* p_padstack,
 void DrillItem::set_padstack(Padstack* p_padstack)
 {
     padstack_ = p_padstack;
+    content_changed();
     if (padstack_ != nullptr)
     {
         if (is_placed_on_front() || padstack_->is_placed_absolute())
@@ -483,7 +484,7 @@ bool Via::is_obstacle(const Item* p_other) const
     {
         return false;
     }
-    if (const auto* area = dynamic_cast<const ConductionArea*>(p_other); area != nullptr && !area->get_is_obstacle())
+    if (const auto* area = item_cast<ConductionArea>(p_other); area != nullptr && !area->get_is_obstacle())
     {
         return false;
     }
@@ -491,11 +492,11 @@ bool Via::is_obstacle(const Item* p_other) const
     {
         return true;
     }
-    if (dynamic_cast<const Trace*>(p_other) != nullptr)
+    if (item_cast<Trace>(p_other) != nullptr)
     {
         return false;
     }
-    const auto* pin = dynamic_cast<const Pin*>(p_other);
+    const auto* pin = item_cast<Pin>(p_other);
     return !attach_allowed_ || pin == nullptr || !pin->drill_allowed();
 }
 

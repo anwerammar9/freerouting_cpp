@@ -116,7 +116,7 @@ ForcedPadAlgo::CheckDrillResult ForcedPadAlgo::check_forced_pad(const geometry::
     {
         for (Item* curr_obstacle : obstacles)
         {
-            if (dynamic_cast<Pin*>(curr_obstacle))
+            if (item_cast<Pin>(curr_obstacle))
             {
                 result = CheckDrillResult::DRILLABLE_WITH_ATTACH_SMD;
                 break;
@@ -143,7 +143,7 @@ ForcedPadAlgo::CheckDrillResult ForcedPadAlgo::check_forced_pad(const geometry::
     }
 
     ShoveTraceAlgo shove_trace_algo(board_);
-    bool is_orthogonal_mode = dynamic_cast<const geometry::planar::IntBox*>(&p_pad_shape) != nullptr;
+    bool is_orthogonal_mode = geometry::planar::tile_cast<geometry::planar::IntBox>(&p_pad_shape) != nullptr;
 
     while (true)
     {
@@ -264,7 +264,7 @@ bool ForcedPadAlgo::forced_pad(const geometry::planar::TileShape& p_pad_shape,
     bool tails_exist_before = board_->contains_trace_tails(obstacles, p_net_no_arr);
     shape_entries.cutout_traces(obstacles);
 
-    bool is_orthogonal_mode = dynamic_cast<const geometry::planar::IntBox*>(&p_pad_shape) != nullptr;
+    bool is_orthogonal_mode = geometry::planar::tile_cast<geometry::planar::IntBox>(&p_pad_shape) != nullptr;
     ShoveTraceAlgo shove_trace_algo(board_);
 
     while (true)

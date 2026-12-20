@@ -22,17 +22,17 @@ const IntBox IntBox::EMPTY(0, 0, -1, -1);
 const IntBox IntBox::INFINITE(-2147483647LL, -2147483647LL, 2147483647LL, 2147483647LL);
 
 IntBox::IntBox()
-    : ll(0, 0), ur(-1, -1)
+    : RegularTileShape(KIND), ll(0, 0), ur(-1, -1)
 {
 }
 
 IntBox::IntBox(int64_t p_ll_x, int64_t p_ll_y, int64_t p_ur_x, int64_t p_ur_y)
-    : ll(p_ll_x, p_ll_y), ur(p_ur_x, p_ur_y)
+    : RegularTileShape(KIND), ll(p_ll_x, p_ll_y), ur(p_ur_x, p_ur_y)
 {
 }
 
 IntBox::IntBox(const IntPoint& p_ll, const IntPoint& p_ur)
-    : ll(p_ll), ur(p_ur)
+    : RegularTileShape(KIND), ll(p_ll), ur(p_ur)
 {
 }
 
@@ -442,11 +442,11 @@ std::unique_ptr<IntOctagon> IntBox::union_with(const IntOctagon& p_other) const
 
 Side IntBox::compare(const RegularTileShape& p_other, int p_edge_no) const
 {
-    if (const auto* oct = dynamic_cast<const IntOctagon*>(&p_other))
+    if (const auto* oct = tile_cast<IntOctagon>(&p_other))
     {
         return compare(*oct, p_edge_no);
     }
-    if (const auto* box = dynamic_cast<const IntBox*>(&p_other))
+    if (const auto* box = tile_cast<IntBox>(&p_other))
     {
         return compare(*box, p_edge_no);
     }
@@ -456,11 +456,11 @@ Side IntBox::compare(const RegularTileShape& p_other, int p_edge_no) const
 
 std::unique_ptr<RegularTileShape> IntBox::union_with(const RegularTileShape& p_other) const
 {
-    if (const auto* oct = dynamic_cast<const IntOctagon*>(&p_other))
+    if (const auto* oct = tile_cast<IntOctagon>(&p_other))
     {
         return union_with(*oct);
     }
-    if (const auto* box = dynamic_cast<const IntBox*>(&p_other))
+    if (const auto* box = tile_cast<IntBox>(&p_other))
     {
         return std::make_unique<IntBox>(union_with(*box));
     }
@@ -475,11 +475,11 @@ bool IntBox::contains(const RegularTileShape& p_other) const
 
 bool IntBox::intersects(const RegularTileShape& p_other) const
 {
-    if (const auto* oct = dynamic_cast<const IntOctagon*>(&p_other))
+    if (const auto* oct = tile_cast<IntOctagon>(&p_other))
     {
         return intersects(*oct);
     }
-    if (const auto* box = dynamic_cast<const IntBox*>(&p_other))
+    if (const auto* box = tile_cast<IntBox>(&p_other))
     {
         return intersects(*box);
     }
@@ -616,7 +616,7 @@ Simplex IntBox::to_Simplex() const
         line_arr.emplace_back(IntPoint(ur.x, ur.y), IntPoint(ur.x - 1, ur.y));   // top-left
         line_arr.emplace_back(IntPoint(ll.x, ll.y), IntPoint(ll.x, ll.y - 1));   // left-down
     }
-    return Simplex(line_arr);
+    return Simplex(std::move(line_arr));
 }
 
 FloatPoint IntBox::nearest_point(const FloatPoint& p_from_point) const

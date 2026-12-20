@@ -41,7 +41,7 @@ bool TileShape::contains(const TileShape& p_other) const
     const int other_line_count = p_other.border_line_count();
     for (int i = 0; i < other_line_count; ++i)
     {
-        if (dynamic_cast<const Simplex*>(&p_other) == nullptr)
+        if (tile_cast<Simplex>(&p_other) == nullptr)
         {
             if (is_outside(p_other.corner(i)))
             {
@@ -355,8 +355,8 @@ std::vector<FloatPoint> TileShape::nearest_relative_outside_locations(const Tile
     const int line_count = border_line_count();
     // Java this.intersects(shape): closed shapes, touching counts.
     bool shapes_intersect;
-    if ((is_IntOctagon() || dynamic_cast<const IntBox*>(this) != nullptr)
-        && (p_shape.is_IntOctagon() || dynamic_cast<const IntBox*>(&p_shape) != nullptr))
+    if ((is_IntOctagon() || tile_cast<IntBox>(this) != nullptr)
+        && (p_shape.is_IntOctagon() || tile_cast<IntBox>(&p_shape) != nullptr))
     {
         shapes_intersect = bounding_octagon().intersects(p_shape.bounding_octagon());
     }
@@ -421,10 +421,10 @@ std::unique_ptr<TileShape> TileShape::intersection_of(const TileShape& p_first, 
     // Simplex of the reduced line set, never simplified. The type matters for degenerate results:
     // an IntOctagon keeps its integer corners (Natural_Tone_Preamp net 54: the nearest point of a
     // one unit wide octagon target is its corner, of the Simplex the exact non integer end).
-    const auto* first_box = dynamic_cast<const IntBox*>(&p_first);
-    const auto* second_box = dynamic_cast<const IntBox*>(&p_second);
-    const auto* first_octagon = dynamic_cast<const IntOctagon*>(&p_first);
-    const auto* second_octagon = dynamic_cast<const IntOctagon*>(&p_second);
+    const auto* first_box = tile_cast<IntBox>(&p_first);
+    const auto* second_box = tile_cast<IntBox>(&p_second);
+    const auto* first_octagon = tile_cast<IntOctagon>(&p_first);
+    const auto* second_octagon = tile_cast<IntOctagon>(&p_second);
     if (first_box != nullptr && second_box != nullptr)
     {
         return std::make_unique<IntBox>(first_box->intersection(*second_box));
@@ -724,7 +724,7 @@ std::optional<FloatLine> TileShape::diagonal_corner_segment() const
     // octagon, so a degenerate (1-dimensional) octagon door still has a corner segment. The C++
     // IntOctagon::is_empty() is true for it (T611f: Issue026, horizontal door in the 45 degree
     // connection locator).
-    const auto* octagon = dynamic_cast<const IntOctagon*>(this);
+    const auto* octagon = tile_cast<IntOctagon>(this);
     if (octagon != nullptr ? *octagon == IntOctagon::EMPTY : this->is_empty())
     {
         return std::nullopt;
@@ -737,7 +737,7 @@ std::optional<FloatLine> TileShape::diagonal_corner_segment() const
 std::optional<FloatLine> TileShape::polar_line_segment(const FloatPoint& p_from_point) const
 {
     // Java parity (gotcha 15): only IntOctagon.EMPTY is empty, a 1-dimensional door has a segment.
-    const auto* octagon = dynamic_cast<const IntOctagon*>(this);
+    const auto* octagon = tile_cast<IntOctagon>(this);
     if (octagon != nullptr ? *octagon == IntOctagon::EMPTY : this->is_empty())
     {
         logger::FRLogger::instance().warn("TileShape.polar_line_segment: shape is empty");
@@ -1003,7 +1003,7 @@ std::vector<std::unique_ptr<TileShape>> wrap_tile_pieces(std::vector<T> pieces)
 std::vector<std::unique_ptr<TileShape>> TileShape::cutout(const TileShape& p_shape) const
 {
     std::vector<std::unique_ptr<TileShape>> result = cutout_pieces(p_shape);
-    if (dynamic_cast<const IntBox*>(this) != nullptr)
+    if (tile_cast<IntBox>(this) != nullptr)
     {
         for (auto& piece : result)
         {
@@ -1015,47 +1015,47 @@ std::vector<std::unique_ptr<TileShape>> TileShape::cutout(const TileShape& p_sha
 
 std::vector<std::unique_ptr<TileShape>> TileShape::cutout_pieces(const TileShape& p_shape) const
 {
-    if (const auto* hole_simplex = dynamic_cast<const Simplex*>(&p_shape))
+    if (const auto* hole_simplex = tile_cast<Simplex>(&p_shape))
     {
-        if (const auto* divide_simplex = dynamic_cast<const Simplex*>(this))
+        if (const auto* divide_simplex = tile_cast<Simplex>(this))
         {
             return wrap_tile_pieces(hole_simplex->cutout_from(*divide_simplex));
         }
-        if (const auto* divide_octagon = dynamic_cast<const IntOctagon*>(this))
+        if (const auto* divide_octagon = tile_cast<IntOctagon>(this))
         {
             return wrap_tile_pieces(hole_simplex->cutout_from(*divide_octagon));
         }
-        if (const auto* divide_box = dynamic_cast<const IntBox*>(this))
+        if (const auto* divide_box = tile_cast<IntBox>(this))
         {
             return wrap_tile_pieces(hole_simplex->cutout_from(*divide_box));
         }
     }
-    else if (const auto* hole_octagon = dynamic_cast<const IntOctagon*>(&p_shape))
+    else if (const auto* hole_octagon = tile_cast<IntOctagon>(&p_shape))
     {
-        if (const auto* divide_simplex = dynamic_cast<const Simplex*>(this))
+        if (const auto* divide_simplex = tile_cast<Simplex>(this))
         {
             return wrap_tile_pieces(hole_octagon->cutout_from(*divide_simplex));
         }
-        if (const auto* divide_octagon = dynamic_cast<const IntOctagon*>(this))
+        if (const auto* divide_octagon = tile_cast<IntOctagon>(this))
         {
             return wrap_tile_pieces(hole_octagon->cutout_from(*divide_octagon));
         }
-        if (const auto* divide_box = dynamic_cast<const IntBox*>(this))
+        if (const auto* divide_box = tile_cast<IntBox>(this))
         {
             return wrap_tile_pieces(hole_octagon->cutout_from(*divide_box));
         }
     }
-    else if (const auto* hole_box = dynamic_cast<const IntBox*>(&p_shape))
+    else if (const auto* hole_box = tile_cast<IntBox>(&p_shape))
     {
-        if (const auto* divide_simplex = dynamic_cast<const Simplex*>(this))
+        if (const auto* divide_simplex = tile_cast<Simplex>(this))
         {
             return wrap_tile_pieces(hole_box->cutout_from(*divide_simplex));
         }
-        if (const auto* divide_octagon = dynamic_cast<const IntOctagon*>(this))
+        if (const auto* divide_octagon = tile_cast<IntOctagon>(this))
         {
             return wrap_tile_pieces(hole_box->cutout_from(*divide_octagon));
         }
-        if (const auto* divide_box = dynamic_cast<const IntBox*>(this))
+        if (const auto* divide_box = tile_cast<IntBox>(this))
         {
             return wrap_tile_pieces(hole_box->cutout_from(*divide_box));
         }
@@ -1088,15 +1088,15 @@ std::unique_ptr<TileShape> TileShape::get_instance(const std::vector<IntPoint>& 
 
 std::unique_ptr<TileShape> TileShape::enlarge(double p_offset) const
 {
-    if (const auto* b = dynamic_cast<const IntBox*>(this))
+    if (const auto* b = tile_cast<IntBox>(this))
     {
         return std::make_unique<IntOctagon>(b->enlarge(p_offset));
     }
-    if (const auto* o = dynamic_cast<const IntOctagon*>(this))
+    if (const auto* o = tile_cast<IntOctagon>(this))
     {
         return std::make_unique<IntOctagon>(o->enlarge(p_offset));
     }
-    if (const auto* s = dynamic_cast<const Simplex*>(this))
+    if (const auto* s = tile_cast<Simplex>(this))
     {
         return std::make_unique<Simplex>(s->enlarge(p_offset));
     }
@@ -1126,15 +1126,15 @@ std::vector<std::unique_ptr<TileShape>> TileShape::divide_into_sections(double p
 
 std::unique_ptr<TileShape> TileShape::offset(double p_dist) const
 {
-    if (auto* s = dynamic_cast<const Simplex*>(this))
+    if (auto* s = tile_cast<Simplex>(this))
     {
         return std::make_unique<Simplex>(s->offset(p_dist));
     }
-    if (auto* b = dynamic_cast<const IntBox*>(this))
+    if (auto* b = tile_cast<IntBox>(this))
     {
         return std::make_unique<IntBox>(b->offset(p_dist));
     }
-    if (auto* o = dynamic_cast<const IntOctagon*>(this))
+    if (auto* o = tile_cast<IntOctagon>(this))
     {
         return std::make_unique<IntOctagon>(o->offset(p_dist));
     }
@@ -1144,7 +1144,7 @@ std::unique_ptr<TileShape> TileShape::offset(double p_dist) const
 
 std::unique_ptr<TileShape> TileShape::turn_90_degree(int p_factor, const IntPoint& p_pole) const
 {
-    if (const auto* box = dynamic_cast<const IntBox*>(this))
+    if (const auto* box = tile_cast<IntBox>(this))
     {
         return std::make_unique<IntBox>(box->turn_90_degree(p_factor, p_pole));
     }
@@ -1210,15 +1210,15 @@ std::unique_ptr<TileShape> TileShape::mirror_horizontal(const IntPoint& p_pole) 
 
 std::unique_ptr<TileShape> TileShape::translate_by(const IntVector& p_vector) const
 {
-    if (const auto* box = dynamic_cast<const IntBox*>(this))
+    if (const auto* box = tile_cast<IntBox>(this))
     {
         return std::make_unique<IntBox>(box->translate_by(p_vector));
     }
-    if (const auto* oct = dynamic_cast<const IntOctagon*>(this))
+    if (const auto* oct = tile_cast<IntOctagon>(this))
     {
         return std::make_unique<IntOctagon>(oct->translate_by(p_vector));
     }
-    if (const auto* simplex = dynamic_cast<const Simplex*>(this))
+    if (const auto* simplex = tile_cast<Simplex>(this))
     {
         return std::make_unique<Simplex>(simplex->translate_by(p_vector));
     }
@@ -1354,15 +1354,15 @@ std::unique_ptr<TileShape> TileShape::shrink(double p_offset) const
 
 double TileShape::min_width() const
 {
-    if (auto* s = dynamic_cast<const Simplex*>(this))
+    if (auto* s = tile_cast<Simplex>(this))
     {
         return s->min_width();
     }
-    if (auto* b = dynamic_cast<const IntBox*>(this))
+    if (auto* b = tile_cast<IntBox>(this))
     {
         return b->min_width();
     }
-    if (auto* o = dynamic_cast<const IntOctagon*>(this))
+    if (auto* o = tile_cast<IntOctagon>(this))
     {
         return o->min_width();
     }
@@ -1372,15 +1372,15 @@ double TileShape::min_width() const
 
 double TileShape::max_width() const
 {
-    if (auto* s = dynamic_cast<const Simplex*>(this))
+    if (auto* s = tile_cast<Simplex>(this))
     {
         return s->max_width();
     }
-    if (auto* b = dynamic_cast<const IntBox*>(this))
+    if (auto* b = tile_cast<IntBox>(this))
     {
         return b->max_width();
     }
-    if (auto* o = dynamic_cast<const IntOctagon*>(this))
+    if (auto* o = tile_cast<IntOctagon>(this))
     {
         return o->max_width();
     }
@@ -1390,15 +1390,15 @@ double TileShape::max_width() const
 
 IntOctagon TileShape::bounding_octagon() const
 {
-    if (auto* s = dynamic_cast<const Simplex*>(this))
+    if (auto* s = tile_cast<Simplex>(this))
     {
         return s->bounding_octagon();
     }
-    if (auto* o = dynamic_cast<const IntOctagon*>(this))
+    if (auto* o = tile_cast<IntOctagon>(this))
     {
         return o->bounding_octagon();
     }
-    if (auto* b = dynamic_cast<const IntBox*>(this))
+    if (auto* b = tile_cast<IntBox>(this))
     {
         // Java IntBox.boundingOctagon() returns this.toIntOctagon().
         return b->to_IntOctagon();
@@ -1409,15 +1409,15 @@ IntOctagon TileShape::bounding_octagon() const
 
 bool TileShape::is_contained_in(const IntBox& p_box) const
 {
-    if (auto* b = dynamic_cast<const IntBox*>(this))
+    if (auto* b = tile_cast<IntBox>(this))
     {
         return b->is_contained_in(p_box);
     }
-    if (auto* o = dynamic_cast<const IntOctagon*>(this))
+    if (auto* o = tile_cast<IntOctagon>(this))
     {
         return o->is_contained_in(p_box);
     }
-    if (auto* s = dynamic_cast<const Simplex*>(this))
+    if (auto* s = tile_cast<Simplex>(this))
     {
         if (s->is_empty())
         {
@@ -1437,10 +1437,10 @@ bool TileShape::intersects(const TileShape& p_other) const
     // octagon are regular tile shapes with 4 or 8 axis parallel or 45 degree border lines, so
     // their intersection test reduces to the regular test; any pair involving a Simplex (which
     // may have arbitrary border directions) falls back to the Simplex intersection test.
-    const auto* self_box = dynamic_cast<const IntBox*>(this);
-    const auto* other_box = dynamic_cast<const IntBox*>(&p_other);
-    const bool self_is_regular = self_box != nullptr || dynamic_cast<const IntOctagon*>(this) != nullptr;
-    const bool other_is_regular = other_box != nullptr || dynamic_cast<const IntOctagon*>(&p_other) != nullptr;
+    const auto* self_box = tile_cast<IntBox>(this);
+    const auto* other_box = tile_cast<IntBox>(&p_other);
+    const bool self_is_regular = self_box != nullptr || tile_cast<IntOctagon>(this) != nullptr;
+    const bool other_is_regular = other_box != nullptr || tile_cast<IntOctagon>(&p_other) != nullptr;
     if (self_is_regular && other_is_regular)
     {
         if (self_box != nullptr && other_box != nullptr)

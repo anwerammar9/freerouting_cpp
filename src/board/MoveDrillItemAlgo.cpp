@@ -48,7 +48,7 @@ bool MoveDrillItemAlgo::check(DrillItem* p_drill_item,
     std::vector<Item*> contact_list = p_drill_item->get_normal_contacts();
     for (Item* curr_contact : contact_list)
     {
-        if (!(dynamic_cast<Trace*>(curr_contact) || dynamic_cast<ConductionArea*>(curr_contact)))
+        if (!(item_cast<Trace>(curr_contact) || item_cast<ConductionArea>(curr_contact)))
         {
             return false;
         }
@@ -67,7 +67,7 @@ bool MoveDrillItemAlgo::check(DrillItem* p_drill_item,
 
     ForcedPadAlgo forced_pad_algo(p_board);
     bool attach_allowed = false;
-    if (auto* via = dynamic_cast<Via*>(p_drill_item))
+    if (auto* via = item_cast<Via>(p_drill_item))
     {
         attach_allowed = via->is_attach_allowed();
     }
@@ -118,7 +118,7 @@ bool MoveDrillItemAlgo::insert(DrillItem* p_drill_item,
     }
 
     bool attach_allowed = false;
-    if (auto* via = dynamic_cast<Via*>(p_drill_item))
+    if (auto* via = item_cast<Via>(p_drill_item))
     {
         attach_allowed = via->is_attach_allowed();
     }

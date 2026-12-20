@@ -405,3 +405,32 @@ TEST(BoardStatisticsTest, V2OptimizerScoreInRange) {
     EXPECT_GE(score, 0.0f);
     EXPECT_LE(score, 1000.0f);
 }
+// Java BoardStatistics(board, unit, includeClearanceViolations, includeConnections): the batch
+// optimizer and the fanout skip the whole-board clearance check; the rest stays the same.
+TEST(BoardStatisticsTest, OptionalClearanceViolationsAndConnections) {
+    auto board = make_test_board();
+    // Two traces of different nets crossing on layer 0: a clearance violation.
+    insert_trace_on_layer0(board.get(), {IntPoint(200, 500), IntPoint(1200, 500)}, {1});
+    insert_trace_on_layer0(board.get(), {IntPoint(700, 100), IntPoint(700, 900)}, {2});
+
+    BoardStatistics full(board.get());
+    BoardStatistics no_clearance(board.get(), "", false);
+    BoardStatistics bare(board.get(), "", false, false);
+
+    ASSERT_GT(full.clearance_violation_count(), 0);
+    EXPECT_EQ(0, no_clearance.clearance_violation_count());
+    EXPECT_EQ(0, no_clearance.clearance_violation_pre_existing_count());
+    EXPECT_EQ(0, no_clearance.clearance_violation_router_introduced_count());
+    EXPECT_EQ(full.maximum_connections(), no_clearance.maximum_connections());
+    EXPECT_EQ(full.incomplete_connections(), no_clearance.incomplete_connections());
+
+    EXPECT_EQ(0, bare.clearance_violation_count());
+    EXPECT_EQ(0, bare.maximum_connections());
+    EXPECT_EQ(0, bare.incomplete_connections());
+
+    for (const BoardStatistics* stats : {&no_clearance, &bare}) {
+        EXPECT_EQ(full.via_total_count(), stats->via_total_count());
+        EXPECT_EQ(full.total_weighted_trace_length(), stats->total_weighted_trace_length());
+        EXPECT_EQ(full.total_trace_length(), stats->total_trace_length());
+    }
+}

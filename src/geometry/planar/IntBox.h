@@ -15,9 +15,11 @@ class IntOctagon;
 class Simplex;
 class Circle;
 
-class IntBox : public RegularTileShape
+class IntBox final : public RegularTileShape
 {
 public:
+    static constexpr TileKind KIND = TileKind::INT_BOX;
+
     IntPoint ll;
     IntPoint ur;
 
@@ -70,7 +72,7 @@ public:
 
     double max_width() const;
     double min_width() const;
-    double area() const;
+    double area() const override;
 
     IntBox intersection(const IntBox& p_box) const;
     IntBox union_with(const IntBox& p_box) const;

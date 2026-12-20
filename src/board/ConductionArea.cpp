@@ -66,7 +66,7 @@ std::unique_ptr<Item> ConductionArea::copy(int p_id_no) const
                                             p_id_no, component_no_, get_name(), is_obstacle_, fixed_state_, board_);
 }
 
-std::vector<Item*> ConductionArea::get_normal_contacts() const
+std::vector<Item*> ConductionArea::calculate_normal_contacts() const
 {
     std::vector<Item*> result;
     std::set<Item*, TreeStorableLess> result_set;
@@ -81,7 +81,7 @@ std::vector<Item*> ConductionArea::get_normal_contacts() const
             board_->overlapping_objects(*current_shape, get_layer());
         for (SearchTreeObject* p_curr_ob : overlaps)
         {
-            auto* curr_item = dynamic_cast<Item*>(p_curr_ob);
+            auto* curr_item = as_board_item(p_curr_ob);
             if (curr_item == nullptr || curr_item == this)
             {
                 continue;
@@ -90,7 +90,7 @@ std::vector<Item*> ConductionArea::get_normal_contacts() const
             {
                 continue;
             }
-            if (const auto* curr_trace = dynamic_cast<const Trace*>(curr_item))
+            if (const auto* curr_trace = item_cast<Trace>(curr_item))
             {
                 if (shape_contains_point(*current_shape, curr_trace->first_corner())
                     || shape_contains_point(*current_shape, curr_trace->last_corner()))
@@ -98,7 +98,7 @@ std::vector<Item*> ConductionArea::get_normal_contacts() const
                     result_set.insert(curr_item);
                 }
             }
-            else if (const auto* curr_drill_item = dynamic_cast<const DrillItem*>(curr_item))
+            else if (const auto* curr_drill_item = item_cast<DrillItem>(curr_item))
             {
                 if (shape_contains_point(*current_shape, curr_drill_item->get_center()))
                 {

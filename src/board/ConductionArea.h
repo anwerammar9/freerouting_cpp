@@ -29,6 +29,7 @@ class ItemSelectionFilter;
 class ConductionArea : public ObstacleArea
 {
 public:
+    ConductionArea* as_conduction_area() override { return this; }
     ConductionArea(const std::shared_ptr<geometry::planar::Area>& p_area,
                    int p_layer,
                    const geometry::planar::Vector& p_translation,
@@ -45,7 +46,7 @@ public:
 
     std::unique_ptr<Item> copy(int p_id_no) const;
 
-    std::vector<Item*> get_normal_contacts() const override;
+    std::vector<Item*> calculate_normal_contacts() const override;
     std::vector<std::shared_ptr<geometry::planar::Point>> get_ratsnest_corners() const override;
     /** Java ConductionArea.java:368 — the only Connectable that returns its tree shape. */
     std::shared_ptr<geometry::planar::TileShape> get_trace_connection_shape(

@@ -52,7 +52,7 @@ bool check_move_item(RoutingBoard* p_board,
     {
         return false; // not yet implemented (mirrors Java)
     }
-    if (const auto* trace = dynamic_cast<const Trace*>(p_item))
+    if (const auto* trace = item_cast<Trace>(p_item))
     {
         if (!trace->get_normal_contacts().empty())
         {
@@ -97,7 +97,7 @@ bool check_move_item(RoutingBoard* p_board,
 
 geometry::planar::FloatPoint item_center_float(const Item* p_item)
 {
-    if (const auto* drill = dynamic_cast<const DrillItem*>(p_item))
+    if (const auto* drill = item_cast<DrillItem>(p_item))
     {
         return drill->get_center().to_float();
     }
@@ -152,7 +152,7 @@ MoveComponent::MoveComponent(Item* p_item,
     for (Item* curr_item : item_group_list)
     {
         const bool curr_movable = !curr_item->is_user_fixed()
-            && (dynamic_cast<DrillItem*>(curr_item) != nullptr
+            && (item_cast<DrillItem>(curr_item) != nullptr
                 || dynamic_cast<ObstacleArea*>(curr_item) != nullptr
                 || dynamic_cast<ComponentOutline*>(curr_item) != nullptr);
         if (!curr_movable)
@@ -162,7 +162,7 @@ MoveComponent::MoveComponent(Item* p_item,
             item_group_arr_.clear();
             return;
         }
-        if (dynamic_cast<DrillItem*>(curr_item) != nullptr)
+        if (item_cast<DrillItem>(curr_item) != nullptr)
         {
             item_centers.push_back(item_center_float(curr_item));
         }
@@ -216,7 +216,7 @@ bool MoveComponent::check()
     for (Item* curr_item : item_group_arr_)
     {
         bool move_ok = false;
-        if (auto* curr_drill = dynamic_cast<DrillItem*>(curr_item))
+        if (auto* curr_drill = item_cast<DrillItem>(curr_item))
         {
             const double min_width =
                 static_cast<double>(curr_drill->get_bounding_box().min_width());
@@ -260,7 +260,7 @@ bool MoveComponent::insert(int p_tidy_width, int p_pull_tight_accuracy)
     }
     for (Item* curr_item : item_group_arr_)
     {
-        if (auto* curr_drill = dynamic_cast<DrillItem*>(curr_item))
+        if (auto* curr_drill = item_cast<DrillItem>(curr_item))
         {
             // Java routes through RoutingBoard.move_drill_item (shove + tidy +
             // pull-tight); the shove core is MoveDrillItemAlgo::insert, the

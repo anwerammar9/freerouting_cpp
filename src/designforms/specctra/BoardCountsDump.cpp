@@ -77,10 +77,10 @@ struct Counts
 
     void add(const board::Item& p_item)
     {
-        pins += dynamic_cast<const board::Pin*>(&p_item) != nullptr;
-        vias += dynamic_cast<const board::Via*>(&p_item) != nullptr;
-        traces += dynamic_cast<const board::PolylineTrace*>(&p_item) != nullptr;
-        conduction_areas += dynamic_cast<const board::ConductionArea*>(&p_item) != nullptr;
+        pins += item_cast<board::Pin>(&p_item) != nullptr;
+        vias += item_cast<board::Via>(&p_item) != nullptr;
+        traces += item_cast<board::PolylineTrace>(&p_item) != nullptr;
+        conduction_areas += item_cast<board::ConductionArea>(&p_item) != nullptr;
         via_obstacle_areas += dynamic_cast<const board::ViaObstacleArea*>(&p_item) != nullptr;
         component_obstacle_areas += dynamic_cast<const board::ComponentObstacleArea*>(&p_item) != nullptr;
         component_outlines += dynamic_cast<const board::ComponentOutline*>(&p_item) != nullptr;
@@ -121,12 +121,12 @@ std::string render_item(const board::Item& p_item)
         r << (i > 0 ? ", " : "") << p_item.get_net_no(i);
     }
     r << "], \"fixed\": " << BoardCountsDump::json_string(fixed_state_name(p_item.get_fixed_state()));
-    if (const auto* pin = dynamic_cast<const board::Pin*>(&p_item))
+    if (const auto* pin = item_cast<board::Pin>(&p_item))
     {
         r << ", \"component\": " << p_item.get_component_no() << ", \"pin\": " << pin->get_pin_no();
     }
     int corners = 0;
-    if (const auto* trace = dynamic_cast<const board::PolylineTrace*>(&p_item))
+    if (const auto* trace = item_cast<board::PolylineTrace>(&p_item))
     {
         corners = trace->corner_count();
     }

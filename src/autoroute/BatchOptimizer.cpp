@@ -1,6 +1,9 @@
 #include "autoroute/BatchOptimizer.h"
 
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
 #include "datastructures/Timespan.h"
 
 #include "autoroute/AutoroutePassRunner.h"
@@ -28,6 +31,18 @@ using namespace freerouting::logger;
 #include <mutex>
 #include <queue>
 #include <thread>
+
+namespace {
+// FREEROUTING_VERIFY_CACHES=1: recompute every per-pass shortcut and abort on a difference.
+bool verify_caches()
+{
+    static const bool value = [] {
+        const char* env = std::getenv("FREEROUTING_VERIFY_CACHES");
+        return env != nullptr && std::string(env) == "1";
+    }();
+    return value;
+}
+} // namespace
 
 namespace freerouting::autoroute {
 
@@ -138,7 +153,7 @@ bool BatchOptimizer::contains_only_unfixed_traces(
     for (board::Item* item : item_list) {
         if (!item) continue;
         if (item->is_user_fixed()) return false;
-        if (dynamic_cast<board::Trace*>(item) == nullptr) return false;
+        if (item_cast<board::Trace>(item) == nullptr) return false;
     }
     return true;
 }
@@ -217,19 +232,19 @@ bool BatchOptimizer::are_all_vias_mandatory_layer_transitions(board::RoutingBoar
         bool only_smd_pins_and_traces = true;
 
         for (board::Item* item : connected) {
-            if (auto* pin = dynamic_cast<board::Pin*>(item)) {
+            if (auto* pin = item_cast<board::Pin>(item)) {
                 if (pin->first_layer() == pin->last_layer()) {
                     smd_pins.push_back(pin);
                 } else {
                     only_smd_pins_and_traces = false;
                     break;
                 }
-            } else if (auto* v = dynamic_cast<board::Via*>(item)) {
+            } else if (auto* v = item_cast<board::Via>(item)) {
                 if (v != via) {
                     only_smd_pins_and_traces = false;
                     break;
                 }
-            } else if (dynamic_cast<board::Trace*>(item) == nullptr) {
+            } else if (item_cast<board::Trace>(item) == nullptr) {
                 only_smd_pins_and_traces = false;
                 break;
             }
@@ -279,7 +294,7 @@ board::Item* BatchOptimizer::ReadSortedRouteItems::next()
 
     // Pass 1: scan vias (prefer over traces at same location, Java parity)
     for (board::Item* raw_item : board_->get_items()) {
-        auto* current_via = dynamic_cast<board::Via*>(raw_item);
+        auto* current_via = item_cast<board::Via>(raw_item);
         if (!current_via) continue;
         if (current_via->is_user_fixed()) continue;
 
@@ -309,7 +324,7 @@ board::Item* BatchOptimizer::ReadSortedRouteItems::next()
 
     // Pass 2: scan traces — vias at the same location already win (result != nullptr)
     for (board::Item* raw_item : board_->get_items()) {
-        auto* current_trace = dynamic_cast<board::Trace*>(raw_item);
+        auto* current_trace = item_cast<board::Trace>(raw_item);
         if (!current_trace) continue;
         if (current_trace->is_shove_fixed()) continue;
 
@@ -345,7 +360,7 @@ board::Item* BatchOptimizer::ReadSortedRouteItems::next()
         bool connected_to_via = false;
         auto contacts = current_trace->get_normal_contacts();
         for (board::Item* contact : contacts) {
-            if (dynamic_cast<board::Via*>(contact) != nullptr && !contact->is_user_fixed()) {
+            if (item_cast<board::Via>(contact) != nullptr && !contact->is_user_fixed()) {
                 connected_to_via = true;
                 break;
             }
@@ -470,6 +485,8 @@ float BatchOptimizer::opt_route_pass(int pass_no, bool with_preferred_directions
     // deep-copy from the same baseline.  C++ analogue of WorkerBoardState.acquire.
     board::RoutingBoard* baseline = board_;
     double frozen_trace_length = min_cumulative_trace_length_;
+    // Every candidate starts from a copy of this board: measure it once (C++ only, see BaselineMetrics).
+    const BaselineMetrics baseline_metrics = measure_baseline(baseline);
     bool frozen_use_increased   = use_increased_ripup_costs_;
 
     std::unique_ptr<board::RoutingBoard> winning_board;
@@ -508,7 +525,7 @@ float BatchOptimizer::opt_route_pass(int pass_no, bool with_preferred_directions
                 int item_id = candidate_item_ids[j];
                 futures.push_back(pool.submit(
                     [this, item_id, baseline, frozen_trace_length, frozen_use_increased,
-                     with_preferred_directions]() -> CandidateResult
+                     with_preferred_directions, &baseline_metrics]() -> CandidateResult
                     {
                         // Early exit before doing any work.
                         if ((thread_ != nullptr && thread_->is_stop_requested()) ||
@@ -540,7 +557,7 @@ float BatchOptimizer::opt_route_pass(int pass_no, bool with_preferred_directions
                         ItemRouteResult result = opt_route_item_on_board(
                             worker_board.get(), item, frozen_trace_length,
                             with_preferred_directions, frozen_use_increased,
-                            thread_, deadline_ms_, settings_);
+                            thread_, deadline_ms_, settings_, &baseline_metrics);
 
                         if (result.improved())
                             return { result, std::move(worker_board), position };
@@ -625,6 +642,20 @@ ItemRouteResult BatchOptimizer::opt_route_item(board::Item* item, bool with_pref
 
 // ─── T413: opt_route_item_on_board ────────────────────────────────────────
 
+BatchOptimizer::BaselineMetrics BatchOptimizer::measure_baseline(board::RoutingBoard* routing_board)
+{
+    const core::scoring::BoardStatistics stats(routing_board, "", false, false);
+    BaselineMetrics result;
+    result.via_total_count = stats.via_total_count();
+    result.total_weighted_trace_length = stats.total_weighted_trace_length();
+    settings::DesignRulesCheckerSettings drc_settings{};
+    const drc::DesignRulesChecker drc(routing_board, drc_settings);
+    result.incompletes = drc.snapshot_incompletes();
+    result.incomplete_count = result.incompletes.total;
+    return result;
+}
+
+
 ItemRouteResult BatchOptimizer::opt_route_item_on_board(
     board::RoutingBoard* routing_board,
     board::Item* item,
@@ -633,20 +664,40 @@ ItemRouteResult BatchOptimizer::opt_route_item_on_board(
     bool use_increased_ripup_costs,
     datastructures::Stoppable* thread,
     int64_t deadline_ms,
-    const settings::RouterSettings& settings)
+    const settings::RouterSettings& settings,
+    const BaselineMetrics* p_baseline_metrics)
 {
-    core::scoring::BoardStatistics stats_before(routing_board);
+    // Java: new BoardStatistics(routingBoard, null, false) and calculateIncompleteCount. Only the
+    // via count and the weighted trace length of the statistics are read, so their connection
+    // analysis is skipped; a pass passes the values it measured once on its baseline board.
+    BaselineMetrics measured;
+    if (p_baseline_metrics == nullptr)
+    {
+        measured = measure_baseline(routing_board);
+    }
+    const BaselineMetrics& before = p_baseline_metrics != nullptr ? *p_baseline_metrics : measured;
+    if (p_baseline_metrics != nullptr && verify_caches())
+    {
+        const BaselineMetrics fresh = measure_baseline(routing_board);
+        if (fresh.via_total_count != before.via_total_count
+            || fresh.total_weighted_trace_length != before.total_weighted_trace_length
+            || fresh.incomplete_count != before.incomplete_count)
+        {
+            std::fprintf(stderr, "FREEROUTING_VERIFY_CACHES: baseline metrics differ on a candidate board\n");
+            std::abort();
+        }
+    }
     double baseline = baseline_trace_length > 0
         ? baseline_trace_length
-        : stats_before.total_weighted_trace_length();
+        : before.total_weighted_trace_length;
 
-    int incomplete_before = calculate_incomplete_count(routing_board);
+    int incomplete_before = before.incomplete_count;
 
     // Build the set of items to rip up: item + its contiguous unfixed trace neighbours
     board::ItemSet ripped_items;
     ripped_items.insert(item);
 
-    if (auto* current_trace = dynamic_cast<board::Trace*>(item)) {
+    if (auto* current_trace = item_cast<board::Trace>(item)) {
         // Java: check start contacts then end contacts, each once
         board::ItemSet start_contacts = current_trace->get_start_contacts();
         std::vector<board::Item*> start_vec(start_contacts.begin(), start_contacts.end());
@@ -686,7 +737,7 @@ ItemRouteResult BatchOptimizer::opt_route_item_on_board(
     if (use_increased_ripup_costs && settings.optimizer.additional_ripup_cost_factor_at_start.has_value()) {
         ripup_costs *= settings.optimizer.additional_ripup_cost_factor_at_start.value();
     }
-    if (dynamic_cast<board::Trace*>(item) != nullptr && settings.optimizer.trace_ripup_cost_factor.has_value()) {
+    if (item_cast<board::Trace>(item) != nullptr && settings.optimizer.trace_ripup_cost_factor.has_value()) {
         ripup_costs = static_cast<int>(
             std::round(settings.optimizer.trace_ripup_cost_factor.value() *
                        static_cast<double>(ripup_costs)));
@@ -719,12 +770,28 @@ ItemRouteResult BatchOptimizer::opt_route_item_on_board(
     }
     router.remove_tails(board::Item::StopConnectionOption::NONE);
 
-    core::scoring::BoardStatistics stats_after(routing_board);
-    int incomplete_after = calculate_incomplete_count(routing_board);
+    core::scoring::BoardStatistics stats_after(routing_board, "", false, false);
+    int incomplete_after = 0;
+    if (p_baseline_metrics != nullptr)
+    {
+        // Only the nets whose items the candidate changed are recounted (C++ only, see BaselineMetrics).
+        settings::DesignRulesCheckerSettings drc_settings{};
+        const drc::DesignRulesChecker drc(routing_board, drc_settings);
+        incomplete_after = drc.incomplete_count_since(p_baseline_metrics->incompletes);
+        if (verify_caches() && incomplete_after != calculate_incomplete_count(routing_board))
+        {
+            std::fprintf(stderr, "FREEROUTING_VERIFY_CACHES: incremental incomplete count differs\n");
+            std::abort();
+        }
+    }
+    else
+    {
+        incomplete_after = calculate_incomplete_count(routing_board);
+    }
 
     ItemRouteResult result(
         item->get_id(),
-        stats_before.via_total_count(),
+        before.via_total_count,
         stats_after.via_total_count(),
         baseline,
         stats_after.total_weighted_trace_length(),
@@ -743,10 +810,10 @@ ItemRouteResult BatchOptimizer::opt_route_item_on_board(
 
 geometry::planar::FloatPoint BatchOptimizer::get_item_position(board::Item* item)
 {
-    if (auto* via = dynamic_cast<board::Via*>(item)) {
+    if (auto* via = item_cast<board::Via>(item)) {
         return via->get_center().to_float();
     }
-    if (auto* trace = dynamic_cast<board::Trace*>(item)) {
+    if (auto* trace = item_cast<board::Trace>(item)) {
         return trace->first_corner().to_float();
     }
     return {0.0, 0.0};

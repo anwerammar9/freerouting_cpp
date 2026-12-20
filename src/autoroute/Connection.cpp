@@ -51,7 +51,7 @@ Connection* Connection::get(board::Item* p_item) {
         }
         int prev_contact_layer = p_item->first_common_layer(current_item);
         bool fork_found = false;
-        if (const auto* start_trace = dynamic_cast<const board::Trace*>(p_item)) {
+        if (const auto* start_trace = item_cast<board::Trace>(p_item)) {
             // Check, that there is only 1 contact at this location.
             // Only for pins and vias items of more than 1 connection are collected.
             const board::ItemSet check_contacts = start_trace->get_normal_contacts(*prev_contact_point, false);
@@ -120,7 +120,7 @@ double Connection::trace_length() const {
     double result = 0;
     for (auto* item : item_list) {
         if (item->is_trace()) {
-            auto* trace = dynamic_cast<board::Trace*>(item);
+            auto* trace = item_cast<board::Trace>(item);
             if (trace) {
                 result += trace->get_length();
             }

@@ -14,6 +14,7 @@ add_library(freerouting_datastructures STATIC
     PlanarDelaunayTriangulation.cpp
     ShapeTree.cpp
     MinAreaTree.cpp
+    ContentEpoch.cpp
 )
 
 # The Java packages datastructures and geometry reference each other

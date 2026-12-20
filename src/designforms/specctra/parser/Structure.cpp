@@ -1000,7 +1000,7 @@ bool Structure::create_board(ReadScopeParameter& p_par, BoardConstructionInfo& p
     std::unique_ptr<geometry::planar::Shape> board_bounding_box = bounding_box->transform_to_board(*p_par.coordinate_transform);
     const auto* bounding_tile = dynamic_cast<const geometry::planar::ConvexTileShape*>(board_bounding_box.get());
     const auto* bounds_box = bounding_tile != nullptr
-        ? dynamic_cast<const geometry::planar::IntBox*>(&bounding_tile->tile())
+        ? geometry::planar::tile_cast<geometry::planar::IntBox>(&bounding_tile->tile())
         : nullptr;
     if (bounds_box == nullptr)
     {
@@ -1124,7 +1124,7 @@ void Structure::insert_missing_power_planes(
     std::vector<const board::ConductionArea*> conduction_areas;
     for (const board::Item* item : p_board.get_items())
     {
-        if (const auto* area = dynamic_cast<const board::ConductionArea*>(item))
+        if (const auto* area = item_cast<board::ConductionArea>(item))
         {
             conduction_areas.push_back(area);
         }

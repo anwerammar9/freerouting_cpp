@@ -24,7 +24,7 @@ const IntOctagon IntOctagon::EMPTY(
     Limits::CRIT_INT, -Limits::CRIT_INT, Limits::CRIT_INT, -Limits::CRIT_INT);
 
 IntOctagon::IntOctagon()
-    : left(0), bottom(0), right(-1), top(-1),
+    : RegularTileShape(KIND), left(0), bottom(0), right(-1), top(-1),
       left_top(0), right_bottom(-1), left_bottom(0), right_top(-1)
 {
 }
@@ -32,7 +32,7 @@ IntOctagon::IntOctagon()
 IntOctagon::IntOctagon(int64_t p_left, int64_t p_bottom, int64_t p_right, int64_t p_top,
                        int64_t p_left_top, int64_t p_right_bottom,
                        int64_t p_left_bottom, int64_t p_right_top)
-    : left(p_left), bottom(p_bottom), right(p_right), top(p_top),
+    : RegularTileShape(KIND), left(p_left), bottom(p_bottom), right(p_right), top(p_top),
       left_top(p_left_top), right_bottom(p_right_bottom),
       left_bottom(p_left_bottom), right_top(p_right_top)
 {
@@ -491,11 +491,11 @@ Side IntOctagon::compare(const IntBox& p_other, int p_edge_no) const
 
 Side IntOctagon::compare(const RegularTileShape& p_other, int p_edge_no) const
 {
-    if (const auto* oct = dynamic_cast<const IntOctagon*>(&p_other))
+    if (const auto* oct = tile_cast<IntOctagon>(&p_other))
     {
         return compare(*oct, p_edge_no);
     }
-    if (const auto* box = dynamic_cast<const IntBox*>(&p_other))
+    if (const auto* box = tile_cast<IntBox>(&p_other))
     {
         return compare(*box, p_edge_no);
     }
@@ -505,11 +505,11 @@ Side IntOctagon::compare(const RegularTileShape& p_other, int p_edge_no) const
 
 std::unique_ptr<RegularTileShape> IntOctagon::union_with(const RegularTileShape& p_other) const
 {
-    if (const auto* oct = dynamic_cast<const IntOctagon*>(&p_other))
+    if (const auto* oct = tile_cast<IntOctagon>(&p_other))
     {
         return std::make_unique<IntOctagon>(union_with(*oct));
     }
-    if (const auto* box = dynamic_cast<const IntBox*>(&p_other))
+    if (const auto* box = tile_cast<IntBox>(&p_other))
     {
         return std::make_unique<IntOctagon>(union_with(*box));
     }
@@ -524,11 +524,11 @@ bool IntOctagon::contains(const RegularTileShape& p_other) const
 
 bool IntOctagon::intersects(const RegularTileShape& p_other) const
 {
-    if (const auto* oct = dynamic_cast<const IntOctagon*>(&p_other))
+    if (const auto* oct = tile_cast<IntOctagon>(&p_other))
     {
         return intersects(*oct);
     }
-    if (const auto* box = dynamic_cast<const IntBox*>(&p_other))
+    if (const auto* box = tile_cast<IntBox>(&p_other))
     {
         return intersects(*box);
     }
@@ -605,7 +605,7 @@ bool java_is_empty(const IntOctagon& p_oct)
 
 bool java_is_empty(const TileShape& p_shape)
 {
-    if (const auto* octagon = dynamic_cast<const IntOctagon*>(&p_shape))
+    if (const auto* octagon = tile_cast<IntOctagon>(&p_shape))
     {
         return java_is_empty(*octagon);
     }
@@ -974,7 +974,7 @@ Simplex IntOctagon::to_Simplex() const
     {
         line_arr.push_back(border_line(i));
     }
-    Simplex curr_simplex(line_arr);
+    Simplex curr_simplex(std::move(line_arr));
     return curr_simplex.remove_redundant_lines();
 }
 

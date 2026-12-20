@@ -29,6 +29,7 @@ ShapeTree::TreeNode::TreeNode(std::unique_ptr<RegularTileShape> p_bounding_shape
 ShapeTree::InnerNode::InnerNode(std::unique_ptr<RegularTileShape> p_bounding_shape, InnerNode* p_parent)
     : TreeNode(std::move(p_bounding_shape), p_parent)
 {
+    node_kind = Kind::INNER;
 }
 
 // ============== ShapeTree::Leaf ==============
@@ -37,7 +38,7 @@ ShapeTree::Leaf::Leaf(Storable* p_object, int p_index, InnerNode* p_parent,
     std::unique_ptr<RegularTileShape> p_bounding_shape)
     : TreeNode(std::move(p_bounding_shape), p_parent), object(p_object), shape_index_in_object(p_index)
 {
-    is_leaf = true;
+    node_kind = Kind::LEAF;
 }
 
 int ShapeTree::Leaf::compare_to(const Leaf& p_other) const
@@ -85,6 +86,22 @@ void ShapeTree::insert(Storable& p_obj)
     p_obj.set_search_tree_entries(std::move(leaf_arr), *this);
 }
 
+bool ShapeTree::layer_mask_covers(const Leaf& p_leaf, std::uint64_t p_bit)
+{
+    if ((p_leaf.layer_mask & p_bit) == 0)
+    {
+        return false;
+    }
+    for (const InnerNode* node = p_leaf.parent; node != nullptr; node = node->parent)
+    {
+        if ((node->layer_mask & p_bit) == 0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 std::unique_ptr<ShapeTree::Leaf> ShapeTree::insert(Storable& p_object, int p_index)
 {
     const TileShape* object_shape = p_object.get_tree_shape(*this, p_index);
@@ -101,6 +118,7 @@ std::unique_ptr<ShapeTree::Leaf> ShapeTree::insert(Storable& p_object, int p_ind
     auto bounding_shape = std::make_unique<IntOctagon>(bounding);
     // Construct a new leaf and set it up.
     auto new_leaf = std::make_unique<Leaf>(&p_object, p_index, nullptr, std::move(bounding_shape));
+    new_leaf->layer_mask = p_object.leaf_layer_mask(p_index);
     this->insert(*new_leaf);
     return new_leaf;
 }
@@ -117,7 +135,7 @@ std::vector<ShapeTree::Leaf*> ShapeTree::to_array() const
     for (;;)
     {
         // go down from curr_node to the left most leaf
-        while (dynamic_cast<InnerNode*>(curr_node) != nullptr)
+        while (curr_node->as_inner() != nullptr)
         {
             curr_node = static_cast<InnerNode*>(curr_node)->first_child;
         }

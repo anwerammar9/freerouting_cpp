@@ -26,6 +26,7 @@ class ShapeSearchTree;
 class Trace : public Item
 {
 public:
+    Trace* as_trace() override { return this; }
     Trace(int p_layer, int p_half_width,
           const std::vector<int>& p_net_no_arr,
           int p_clearance_type, int p_id_no, int p_group_no,
@@ -64,7 +65,8 @@ public:
 
     ItemSet get_start_contacts() const;
     ItemSet get_end_contacts() const;
-    std::vector<Item*> get_normal_contacts() const override;
+    using Item::get_normal_contacts;
+    std::vector<Item*> calculate_normal_contacts() const override;
     bool is_selected_by_filter(const ItemSelectionFilter& p_filter) const override;
 
     // ---- Trace-specific overrides of Item virtuals ----

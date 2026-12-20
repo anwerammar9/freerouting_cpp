@@ -68,7 +68,7 @@ AutorouteAttemptResult AutorouteConnectionRouter::route(
         {
             for (board::Item* current_item : connected_set)
             {
-                if (dynamic_cast<board::ConductionArea*>(current_item) != nullptr)
+                if (item_cast<board::ConductionArea>(current_item) != nullptr)
                 {
                     return AutorouteAttemptResult(AutorouteAttemptState::CONNECTED_TO_PLANE);
                 }

@@ -229,7 +229,7 @@ bool SortedRoomNeighbours::insert_door_ok_impl(ObstacleExpansionRoom* p_room,
         return false;
     }
     board::Item* current_item = p_room->get_item();
-    if (auto* current_trace = dynamic_cast<board::PolylineTrace*>(current_item))
+    if (auto* current_trace = item_cast<board::PolylineTrace>(current_item))
     {
         int room_index = p_room->get_index_in_item();
         int line_count = current_trace->tile_shape_count();
@@ -274,8 +274,8 @@ bool SortedRoomNeighbours::insert_door_ok(ExpansionRoom* p_room1, ExpansionRoom*
     {
         return false;
     }
-    auto* obs_room1 = dynamic_cast<ObstacleExpansionRoom*>(p_room1);
-    auto* obs_room2 = dynamic_cast<ObstacleExpansionRoom*>(p_room2);
+    auto* obs_room1 = room_cast<ObstacleExpansionRoom>(p_room1);
+    auto* obs_room2 = room_cast<ObstacleExpansionRoom>(p_room2);
     if (obs_room1 != nullptr && obs_room2 != nullptr)
     {
         // insert only overlap_doors between items of the same net for
@@ -327,13 +327,13 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
     const fp::TileShape& room_simplex = p_room->get_shape_tile();
     CompleteExpansionRoom* completed_room = nullptr;
     std::unique_ptr<CompleteFreeSpaceExpansionRoom> owned_completed_room;
-    if (dynamic_cast<IncompleteFreeSpaceExpansionRoom*>(p_room) != nullptr)
+    if (room_cast<IncompleteFreeSpaceExpansionRoom>(p_room) != nullptr)
     {
         owned_completed_room = std::make_unique<CompleteFreeSpaceExpansionRoom>(
             p_room->get_layer(), p_room_id_no, room_simplex);
         completed_room = owned_completed_room.get();
     }
-    else if (auto* obstacle_room = dynamic_cast<ObstacleExpansionRoom*>(p_room))
+    else if (auto* obstacle_room = room_cast<ObstacleExpansionRoom>(p_room))
     {
         completed_room = obstacle_room;
     }
@@ -369,7 +369,7 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
     // Calculate the touching neighbour objects and sort them in counterclock
     // sense around the border of the room shape.
     const bool room_is_incomplete_free_space =
-        dynamic_cast<IncompleteFreeSpaceExpansionRoom*>(p_room) != nullptr;
+        room_cast<IncompleteFreeSpaceExpansionRoom>(p_room) != nullptr;
     for (const datastructures::ShapeTree::TreeEntry& current_entry : overlapping_objects)
     {
         auto* current_object = dynamic_cast<board::SearchTreeObject*>(current_entry.object);
@@ -399,8 +399,8 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
 
         if (dimension > 1)
         {
-            auto* obstacle_room = dynamic_cast<ObstacleExpansionRoom*>(completed_room);
-            auto* current_item = dynamic_cast<board::Item*>(current_object);
+            auto* obstacle_room = room_cast<ObstacleExpansionRoom>(completed_room);
+            auto* current_item = board::as_board_item(current_object);
             if (obstacle_room != nullptr && current_item != nullptr)
             {
                 // only Obstacle expansion room may have a 2-dim overlap
@@ -443,7 +443,7 @@ std::unique_ptr<SortedRoomNeighbours> SortedRoomNeighbours::calculate_neighbours
             {
                 neighbour_room = neighbour_expansion_room;
             }
-            else if (auto* current_item = dynamic_cast<board::Item*>(current_object))
+            else if (auto* current_item = board::as_board_item(current_object))
             {
                 if (current_item->is_routable())
                 {
@@ -630,9 +630,9 @@ CompleteExpansionRoom* SortedRoomNeighbours::calculate(ExpansionRoom* p_room, Au
     CompleteExpansionRoom* result = room_neighbours->get_completed_room();
     if (room_neighbours->get_sorted_neighbours().empty())
     {
-        if (dynamic_cast<ObstacleExpansionRoom*>(result) != nullptr)
+        if (room_cast<ObstacleExpansionRoom>(result) != nullptr)
         {
-            calculate_incomplete_rooms_with_empty_neighbours(dynamic_cast<ObstacleExpansionRoom*>(result),
+            calculate_incomplete_rooms_with_empty_neighbours(room_cast<ObstacleExpansionRoom>(result),
                 p_autoroute_engine);
         }
     }
@@ -646,7 +646,7 @@ CompleteExpansionRoom* SortedRoomNeighbours::calculate(ExpansionRoom* p_room, Au
         }
     }
 
-    if (auto* free_room = dynamic_cast<CompleteFreeSpaceExpansionRoom*>(result))
+    if (auto* free_room = room_cast<CompleteFreeSpaceExpansionRoom>(result))
     {
         // Port of the Java calculateTargetDoors(): the room becomes net
         // dependent if it overlaps with net dependent objects, and a target
@@ -667,7 +667,7 @@ CompleteExpansionRoom* SortedRoomNeighbours::calculate(ExpansionRoom* p_room, Au
 bool SortedRoomNeighbours::try_remove_edge(int p_net_no, board::ShapeSearchTree* p_autoroute_search_tree)
 {
     // Port of Java SortedRoomNeighbours.tryRemoveEdge().
-    auto* current_incomplete_room = dynamic_cast<IncompleteFreeSpaceExpansionRoom*>(from_room_);
+    auto* current_incomplete_room = room_cast<IncompleteFreeSpaceExpansionRoom>(from_room_);
     if (current_incomplete_room == nullptr)
     {
         // Only the shape of an incomplete free space room may be enlarged.
@@ -841,8 +841,8 @@ void SortedRoomNeighbours::calculate_new_incomplete_rooms(AutorouteEngine* p_aut
             for (;;)
             {
                 bool corner_cut_off = false;
-                auto* incomplete_room = dynamic_cast<IncompleteFreeSpaceExpansionRoom*>(from_room_);
-                auto* free_space_room = dynamic_cast<CompleteFreeSpaceExpansionRoom*>(completed_room_);
+                auto* incomplete_room = room_cast<IncompleteFreeSpaceExpansionRoom>(from_room_);
+                auto* free_space_room = room_cast<CompleteFreeSpaceExpansionRoom>(completed_room_);
                 if (incomplete_room != nullptr && free_space_room != nullptr)
                 {
                     if (current_touching_side_no == last_touching_side_no

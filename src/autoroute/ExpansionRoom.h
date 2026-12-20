@@ -11,6 +11,7 @@
 #include <optional>
 #include <vector>
 #include <set>
+#include <type_traits>
 
 namespace freerouting::geometry::planar {
 class TileShape;
@@ -27,11 +28,23 @@ namespace freerouting::autoroute {
 
 class AutorouteEngine;
 class ExpansionDoor;
+class ObstacleExpansionRoom;
+class IncompleteFreeSpaceExpansionRoom;
+class CompleteFreeSpaceExpansionRoom;
 
 class ExpansionRoom
 {
 public:
     virtual ~ExpansionRoom() = default;
+
+    /**
+     * This room as one of the concrete room classes, or nullptr: the result of a dynamic_cast
+     * to that class (a subclass inherits the override) for one virtual call. Java uses
+     * instanceof; for room_cast<T> below (C++ only).
+     */
+    virtual ObstacleExpansionRoom* as_obstacle_room() { return nullptr; }
+    virtual IncompleteFreeSpaceExpansionRoom* as_incomplete_free_space_room() { return nullptr; }
+    virtual CompleteFreeSpaceExpansionRoom* as_complete_free_space_room() { return nullptr; }
 
     virtual void add_door(ExpansionDoor* p_door) = 0;
     virtual std::vector<ExpansionDoor*> get_doors() const = 0;
@@ -88,6 +101,7 @@ protected:
 class CompleteFreeSpaceExpansionRoom : public CompleteExpansionRoom, public board::SearchTreeObject
 {
 public:
+    CompleteFreeSpaceExpansionRoom* as_complete_free_space_room() override { return this; }
     CompleteFreeSpaceExpansionRoom(int p_layer, int p_room_id, const geometry::planar::TileShape& p_shape);
     virtual ~CompleteFreeSpaceExpansionRoom() = default;
 
@@ -154,6 +168,7 @@ private:
 class ObstacleExpansionRoom : public CompleteExpansionRoom
 {
 public:
+    ObstacleExpansionRoom* as_obstacle_room() override { return this; }
     ObstacleExpansionRoom(board::Item* p_item, int p_index_in_item, int p_layer, const geometry::planar::IntBox& p_shape);
 
     /**
@@ -225,6 +240,7 @@ inline constexpr WholePlaneShapeTag kWholePlaneShape{};
 class IncompleteFreeSpaceExpansionRoom : public IncompleteExpansionRoom
 {
 public:
+    IncompleteFreeSpaceExpansionRoom* as_incomplete_free_space_room() override { return this; }
     IncompleteFreeSpaceExpansionRoom(ExpansionRoom* p_source_room, int p_layer, const geometry::planar::IntBox& p_shape);
 
     /**
@@ -405,6 +421,34 @@ inline ExpansionDoor* as_expansion_door(ExpandableObject* p_object)
         return nullptr;
     }
     return dynamic_cast<ExpansionDoor*>(p_object);
+}
+
+/**
+ * dynamic_cast<CompleteFreeSpaceExpansionRoom*>(p_object): the only search tree object that is a
+ * room, the only one whose is_free_space_room() is true (C++ only).
+ */
+inline CompleteFreeSpaceExpansionRoom* as_free_space_room(board::SearchTreeObject* p_object)
+{
+    return p_object != nullptr && p_object->is_free_space_room()
+        ? static_cast<CompleteFreeSpaceExpansionRoom*>(p_object)
+        : nullptr;
+}
+
+/** dynamic_cast<T*>(p_room) for the concrete room classes, through the as_..._room() virtuals. */
+template <class T>
+T* room_cast(ExpansionRoom* p_room)
+{
+    if (p_room == nullptr) return nullptr;
+    if constexpr (std::is_same_v<T, ObstacleExpansionRoom>) return p_room->as_obstacle_room();
+    else if constexpr (std::is_same_v<T, IncompleteFreeSpaceExpansionRoom>) return p_room->as_incomplete_free_space_room();
+    else if constexpr (std::is_same_v<T, CompleteFreeSpaceExpansionRoom>) return p_room->as_complete_free_space_room();
+    else static_assert(sizeof(T) == 0, "room_cast: not a concrete room class");
+}
+
+template <class T>
+const T* room_cast(const ExpansionRoom* p_room)
+{
+    return room_cast<T>(const_cast<ExpansionRoom*>(p_room));
 }
 
 } // namespace freerouting::autoroute

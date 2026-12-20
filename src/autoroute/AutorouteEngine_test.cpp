@@ -473,3 +473,39 @@ TEST(AutorouteEngineTest, ClearKeepsTheObstacleRoomsOfTheItemsUntilTheEngineIsDe
         EXPECT_EQ(rooms[static_cast<std::size_t>(i)]->get_index_in_item(), i);
     }
 }
+
+// room_cast<T> and as_free_space_room (C++ only) give the dynamic_cast result for each room class.
+TEST(AutorouteEngineTest, RoomCastMatchesDynamicCast)
+{
+    auto board = make_routing_board();
+    fr::autoroute::AutorouteEngine engine(board.get(), 1, true);
+    engine.set_net_no(1);
+    fr::board::ShapeSearchTree* tree = engine.get_autoroute_search_tree();
+    ASSERT_NE(tree, nullptr);
+    fr::board::PolylineTrace* trace =
+        insert_trace(board.get(), {fp::IntPoint(3000, 500), fp::IntPoint(3000, 2500)}, {1}, tree);
+    ASSERT_NE(trace, nullptr);
+
+    fr::autoroute::CompleteFreeSpaceExpansionRoom complete_room(0, 1, fp::IntBox(0, 0, 100, 100));
+    fr::autoroute::IncompleteFreeSpaceExpansionRoom incomplete_room(&complete_room, 0, fp::IntBox(0, 0, 50, 50));
+    fr::autoroute::ObstacleExpansionRoom obstacle_room(trace, 0, 0, fp::IntBox(2950, 500, 3050, 2500));
+    using fr::autoroute::room_cast;
+    for (fr::autoroute::ExpansionRoom* room :
+        std::vector<fr::autoroute::ExpansionRoom*>{&complete_room, &incomplete_room, &obstacle_room})
+    {
+        EXPECT_EQ(dynamic_cast<fr::autoroute::CompleteFreeSpaceExpansionRoom*>(room),
+            room_cast<fr::autoroute::CompleteFreeSpaceExpansionRoom>(room));
+        EXPECT_EQ(dynamic_cast<fr::autoroute::IncompleteFreeSpaceExpansionRoom*>(room),
+            room_cast<fr::autoroute::IncompleteFreeSpaceExpansionRoom>(room));
+        EXPECT_EQ(dynamic_cast<fr::autoroute::ObstacleExpansionRoom*>(room),
+            room_cast<fr::autoroute::ObstacleExpansionRoom>(room));
+        const fr::autoroute::ExpansionRoom* const_room = room;
+        EXPECT_EQ(dynamic_cast<const fr::autoroute::ObstacleExpansionRoom*>(const_room),
+            room_cast<fr::autoroute::ObstacleExpansionRoom>(const_room));
+    }
+    EXPECT_EQ(nullptr, room_cast<fr::autoroute::ObstacleExpansionRoom>(static_cast<fr::autoroute::ExpansionRoom*>(nullptr)));
+    fr::board::SearchTreeObject* tree_object = &complete_room;
+    EXPECT_EQ(&complete_room, fr::autoroute::as_free_space_room(tree_object));
+    EXPECT_EQ(nullptr, fr::autoroute::as_free_space_room(trace));
+    EXPECT_EQ(nullptr, fr::autoroute::as_free_space_room(nullptr));
+}

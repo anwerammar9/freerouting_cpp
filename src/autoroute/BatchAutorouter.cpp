@@ -319,7 +319,7 @@ std::vector<board::Item*> BatchAutorouter::get_autoroute_items_for_pass(
                     bool already_connected = false;
                     for (board::Item* ci : connected_set)
                     {
-                        if (dynamic_cast<board::ConductionArea*>(ci) != nullptr)
+                        if (item_cast<board::ConductionArea>(ci) != nullptr)
                         {
                             already_connected = true;
                             break;

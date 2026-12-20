@@ -18,11 +18,6 @@ namespace planar {
 
 // ============== IntPoint Implementation ==============
 
-IntPoint::IntPoint(int64_t p_x, int64_t p_y)
-    : x(p_x), y(p_y)
-{
-}
-
 bool IntPoint::equals(const Point& other) const
 {
     const IntPoint* other_int = dynamic_cast<const IntPoint*>(&other);
@@ -46,11 +41,6 @@ IntOctagon IntPoint::surrounding_octagon() const
 bool IntPoint::is_contained_in(const IntBox& p_box) const
 {
     return x >= p_box.ll.x && y >= p_box.ll.y && x <= p_box.ur.x && y <= p_box.ur.y;
-}
-
-FloatPoint IntPoint::to_float() const
-{
-    return FloatPoint(static_cast<double>(x), static_cast<double>(y));
 }
 
 std::string IntPoint::to_string() const

@@ -433,7 +433,7 @@ void HeadlessBoardManager::apply_post_load_processing()
                 add_unique(net_names, net->get_name());
             }
         }
-        if (const auto* pin = dynamic_cast<const board::Pin*>(p_item))
+        if (const auto* pin = item_cast<board::Pin>(p_item))
         {
             const board::Component* component =
                 board_->components() != nullptr ? board_->components()->get(pin->get_component_no()) : nullptr;
@@ -445,9 +445,9 @@ void HeadlessBoardManager::apply_post_load_processing()
         {
             // Java getClass().getSimpleName().
             std::string type_name = "Item";
-            if (dynamic_cast<const board::Via*>(p_item) != nullptr) type_name = "Via";
-            else if (dynamic_cast<const board::PolylineTrace*>(p_item) != nullptr) type_name = "PolylineTrace";
-            else if (dynamic_cast<const board::ConductionArea*>(p_item) != nullptr) type_name = "ConductionArea";
+            if (item_cast<board::Via>(p_item) != nullptr) type_name = "Via";
+            else if (item_cast<board::PolylineTrace>(p_item) != nullptr) type_name = "PolylineTrace";
+            else if (item_cast<board::ConductionArea>(p_item) != nullptr) type_name = "ConductionArea";
             else if (dynamic_cast<const board::BoardOutline*>(p_item) != nullptr) type_name = "BoardOutline";
             else if (dynamic_cast<const board::ObstacleArea*>(p_item) != nullptr) type_name = "ObstacleArea";
             add_unique(item_descriptors, type_name + "#" + std::to_string(p_item->get_id()));
@@ -488,7 +488,7 @@ std::string HeadlessBoardManager::validate_power_planes() const
     std::vector<board::ConductionArea*> conduction_areas;
     for (board::Item* item : board_->get_items())
     {
-        if (auto* area = dynamic_cast<board::ConductionArea*>(item))
+        if (auto* area = item_cast<board::ConductionArea>(item))
         {
             conduction_areas.push_back(area);
         }

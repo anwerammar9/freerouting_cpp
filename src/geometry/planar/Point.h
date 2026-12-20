@@ -90,7 +90,7 @@ public:
     int64_t y;
 
     IntPoint() : x(0), y(0) {}
-    IntPoint(int64_t p_x, int64_t p_y);
+    IntPoint(int64_t p_x, int64_t p_y) : x(p_x), y(p_y) {}
     IntPoint(const IntPoint& other) = default;
     IntPoint& operator=(const IntPoint&) = default;
     IntPoint& operator=(IntPoint&&) = default;
@@ -108,7 +108,7 @@ public:
     std::unique_ptr<Vector> difference_by(const Point& p_other) const override;
     Side side_of(const Line& p_line) const override;
     Side side_of(const IntPoint& p_1, const IntPoint& p_2) const;
-    FloatPoint to_float() const override;
+    FloatPoint to_float() const override; // inline, below FloatPoint
     std::unique_ptr<Point> perpendicular_projection(const Line& p_line) const override;
     int compare_x(const Point& p_other) const override;
     int compare_y(const Point& p_other) const override;
@@ -211,6 +211,11 @@ public:
 
     IntPoint round() const;
 };
+
+inline FloatPoint IntPoint::to_float() const
+{
+    return FloatPoint(static_cast<double>(x), static_cast<double>(y));
+}
 
 } // namespace planar
 } // namespace geometry

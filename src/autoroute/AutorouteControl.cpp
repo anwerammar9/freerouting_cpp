@@ -156,7 +156,7 @@ bool is_pure_smd_net(board::RoutingBoard* p_board, int p_net_no)
     }
     for (board::Item* item : net_items)
     {
-        auto* pin = dynamic_cast<board::Pin*>(item);
+        auto* pin = item_cast<board::Pin>(item);
         if (pin == nullptr || pin->first_layer() != pin->last_layer())
         {
             return false;

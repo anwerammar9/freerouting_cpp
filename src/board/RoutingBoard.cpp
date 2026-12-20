@@ -152,7 +152,7 @@ void RoutingBoard::combine_traces(int p_net_no)
             {
                 continue;
             }
-            auto* curr_trace = dynamic_cast<PolylineTrace*>(curr_item);
+            auto* curr_trace = item_cast<PolylineTrace>(curr_item);
             if (curr_trace == nullptr || !curr_trace->is_on_board())
             {
                 continue;
@@ -274,7 +274,7 @@ std::vector<Item*> RoutingBoard::get_connectable_items() const
     {
         // Java: currentItem instanceof Connectable (DrillItem, Trace, ConductionArea)
         if (item && (item->is_pin() || item->is_via() || item->is_trace()
-                        || dynamic_cast<const ConductionArea*>(item) != nullptr))
+                        || item_cast<ConductionArea>(item) != nullptr))
         {
             connectable.push_back(item);
         }
@@ -292,7 +292,7 @@ std::vector<Item*> RoutingBoard::get_connectable_items(int p_net_no) const
             continue;
         }
         // Java: currentItem instanceof Connectable (DrillItem, Trace, ConductionArea)
-        if (item->is_pin() || item->is_via() || item->is_trace() || dynamic_cast<const ConductionArea*>(item) != nullptr)
+        if (item->is_pin() || item->is_via() || item->is_trace() || item_cast<ConductionArea>(item) != nullptr)
         {
             connectable.push_back(item);
         }
@@ -305,7 +305,7 @@ std::vector<Pin*> RoutingBoard::get_pins() const
     std::vector<Pin*> result;
     for (auto* item : get_items())
     {
-        if (auto* pin = dynamic_cast<Pin*>(item))
+        if (auto* pin = item_cast<Pin>(item))
         {
             result.push_back(pin);
         }
@@ -319,7 +319,7 @@ std::vector<Pin*> RoutingBoard::get_smd_pins() const
     std::vector<Pin*> result;
     for (auto* item : get_items())
     {
-        auto* pin = dynamic_cast<Pin*>(item);
+        auto* pin = item_cast<Pin>(item);
         if (pin != nullptr && pin->first_layer() == pin->last_layer())
         {
             result.push_back(pin);
@@ -333,7 +333,7 @@ std::vector<Trace*> RoutingBoard::get_traces() const
     std::vector<Trace*> result;
     for (auto* item : get_items())
     {
-        if (auto* trace = dynamic_cast<Trace*>(item))
+        if (auto* trace = item_cast<Trace>(item))
         {
             result.push_back(trace);
         }
@@ -346,7 +346,7 @@ std::vector<Via*> RoutingBoard::get_vias() const
     std::vector<Via*> result;
     for (auto* item : get_items())
     {
-        if (auto* via = dynamic_cast<Via*>(item))
+        if (auto* via = item_cast<Via>(item))
         {
             result.push_back(via);
         }
@@ -478,7 +478,7 @@ bool RoutingBoard::reduce_nets_of_route_items()
             {
                 continue;
             }
-            if (dynamic_cast<Via*>(current_item) != nullptr)
+            if (item_cast<Via>(current_item) != nullptr)
             {
                 const std::vector<Item*> contacts = current_item->get_normal_contacts();
                 const std::vector<int> net_numbers = current_item->get_net_nos();
@@ -499,7 +499,7 @@ bool RoutingBoard::reduce_nets_of_route_items()
                     }
                 }
             }
-            else if (auto* current_trace = dynamic_cast<Trace*>(current_item))
+            else if (auto* current_trace = item_cast<Trace>(current_item))
             {
                 ItemSet contacts = current_trace->get_start_contacts();
                 for (int i = 0; i < 2; ++i)
@@ -511,7 +511,7 @@ bool RoutingBoard::reduce_nets_of_route_items()
                         bool pin_found = false;
                         for (Item* current_contact : contacts)
                         {
-                            if (dynamic_cast<Pin*>(current_contact) != nullptr)
+                            if (item_cast<Pin>(current_contact) != nullptr)
                             {
                                 pin_found = true;
                                 if (!current_contact->contains_net(current_net_number))
@@ -527,7 +527,7 @@ bool RoutingBoard::reduce_nets_of_route_items()
                             // At tie pins traces may have different nets.
                             for (Item* current_contact : contacts)
                             {
-                                if (dynamic_cast<Pin*>(current_contact) == nullptr
+                                if (item_cast<Pin>(current_contact) == nullptr
                                     && !current_contact->contains_net(current_net_number))
                                 {
                                     current_item->remove_from_net(current_net_number);
@@ -565,7 +565,7 @@ void RoutingBoard::change_plane_as_obstacle(bool p_value)
     for (const std::unique_ptr<Item>& curr_item_owner : items_)
     {
         Item* curr_item = curr_item_owner.get();
-        auto* curr_conduction_area = dynamic_cast<ConductionArea*>(curr_item);
+        auto* curr_conduction_area = item_cast<ConductionArea>(curr_item);
         if (curr_conduction_area == nullptr)
         {
             continue;
@@ -610,7 +610,7 @@ bool RoutingBoard::contains_trace_tails(const std::vector<Item*>& p_obstacles,
     // Traces with the excepted net numbers are ignored.
     for (const Item* curr_item : p_obstacles)
     {
-        const auto* curr_trace = dynamic_cast<const Trace*>(curr_item);
+        const auto* curr_trace = item_cast<Trace>(curr_item);
         if (curr_trace == nullptr)
         {
             continue;
@@ -634,7 +634,7 @@ Trace* RoutingBoard::get_trace_tail(const geometry::planar::Point& p_point, int 
         overlapping_objects(point_shape, p_layer);
     for (SearchTreeObject* curr_object : found_items)
     {
-        auto* curr_trace = dynamic_cast<Trace*>(curr_object);
+        auto* curr_trace = item_cast<Trace>(curr_object);
         if (curr_trace == nullptr || !curr_trace->nets_equal(p_net_no_arr))
         {
             continue;
@@ -737,7 +737,7 @@ bool RoutingBoard::remove_trace_tails(int p_net_no, Item::StopConnectionOption p
         {
             continue;
         }
-        if (dynamic_cast<const Via*>(current_item) != nullptr)
+        if (item_cast<Via>(current_item) != nullptr)
         {
             if (p_stop_option == Item::StopConnectionOption::VIA)
             {
@@ -794,12 +794,12 @@ std::unique_ptr<geometry::planar::TileShape> intersect_tiles(
     const geometry::planar::TileShape& p_a,
     const geometry::planar::TileShape& p_b)
 {
-    const auto* a_box = dynamic_cast<const geometry::planar::IntBox*>(&p_a);
-    const auto* b_box = dynamic_cast<const geometry::planar::IntBox*>(&p_b);
-    const auto* a_oct = dynamic_cast<const geometry::planar::IntOctagon*>(&p_a);
-    const auto* b_oct = dynamic_cast<const geometry::planar::IntOctagon*>(&p_b);
-    const auto* a_sim = dynamic_cast<const geometry::planar::Simplex*>(&p_a);
-    const auto* b_sim = dynamic_cast<const geometry::planar::Simplex*>(&p_b);
+    const auto* a_box = geometry::planar::tile_cast<geometry::planar::IntBox>(&p_a);
+    const auto* b_box = geometry::planar::tile_cast<geometry::planar::IntBox>(&p_b);
+    const auto* a_oct = geometry::planar::tile_cast<geometry::planar::IntOctagon>(&p_a);
+    const auto* b_oct = geometry::planar::tile_cast<geometry::planar::IntOctagon>(&p_b);
+    const auto* a_sim = geometry::planar::tile_cast<geometry::planar::Simplex>(&p_a);
+    const auto* b_sim = geometry::planar::tile_cast<geometry::planar::Simplex>(&p_b);
     if (a_box != nullptr && b_box != nullptr)
     {
         return std::make_unique<geometry::planar::IntBox>(a_box->intersection(*b_box));
@@ -900,7 +900,7 @@ double RoutingBoard::check_trace_segment(const geometry::planar::LineSegment& p_
                                                               p_cl_class_no);
     for (const auto& curr_entry : obstacle_entries)
     {
-        auto* curr_obstacle = dynamic_cast<Item*>(curr_entry.object);
+        auto* curr_obstacle = as_board_item(curr_entry.object);
         if (curr_obstacle == nullptr)
         {
             continue;
@@ -1030,7 +1030,7 @@ std::vector<PolylineTrace*> RoutingBoard::collect_net_polyline_traces(int p_net_
         {
             continue;
         }
-        auto* curr_trace = dynamic_cast<PolylineTrace*>(curr_item);
+        auto* curr_trace = item_cast<PolylineTrace>(curr_item);
         if (curr_trace != nullptr && curr_trace->is_on_board())
         {
             result.push_back(curr_trace);
@@ -1047,7 +1047,7 @@ bool RoutingBoard::normalize_all_traces()
     std::map<int, std::vector<PolylineTrace*>> traces_by_net;
     for (Item* curr_item : get_items())
     {
-        auto* curr_trace = dynamic_cast<PolylineTrace*>(curr_item);
+        auto* curr_trace = item_cast<PolylineTrace>(curr_item);
         if (curr_trace == nullptr || !curr_trace->is_on_board())
         {
             continue;
@@ -1432,7 +1432,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
     }
     if (picked_items.size() == 1)
     {
-        auto* current_picked_trace = dynamic_cast<Trace*>(*picked_items.begin());
+        auto* current_picked_trace = item_cast<Trace>(*picked_items.begin());
         if (current_picked_trace != nullptr && current_picked_trace->nets_equal(p_net_no_arr)
             && current_picked_trace->get_half_width() == p_half_width
             && current_picked_trace->get_clearance_class() == p_clearance_class_index)
@@ -1463,7 +1463,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
     }
     else
     {
-        const auto* combine_trace = dynamic_cast<const PolylineTrace*>(picked_trace);
+        const auto* combine_trace = item_cast<PolylineTrace>(picked_trace);
         std::unique_ptr<geometry::planar::Polyline> combined =
             combine_trace != nullptr ? new_polyline.combine(combine_trace->polyline()) : nullptr;
         if (combined == nullptr)
@@ -1588,7 +1588,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
             }
             else
             {
-                const auto* combine_trace = dynamic_cast<const PolylineTrace*>(picked_trace);
+                const auto* combine_trace = item_cast<PolylineTrace>(picked_trace);
                 std::unique_ptr<geometry::planar::Polyline> combined =
                     combine_trace != nullptr ? new_polyline.combine(combine_trace->polyline()) : nullptr;
                 if (combined == nullptr)
@@ -1706,7 +1706,7 @@ std::optional<geometry::planar::IntPoint> RoutingBoard::insert_forced_trace_poly
         new_trace = nullptr;
         if (!current_picked_items.empty())
         {
-            new_trace = dynamic_cast<PolylineTrace*>(*current_picked_items.begin());
+            new_trace = item_cast<PolylineTrace>(*current_picked_items.begin());
         }
     }
 
@@ -1780,7 +1780,7 @@ bool RoutingBoard::connect_to_trace(const geometry::planar::IntPoint& p_from_poi
                                     int p_clearance_class_index)
 {
     // Port of Java RoutingBoard.connectToTrace() at RoutingBoard.java:1128-1181.
-    auto* polyline_trace = dynamic_cast<PolylineTrace*>(p_to_trace);
+    auto* polyline_trace = item_cast<PolylineTrace>(p_to_trace);
     if (polyline_trace == nullptr)
     {
         return false; // not yet implemented
@@ -1923,7 +1923,7 @@ namespace {
 bool is_connectable_item(const Item* p_item)
 {
     return p_item->is_pin() || p_item->is_via() || p_item->is_trace()
-           || dynamic_cast<const ConductionArea*>(p_item) != nullptr;
+           || item_cast<ConductionArea>(p_item) != nullptr;
 }
 } // namespace
 
@@ -1932,7 +1932,7 @@ std::vector<ConductionArea*> RoutingBoard::get_conduction_areas() const
     std::vector<ConductionArea*> result;
     for (auto* item : get_items())
     {
-        if (auto* area = dynamic_cast<ConductionArea*>(item))
+        if (auto* area = item_cast<ConductionArea>(item))
         {
             result.push_back(area);
         }
@@ -1945,7 +1945,7 @@ double RoutingBoard::cumulative_trace_length() const
     double result = 0;
     for (auto* item : get_items())
     {
-        if (auto* trace = dynamic_cast<Trace*>(item))
+        if (auto* trace = item_cast<Trace>(item))
         {
             result += trace->get_length();
         }
@@ -1995,7 +1995,7 @@ std::vector<Pin*> RoutingBoard::get_component_pins(int p_component_no) const
     std::vector<Pin*> result;
     for (auto* item : get_items())
     {
-        auto* pin = dynamic_cast<Pin*>(item);
+        auto* pin = item_cast<Pin>(item);
         if (pin != nullptr && pin->get_component_no() == p_component_no)
         {
             result.push_back(pin);
@@ -2008,7 +2008,7 @@ Pin* RoutingBoard::get_pin(int p_component_no, int p_pin_no) const
 {
     for (auto* item : get_items())
     {
-        auto* pin = dynamic_cast<Pin*>(item);
+        auto* pin = item_cast<Pin>(item);
         if (pin != nullptr && pin->get_component_no() == p_component_no && pin->get_pin_no() == p_pin_no)
         {
             return pin;
@@ -2153,14 +2153,14 @@ Item* RoutingBoard::pick_nearest_routing_item(const geometry::planar::Point& p_l
     std::optional<ItemSet> ignore_set;
     for (SearchTreeObject* obj : found)
     {
-        auto* curr_item = dynamic_cast<Item*>(obj);
+        auto* curr_item = as_board_item(obj);
         if (curr_item == nullptr || !is_connectable_item(curr_item))
         {
             continue;
         }
         bool candidate_found = false;
         double curr_distance = 0;
-        if (auto* curr_trace = dynamic_cast<PolylineTrace*>(curr_item))
+        if (auto* curr_trace = item_cast<PolylineTrace>(curr_item))
         {
             if (p_layer < 0 || curr_trace->get_layer() == p_layer)
             {
@@ -2175,7 +2175,7 @@ Item* RoutingBoard::pick_nearest_routing_item(const geometry::planar::Point& p_l
                 }
             }
         }
-        else if (auto* curr_drill = dynamic_cast<DrillItem*>(curr_item))
+        else if (auto* curr_drill = item_cast<DrillItem>(curr_item))
         {
             if (p_layer < 0 || curr_drill->is_on_layer(p_layer))
             {
@@ -2186,7 +2186,7 @@ Item* RoutingBoard::pick_nearest_routing_item(const geometry::planar::Point& p_l
                 }
             }
         }
-        else if (auto* curr_area = dynamic_cast<ConductionArea*>(curr_item))
+        else if (auto* curr_area = item_cast<ConductionArea>(curr_item))
         {
             if ((p_layer < 0 || curr_area->get_layer() == p_layer) && nearest_item == nullptr)
             {

@@ -98,22 +98,22 @@ bool pin_is_escaped(board::Pin* p_pin, board::RoutingBoard* p_board)
     (void)p_board;
     for (board::Item* contact : p_pin->get_normal_contacts())
     {
-        if (dynamic_cast<board::Trace*>(contact) != nullptr)
+        if (item_cast<board::Trace>(contact) != nullptr)
         {
             return true;
         }
-        if (auto* via = dynamic_cast<board::Via*>(contact))
+        if (auto* via = item_cast<board::Via>(contact))
         {
             for (board::Item* via_contact : via->get_normal_contacts())
             {
-                if (dynamic_cast<board::Trace*>(via_contact) != nullptr
-                    || dynamic_cast<board::ConductionArea*>(via_contact) != nullptr)
+                if (item_cast<board::Trace>(via_contact) != nullptr
+                    || item_cast<board::ConductionArea>(via_contact) != nullptr)
                 {
                     return true;
                 }
             }
         }
-        else if (dynamic_cast<board::ConductionArea*>(contact) != nullptr)
+        else if (item_cast<board::ConductionArea>(contact) != nullptr)
         {
             return true;
         }
@@ -130,6 +130,12 @@ BoardStatistics::~BoardStatistics() {}
 BoardStatistics::BoardStatistics(board::RoutingBoard* board) : BoardStatistics(board, "") {}
 
 BoardStatistics::BoardStatistics(board::RoutingBoard* board, const std::string& unit) { init_from_board(board, unit); }
+
+BoardStatistics::BoardStatistics(board::RoutingBoard* board, const std::string& unit,
+    bool include_clearance_violations, bool include_connections)
+{
+    init_from_board(board, unit, include_clearance_violations, include_connections);
+}
 
 BoardStatistics::BoardStatistics(const std::string& data, FileFormat format)
 {
@@ -207,7 +213,8 @@ BoardStatistics::BoardStatistics(const std::string& data, FileFormat format)
     }
 }
 
-void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::string& unit) {
+void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::string& unit,
+    bool include_clearance_violations, bool include_connections) {
     if (board == nullptr) return;
 
     const auto bb = board->get_bounding_box();
@@ -265,17 +272,17 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
         board::Item* curr_item = board->get_item(i);
         if (curr_item == nullptr) continue;
         items_.totalCount++;
-        if (dynamic_cast<board::Trace*>(curr_item) != nullptr) {
+        if (item_cast<board::Trace>(curr_item) != nullptr) {
             items_.traceCount++;
-        } else if (dynamic_cast<board::Via*>(curr_item) != nullptr) {
+        } else if (item_cast<board::Via>(curr_item) != nullptr) {
             items_.viaCount++;
             items_.drillItemCount++;
-        } else if (dynamic_cast<board::ConductionArea*>(curr_item) != nullptr) {
+        } else if (item_cast<board::ConductionArea>(curr_item) != nullptr) {
             items_.conductionAreaCount++;
-        } else if (dynamic_cast<board::Pin*>(curr_item) != nullptr) {
+        } else if (item_cast<board::Pin>(curr_item) != nullptr) {
             items_.pinCount++;
             items_.drillItemCount++;
-        } else if (dynamic_cast<board::DrillItem*>(curr_item) != nullptr) {
+        } else if (item_cast<board::DrillItem>(curr_item) != nullptr) {
             items_.drillItemCount++;
         } else if (dynamic_cast<board::ComponentOutline*>(curr_item) != nullptr) {
             items_.componentOutlineCount++;
@@ -322,7 +329,7 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
     traces_.totalLengthMm = static_cast<float>(traces_.totalLength * board_unit_to_mm_factor);
 
     for (board::Trace* curr_trace : all_traces) {
-        if (auto* poly_trace = dynamic_cast<board::PolylineTrace*>(curr_trace)) {
+        if (auto* poly_trace = item_cast<board::PolylineTrace>(curr_trace)) {
             const auto& polyline = poly_trace->polyline();
             int cornerCount = polyline.corner_count();
             if (cornerCount > 1) {
@@ -361,10 +368,11 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
         }
     }
 
-    // Connections. Java: new DesignRulesChecker(board, null).calculateAllIncompletes(); maxConnections is
-    // the sum over the nets of (pins + conduction areas - 1). RatsNest.max_connections is the older
-    // "items - nets" count (564 vs Java's 147 on Issue034), which shifted every normalized router score.
-    {
+    // Connections. Java: only with includeConnections, then new DesignRulesChecker(board, null)
+    // .calculateAllIncompletes(); maxConnections is the sum over the nets of (pins + conduction areas - 1).
+    // RatsNest.max_connections is the older "items - nets" count (564 vs Java's 147 on Issue034), which
+    // shifted every normalized router score.
+    if (include_connections) {
         drc::DesignRulesChecker connection_drc(board, settings::DesignRulesCheckerSettings{});
         connection_drc.calculate_all_incompletes();
         connections_.maximumCount = connection_drc.max_connections;
@@ -377,7 +385,7 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
     bends_.fortyFiveDegreeCount = 0;
     bends_.otherAngleCount = 0;
     for (board::Trace* curr_trace : all_traces) {
-        if (auto* poly_trace = dynamic_cast<board::PolylineTrace*>(curr_trace)) {
+        if (auto* poly_trace = item_cast<board::PolylineTrace>(curr_trace)) {
             const auto& polyline = poly_trace->polyline();
             int cornerCount = polyline.corner_count();
             if (cornerCount >= 3) {
@@ -430,7 +438,7 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
     // Clearance violations (Java: DesignRulesChecker.getAllClearanceViolations over every item,
     // with the shortfall depths converted to micrometres). Java skips this block when the
     // statistics are created with includeClearanceViolations = false.
-    {
+    if (include_clearance_violations) {
         const board::Communication* communication = board->communication();
         const int resolution = communication != nullptr && communication->get_resolution() > 0
             ? communication->get_resolution()
@@ -465,6 +473,14 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
         clearanceViolations_.preExistingCount = board->pre_existing_clearance_violations_count;
         clearanceViolations_.routerIntroducedCount =
             std::max(0, clearanceViolations_.totalCount - board->pre_existing_clearance_violations_count);
+    } else {
+        clearanceViolations_.totalCount = 0;
+        clearanceViolations_.preExistingCount = 0;
+        clearanceViolations_.routerIntroducedCount = 0;
+        clearanceViolations_.totalViolationUm = 0.0;
+        clearanceViolations_.minViolationUm = 0.0;
+        clearanceViolations_.maxViolationUm = 0.0;
+        clearanceViolations_.avgViolationUm = 0.0;
     }
 
     // Difficulty. Mirrors Java BoardStatistics constructor: C = max(1, pins *

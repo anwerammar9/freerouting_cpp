@@ -715,12 +715,12 @@ bool Pin::is_obstacle(const Item* p_other) const
     {
         return true;
     }
-    if (dynamic_cast<const Trace*>(p_other) != nullptr)
+    if (item_cast<Trace>(p_other) != nullptr)
     {
         return false;
     }
     // Same-net vias must be allowed to contact SMD pins during fanout.
-    return !drill_allowed() || dynamic_cast<const Via*>(p_other) == nullptr;
+    return !drill_allowed() || item_cast<Via>(p_other) == nullptr;
 }
 
 bool Pin::is_selected_by_filter(const ItemSelectionFilter& p_filter) const

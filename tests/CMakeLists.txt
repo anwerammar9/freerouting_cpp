@@ -228,6 +228,7 @@ if(BUILD_TESTS)
         ${CMAKE_SOURCE_DIR}/src/board/ItemIsRoutable_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/Padstack_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/Via_test.cpp
+        ${CMAKE_SOURCE_DIR}/src/board/NormalContactsCache_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/PolylineTraceChange_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/PolylineTraceConnectionShape_test.cpp
         ${CMAKE_SOURCE_DIR}/src/board/ForcedPadAlgo_test.cpp
@@ -570,6 +571,19 @@ if(BUILD_TESTS)
     )
     gtest_discover_tests(TimeLimit_test)
 
+    add_executable(ContentEpoch_test
+        ${CMAKE_SOURCE_DIR}/src/datastructures/ContentEpoch_test.cpp
+    )
+    target_include_directories(ContentEpoch_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/include
+        ${CMAKE_SOURCE_DIR}/src
+    )
+    target_link_libraries(ContentEpoch_test PRIVATE
+        freerouting_datastructures
+        GTest::gtest_main
+    )
+    gtest_discover_tests(ContentEpoch_test)
+
     add_executable(MinAreaTree_test
         ${CMAKE_SOURCE_DIR}/src/datastructures/MinAreaTree_test.cpp
     )
@@ -704,20 +718,32 @@ if(BUILD_TESTS)
     # RUN_SERIAL: TraceTightener stops after 1000 ms per call, so CPU contention changes the routes.
     # Label `parity` so that builds that distort timing (sanitizers are 2-15x slower, T618) can leave the tests
     # out with `ctest -LE parity`; `slow` marks the ones above ~20 s (`ctest -L parity -LE slow` is the fast set).
-    function(add_parity_test p_board p_timeout)
+    function(add_ses_compare_test p_name p_board p_expected p_reference p_timeout)
         math(EXPR script_timeout "${p_timeout} - 10")
-        add_test(NAME Parity.${p_board}
+        add_test(NAME ${p_name}
             COMMAND ${CMAKE_COMMAND}
                     -DFREEROUTING=$<TARGET_FILE:freerouting>
                     -DDSN=${CMAKE_SOURCE_DIR}/tests/data/${p_board}.dsn
-                    -DEXPECTED=${CMAKE_SOURCE_DIR}/tests/data/expected/parity/${p_board}.java21.ses
-                    -DWORK_DIR=${CMAKE_BINARY_DIR}/parity/${p_board}
+                    -DEXPECTED=${CMAKE_SOURCE_DIR}/tests/data/expected/parity/${p_expected}
+                    -DREFERENCE=${p_reference}
+                    -DWORK_DIR=${CMAKE_BINARY_DIR}/parity/${p_name}
                     -DTIMEOUT=${script_timeout}
                     -P ${CMAKE_SOURCE_DIR}/tests/parity/compare_ses.cmake)
-        set_tests_properties(Parity.${p_board} PROPERTIES
+        set_tests_properties(${p_name} PROPERTIES
             LABELS "parity;${ARGN}"
             RUN_SERIAL TRUE
             TIMEOUT ${p_timeout})
+    endfunction()
+    function(add_parity_test p_board p_timeout)
+        add_ses_compare_test(Parity.${p_board} ${p_board} ${p_board}.java21.ses "java-2.1" ${p_timeout} ${ARGN})
+    endfunction()
+    # Regression tests: boards where the C++ route does not match Java 2.1 yet. The expected file is the C++'s
+    # own SES (<board>.cpp.ses, made by `tools/parity_regen.sh --cpp`), so the test catches any change to the route,
+    # e.g. a speed-up that is not route-neutral. Label `regression` besides `parity` (same timing sensitivity).
+    # When the board reaches Java parity, replace the test with add_parity_test and drop the .cpp.ses file.
+    function(add_regression_test p_board p_timeout)
+        add_ses_compare_test(Regression.${p_board} ${p_board} ${p_board}.cpp.ses "c++-baseline" ${p_timeout}
+                             regression ${ARGN})
     endfunction()
 
     # ---- DRC mode report vs the Java 2.1 report (T701): tests/data/expected/drc/<board>.java21.drc.json ----
@@ -744,4 +770,6 @@ if(BUILD_TESTS)
     add_parity_test(Issue026-J2_reference 120)
     add_parity_test(Issue155-CH376_MCP795_Module 120)
     add_parity_test(Issue034-Green14SegLED 300 slow)
+    # 4 layers; a regression test against the C++'s own SES until the merge of the T809 speed-ups with T610d/e (T624).
+    add_parity_test(Issue508-DAC2020_bm11 300 slow)
 endif()

@@ -35,7 +35,7 @@ bool item_is_connectable(const Item* p_item)
 {
     return p_item != nullptr
         && (p_item->is_trace() || p_item->is_via() || p_item->is_pin()
-            || dynamic_cast<const ConductionArea*>(p_item) != nullptr);
+            || item_cast<ConductionArea>(p_item) != nullptr);
 }
 
 } // namespace
@@ -67,7 +67,7 @@ autoroute::AutorouteAttemptResult RoutingBoard::autoroute(board::Item* p_item,
     {
         for (Item* current_item : route_start_set)
         {
-            if (dynamic_cast<ConductionArea*>(current_item) != nullptr)
+            if (item_cast<ConductionArea>(current_item) != nullptr)
             {
                 return autoroute::AutorouteAttemptResult(
                     autoroute::AutorouteAttemptState::CONNECTED_TO_PLANE,

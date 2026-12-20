@@ -206,6 +206,7 @@ void PolylineTrace::set_polyline_keeping_tree_entries(const geometry::planar::Po
     polyline_ = std::make_shared<geometry::planar::Polyline>(p_new_polyline);
     corner_points_.clear();
     set_bounding_box(polyline_->bounding_box().offset(get_half_width()));
+    content_changed();
 }
 
 void PolylineTrace::change(const std::shared_ptr<geometry::planar::Polyline>& p_new_polyline)
@@ -220,6 +221,7 @@ void PolylineTrace::change(const std::shared_ptr<geometry::planar::Polyline>& p_
         polyline_ = p_new_polyline;
         corner_points_.clear();
         set_bounding_box(polyline_->bounding_box().offset(get_half_width()));
+        content_changed();
         return;
     }
     BasicBoard* board = get_board();
@@ -282,6 +284,8 @@ void PolylineTrace::change(const std::shared_ptr<geometry::planar::Polyline>& p_
     polyline_ = p_new_polyline;
     corner_points_.clear();
     set_bounding_box(polyline_->bounding_box().offset(get_half_width()));
+    // change_entries renewed the tree epoch before the corners changed (normal contacts cache).
+    content_changed();
 
     std::unique_ptr<geometry::planar::IntOctagon> clip_shape;
     if (routing_board != nullptr && routing_board->changed_area() != nullptr)
@@ -403,7 +407,7 @@ Pin* first_contact_pin(const ItemSet& p_contacts)
 {
     for (Item* curr_contact : p_contacts)
     {
-        if (auto* pin = dynamic_cast<Pin*>(curr_contact))
+        if (auto* pin = item_cast<Pin>(curr_contact))
         {
             return pin;
         }
@@ -677,7 +681,7 @@ bool PolylineTrace::swap_connection_to_pin(bool p_at_start)
         return false;
     }
     Item* curr_contact = *contact_list.begin();
-    auto* contact_trace = dynamic_cast<PolylineTrace*>(curr_contact);
+    auto* contact_trace = item_cast<PolylineTrace>(curr_contact);
     if (!(curr_contact->get_fixed_state() == FixedState::SHOVE_FIXED && contact_trace != nullptr))
     {
         return false;
@@ -874,7 +878,7 @@ std::vector<PolylineTrace*> PolylineTrace::split(
                 return result;
             }
             ShapeSearchTree::TreeEntry found_entry = overlapping_entries[entry_idx];
-            auto* found_item = dynamic_cast<Item*>(found_entry.object);
+            auto* found_item = as_board_item(found_entry.object);
             if (found_item == nullptr)
             {
                 continue;
@@ -907,7 +911,7 @@ std::vector<PolylineTrace*> PolylineTrace::split(
             {
                 continue;
             }
-            if (auto* found_trace = dynamic_cast<PolylineTrace*>(found_item))
+            if (auto* found_trace = item_cast<PolylineTrace>(found_item))
             {
                 geometry::planar::LineSegment found_line_segment(*found_trace->polyline_,
                                                found_entry.shape_index_in_object + 1);
@@ -997,7 +1001,7 @@ std::vector<PolylineTrace*> PolylineTrace::split(
                     }
                 }
             }
-            else if (auto* curr_drill_item = dynamic_cast<DrillItem*>(found_item))
+            else if (auto* curr_drill_item = item_cast<DrillItem>(found_item))
             {
                 const geometry::planar::IntPoint split_point = curr_drill_item->get_center();
                 if (curr_line_segment.contains(split_point))
@@ -1017,7 +1021,7 @@ std::vector<PolylineTrace*> PolylineTrace::split(
             }
             else if (!is_user_fixed())
             {
-                if (auto* conduction = dynamic_cast<ConductionArea*>(found_item))
+                if (auto* conduction = item_cast<ConductionArea>(found_item))
                 {
                     (void)conduction;
                     bool ignore_areas = false;
@@ -1097,7 +1101,7 @@ bool PolylineTrace::combine_at_start(bool p_ignore_areas)
     {
         for (auto it = contacts.begin(); it != contacts.end();)
         {
-            if (dynamic_cast<ConductionArea*>(*it) != nullptr)
+            if (item_cast<ConductionArea>(*it) != nullptr)
             {
                 it = contacts.erase(it);
             }
@@ -1116,7 +1120,7 @@ bool PolylineTrace::combine_at_start(bool p_ignore_areas)
     bool reverse_order = false;
     for (Item* curr_ob : contacts)
     {
-        auto* trace = dynamic_cast<PolylineTrace*>(curr_ob);
+        auto* trace = item_cast<PolylineTrace>(curr_ob);
         if (trace == nullptr || trace->polyline_ == nullptr)
         {
             continue;
@@ -1251,7 +1255,7 @@ bool PolylineTrace::combine_at_end(bool p_ignore_areas)
     {
         for (auto it = contacts.begin(); it != contacts.end();)
         {
-            if (dynamic_cast<ConductionArea*>(*it) != nullptr)
+            if (item_cast<ConductionArea>(*it) != nullptr)
             {
                 it = contacts.erase(it);
             }
@@ -1270,7 +1274,7 @@ bool PolylineTrace::combine_at_end(bool p_ignore_areas)
     bool reverse_order = false;
     for (Item* curr_ob : contacts)
     {
-        auto* trace = dynamic_cast<PolylineTrace*>(curr_ob);
+        auto* trace = item_cast<PolylineTrace>(curr_ob);
         if (trace == nullptr || trace->polyline_ == nullptr)
         {
             continue;
@@ -1473,7 +1477,7 @@ bool PolylineTrace::split_inside_drill_pad_prohibited(
         {
             continue;
         }
-        if (auto* curr_pin = dynamic_cast<Pin*>(curr_item))
+        if (auto* curr_pin = item_cast<Pin>(curr_item))
         {
             if (curr_pin->get_center().equals(intersection.get()))
             {
@@ -1481,7 +1485,7 @@ bool PolylineTrace::split_inside_drill_pad_prohibited(
             }
             pad_found = true;
         }
-        else if (auto* curr_trace = dynamic_cast<Trace*>(curr_item))
+        else if (auto* curr_trace = item_cast<Trace>(curr_item))
         {
             if ((curr_trace != this
                  && curr_trace->first_corner().equals(intersection.get()))

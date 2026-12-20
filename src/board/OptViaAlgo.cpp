@@ -83,9 +83,9 @@ bool OptViaAlgo::opt_via_location(RoutingBoard* p_board,
             return false;
         }
         Item* curr_item = contacts[0];
-        if (curr_item->is_shove_fixed() || dynamic_cast<PolylineTrace*>(curr_item) == nullptr)
+        if (curr_item->is_shove_fixed() || item_cast<PolylineTrace>(curr_item) == nullptr)
         {
-            if (dynamic_cast<ConductionArea*>(curr_item) != nullptr)
+            if (item_cast<ConductionArea>(curr_item) != nullptr)
             {
                 is_plane_or_fanout_via = true;
             }
@@ -99,9 +99,9 @@ bool OptViaAlgo::opt_via_location(RoutingBoard* p_board,
             first_trace = static_cast<PolylineTrace*>(curr_item);
         }
         curr_item = contacts[1];
-        if (curr_item->is_shove_fixed() || dynamic_cast<PolylineTrace*>(curr_item) == nullptr)
+        if (curr_item->is_shove_fixed() || item_cast<PolylineTrace>(curr_item) == nullptr)
         {
-            if (dynamic_cast<ConductionArea*>(curr_item) != nullptr)
+            if (item_cast<ConductionArea>(curr_item) != nullptr)
             {
                 is_plane_or_fanout_via = true;
             }
@@ -214,7 +214,7 @@ bool OptViaAlgo::opt_via_location(RoutingBoard* p_board,
                                                        &trace_filter);
     for (Item* curr_item : picked_items)
     {
-        if (auto* trace = dynamic_cast<PolylineTrace*>(curr_item))
+        if (auto* trace = item_cast<PolylineTrace>(curr_item))
         {
             trace->pull_tight(true, p_trace_pull_tight_accuracy, nullptr);
         }
@@ -222,7 +222,7 @@ bool OptViaAlgo::opt_via_location(RoutingBoard* p_board,
     picked_items = p_board->pick_items(*new_location, second_trace->get_layer(), &trace_filter);
     for (Item* curr_item : picked_items)
     {
-        if (auto* trace = dynamic_cast<PolylineTrace*>(curr_item))
+        if (auto* trace = item_cast<PolylineTrace>(curr_item))
         {
             trace->pull_tight(true, p_trace_pull_tight_accuracy, nullptr);
         }
@@ -231,7 +231,7 @@ bool OptViaAlgo::opt_via_location(RoutingBoard* p_board,
     picked_items = p_board->pick_items(*new_location, first_trace->get_layer(), &via_filter);
     for (Item* curr_item : picked_items)
     {
-        if (auto* curr_via = dynamic_cast<Via*>(curr_item))
+        if (auto* curr_via = item_cast<Via>(curr_item))
         {
             opt_via_location(p_board, curr_via, p_trace_cost_arr, p_trace_pull_tight_accuracy,
                              p_max_recursion_depth - 1);
@@ -261,7 +261,7 @@ bool OptViaAlgo::opt_plane_or_fanout_via(RoutingBoard* p_board,
     PolylineTrace* contact_trace = nullptr;
     for (Item* curr_contact : contact_list)
     {
-        if (auto* area = dynamic_cast<ConductionArea*>(curr_contact))
+        if (auto* area = item_cast<ConductionArea>(curr_contact))
         {
             if (contact_plane != nullptr)
             {
@@ -269,7 +269,7 @@ bool OptViaAlgo::opt_plane_or_fanout_via(RoutingBoard* p_board,
             }
             contact_plane = area;
         }
-        else if (auto* trace = dynamic_cast<PolylineTrace*>(curr_contact))
+        else if (auto* trace = item_cast<PolylineTrace>(curr_contact))
         {
             if (curr_contact->is_shove_fixed() || contact_trace != nullptr)
             {
@@ -405,7 +405,7 @@ bool OptViaAlgo::opt_plane_or_fanout_via(RoutingBoard* p_board,
         p_board->pick_items(*new_via_location, contact_trace->get_layer(), &trace_filter);
     for (Item* curr_item : picked_items)
     {
-        if (auto* trace = dynamic_cast<PolylineTrace*>(curr_item))
+        if (auto* trace = item_cast<PolylineTrace>(curr_item))
         {
             trace->pull_tight(true, p_trace_pull_tight_accuracy, nullptr);
         }

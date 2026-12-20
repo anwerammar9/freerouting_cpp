@@ -131,8 +131,16 @@ public:
     void reuse_entries_after_cutout(PolylineTrace& p_from_trace, PolylineTrace& p_start_piece, PolylineTrace& p_end_piece);
 
     std::vector<Item*> find_nearby(const ::freerouting::geometry::planar::IntBox& p_box, int p_layer, int p_from_x, int p_from_y);
-    std::set<Leaf*, LeafLess> overlaps(const ::freerouting::geometry::planar::IntBox& p_box);
-    std::set<Leaf*, LeafLess> overlaps(const ::freerouting::geometry::planar::IntOctagon& p_oct);
+    LeafList overlaps(const ::freerouting::geometry::planar::IntBox& p_box);
+    LeafList overlaps(const ::freerouting::geometry::planar::IntOctagon& p_oct);
+
+    /**
+     * overlaps(p_oct) for callers that drop every leaf whose shape layer is not p_layer
+     * (p_layer < 0: all leaves): the layer masks prune the other layers' subtrees; the remaining
+     * leaves are the same and in the same order. C++ only (from fastroute); checked against the
+     * full search with FREEROUTING_VERIFY_CACHES=1.
+     */
+    LeafList overlaps_on_layer(const ::freerouting::geometry::planar::IntOctagon& p_oct, int p_layer);
 
     /**
      * Returns the clearance compensation value of p_clearance_class_no to the

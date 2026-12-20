@@ -125,7 +125,7 @@ bool Wiring::via_exists(const fp::IntPoint& p_location, const board::Padstack& p
     const int to_layer = p_padstack.get_to_layer();
     for (board::Item* current_item : p_board.pick_items(p_location, from_layer, &filter))
     {
-        const auto* current_via = dynamic_cast<const board::Via*>(current_item);
+        const auto* current_via = item_cast<board::Via>(current_item);
         if (current_via != nullptr && current_via->nets_equal(p_net_numbers) && current_via->get_center() == p_location
             && current_via->first_layer() == from_layer && current_via->last_layer() == to_layer)
         {
@@ -421,7 +421,7 @@ board::Item* Wiring::read_wire_scope(ReadScopeParameter& p_par)
 
 void Wiring::try_correct_net(board::Item* p_item)
 {
-    auto* current_trace = dynamic_cast<board::Trace*>(p_item);
+    auto* current_trace = item_cast<board::Trace>(p_item);
     if (current_trace == nullptr)
     {
         return;

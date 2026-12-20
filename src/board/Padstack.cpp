@@ -172,8 +172,8 @@ std::vector<std::unique_ptr<geometry::planar::Direction>> Padstack::get_trace_ex
     // in a ConvexTileShape adapter (01_MEMORY gotcha 35).
     const auto* tile_shape = dynamic_cast<const geometry::planar::ConvexTileShape*>(curr_shape);
     if (tile_shape == nullptr
-        || (dynamic_cast<const geometry::planar::IntBox*>(&tile_shape->tile()) == nullptr
-            && dynamic_cast<const geometry::planar::IntOctagon*>(&tile_shape->tile()) == nullptr))
+        || (geometry::planar::tile_cast<geometry::planar::IntBox>(&tile_shape->tile()) == nullptr
+            && geometry::planar::tile_cast<geometry::planar::IntOctagon>(&tile_shape->tile()) == nullptr))
     {
         return result;
     }

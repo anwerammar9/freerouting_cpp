@@ -1,5 +1,7 @@
 #pragma once
 
+#include <type_traits>
+
 #include <set>
 #include <vector>
 #include <memory>
@@ -30,6 +32,9 @@ class ItemSelectionFilter;
 class Via;
 class Pin;
 class PolylineTrace;
+class Trace;
+class DrillItem;
+class ConductionArea;
 
 class Item : public SearchTreeObject
 {
@@ -74,6 +79,18 @@ public:
     virtual bool is_pin() const { return false; }
 
     /**
+     * This item as one of these classes, or nullptr: the result of a dynamic_cast to that class
+     * (a subclass inherits the override) for one virtual call. Java uses instanceof; for
+     * item_cast<T> below (C++ only).
+     */
+    virtual Trace* as_trace() { return nullptr; }
+    virtual PolylineTrace* as_polyline_trace() { return nullptr; }
+    virtual DrillItem* as_drill_item() { return nullptr; }
+    virtual Via* as_via() { return nullptr; }
+    virtual Pin* as_pin() { return nullptr; }
+    virtual ConductionArea* as_conduction_area() { return nullptr; }
+
+    /**
      * Returns an owned copy of this item with the given id.
      * Port of Java Item.copy(int). Returns nullptr for item types without a copy implementation.
      */
@@ -93,7 +110,19 @@ public:
     std::shared_ptr<autoroute::ItemAutorouteInfo> get_autoroute_info_pur() const { return autoroute_info_; }
     /** Clears the data allocated for the autoroute algorithm. Mirrors Java Item.clearAutorouteInfo(). */
     void clear_autoroute_info() { autoroute_info_.reset(); }
-    virtual std::vector<Item*> get_normal_contacts() const;
+    /**
+     * Java Item.getNormalContacts(): the result of calculate_normal_contacts(), memoized per
+     * board content for items on the board (C++ only, see board/NormalContactsCache.h). The
+     * contacts depend only on the item entries of the default search tree and on item
+     * properties, whose changes renew the epochs that key the cache.
+     */
+    std::vector<Item*> get_normal_contacts() const;
+
+    /**
+     * The uncached normal contacts, in Java TreeSet order (descending id). Overridden by the
+     * connectable items (Trace, DrillItem, ConductionArea); empty otherwise.
+     */
+    virtual std::vector<Item*> calculate_normal_contacts() const;
 
     /**
      * Returns all connectable items with a direct contact to this item. The
@@ -262,6 +291,7 @@ public:
     const ::freerouting::geometry::planar::TileShape* get_tree_shape(const datastructures::ShapeTree& p_tree, int p_index) const override;
     void set_search_tree_entries(std::vector<std::unique_ptr<datastructures::ShapeTree::Leaf>> p_entries, datastructures::ShapeTree& p_tree) override;
     int compare_to(const datastructures::ShapeTree::Storable& p_other) const override;
+    bool is_board_item() const override { return true; }
 
     /**
      * Returns the tree entries of this item in p_tree as raw pointers.
@@ -300,6 +330,12 @@ public:
     std::string simple_class_name() const;
 
 protected:
+    /**
+     * Renews the board's item content epoch (BasicBoard::get_item_content_epoch); called by every
+     * in-place change of a property that normal contacts depend on.
+     */
+    void content_changed() const;
+
     Item(const std::vector<int>& p_net_nos, int p_clearance_class, int p_id_no,
          int p_component_no, FixedState p_fixed_state, BasicBoard* p_board);
 
@@ -340,6 +376,50 @@ inline bool ItemIdDescending::operator()(const Item* p_a, const Item* p_b) const
         return p_a == nullptr && p_b != nullptr;
     }
     return p_a->get_id() > p_b->get_id();
+}
+
+/** as_board_item(p_object) through the Storable::is_board_item virtual (C++ only). */
+inline Item* as_board_item(datastructures::ShapeTree::Storable* p_object)
+{
+    return p_object != nullptr && p_object->is_board_item() ? static_cast<Item*>(p_object) : nullptr;
+}
+
+inline const Item* as_board_item(const datastructures::ShapeTree::Storable* p_object)
+{
+    return p_object != nullptr && p_object->is_board_item() ? static_cast<const Item*>(p_object) : nullptr;
+}
+
+/** dynamic_cast<T*>(p_item) for Trace, PolylineTrace, DrillItem, Via, Pin, ConductionArea. */
+template <class T>
+T* item_cast(Item* p_item)
+{
+    if (p_item == nullptr) return nullptr;
+    if constexpr (std::is_same_v<T, Trace>) return p_item->as_trace();
+    else if constexpr (std::is_same_v<T, PolylineTrace>) return p_item->as_polyline_trace();
+    else if constexpr (std::is_same_v<T, DrillItem>) return p_item->as_drill_item();
+    else if constexpr (std::is_same_v<T, Via>) return p_item->as_via();
+    else if constexpr (std::is_same_v<T, Pin>) return p_item->as_pin();
+    else if constexpr (std::is_same_v<T, ConductionArea>) return p_item->as_conduction_area();
+    else static_assert(sizeof(T) == 0, "item_cast: no as_... accessor for this class");
+}
+
+template <class T>
+const T* item_cast(const Item* p_item)
+{
+    return item_cast<T>(const_cast<Item*>(p_item));
+}
+
+/** item_cast<T> of a search tree object: nullptr unless it is a board item of class T. */
+template <class T>
+T* item_cast(datastructures::ShapeTree::Storable* p_object)
+{
+    return item_cast<T>(as_board_item(p_object));
+}
+
+template <class T>
+const T* item_cast(const datastructures::ShapeTree::Storable* p_object)
+{
+    return item_cast<T>(as_board_item(p_object));
 }
 
 } // namespace freerouting::board

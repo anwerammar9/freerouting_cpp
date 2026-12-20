@@ -287,7 +287,7 @@ std::optional<fp::FloatPoint> snapped_endpoint(const board::PolylineTrace& p_wir
     const int layer = p_wire.get_layer();
     for (const board::Item* contact : contacts)
     {
-        const auto* drill = dynamic_cast<const board::DrillItem*>(contact);
+        const auto* drill = item_cast<board::DrillItem>(contact);
         if (drill == nullptr)
         {
             continue;
@@ -426,9 +426,9 @@ void write_net(int p_net_no, const board::RoutingBoard& p_board, const Identifie
         {
             continue;
         }
-        const auto* wire = dynamic_cast<const board::PolylineTrace*>(curr_item);
-        const auto* via = dynamic_cast<const board::Via*>(curr_item);
-        const auto* conduction_area = dynamic_cast<const board::ConductionArea*>(curr_item);
+        const auto* wire = item_cast<board::PolylineTrace>(curr_item);
+        const auto* via = item_cast<board::Via>(curr_item);
+        const auto* conduction_area = item_cast<board::ConductionArea>(curr_item);
         const bool is_conduction_area = conduction_area != nullptr
             && p_board.get_layer_structure().get_layer(curr_item->first_layer())->is_signal;
         if (!header_written && (wire != nullptr || via != nullptr || is_conduction_area))

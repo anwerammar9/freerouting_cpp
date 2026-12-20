@@ -31,7 +31,7 @@ std::string describe_item(board::Item* item, board::RoutingBoard* board)
 {
     if (item == nullptr) return "(unknown)";
 
-    auto* pin = dynamic_cast<board::Pin*>(item);
+    auto* pin = item_cast<board::Pin>(item);
     if (pin != nullptr && board != nullptr)
     {
         try

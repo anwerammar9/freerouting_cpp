@@ -1,5 +1,9 @@
 #pragma once
 
+#include "datastructures/ContentEpoch.h"
+
+#include <cstdint>
+
 /**
  * Port of the Java ShapeTree (src/datastructures/ShapeTree.java).
  * Abstract binary search tree for shapes in the plane. The shapes are stored
@@ -24,6 +28,15 @@ namespace datastructures {
 class ShapeTree
 {
 public:
+    /** Layer mask with every bit set (see TreeNode::layer_mask). */
+    static constexpr std::uint64_t ALL_LAYERS = ~std::uint64_t{0};
+
+    /** The mask bit of p_layer; all bits for layers outside 0..63 (never pruned). */
+    static constexpr std::uint64_t layer_bit(int p_layer)
+    {
+        return p_layer >= 0 && p_layer < 64 ? std::uint64_t{1} << p_layer : ALL_LAYERS;
+    }
+
     class Leaf;
     class TreeNode;
     class InnerNode;
@@ -59,6 +72,23 @@ public:
          * stored objects. Port of the Java Comparable<Object> compareTo.
          */
         virtual int compare_to(const Storable& p_other) const = 0;
+
+        /**
+         * True for board items (board::Item overrides it), so Item::compare_to - called for
+         * every leaf comparison of the search trees - needs no dynamic_cast. C++ only.
+         */
+        virtual bool is_board_item() const { return false; }
+
+        /**
+         * Layer mask stored with the leaf of shape p_index (see TreeNode::layer_mask): must contain
+         * the bit of every layer the shape can have while the leaf is in the tree. Default: all
+         * layers, never pruned. C++ only.
+         */
+        virtual std::uint64_t leaf_layer_mask(int p_index) const
+        {
+            (void)p_index;
+            return ALL_LAYERS;
+        }
     };
 
     /**
@@ -89,8 +119,22 @@ public:
         std::unique_ptr<geometry::planar::RegularTileShape> bounding_shape;
         InnerNode* parent = nullptr;
 
-        /** True for a Leaf (Java `instanceof Leaf`), without a dynamic_cast on the search paths (T610b). */
-        bool is_leaf = false;
+        /**
+         * C++ only (from fastroute, min_area_tree.rs): leaf - Storable::leaf_layer_mask of its
+         * shape; inner node - the union of the masks of its children. A query that drops every
+         * leaf not on layer L skips the subtrees whose mask misses layer_bit(L).
+         */
+        std::uint64_t layer_mask = ALL_LAYERS;
+
+        /** C++ only: the node class, so the tree walks need no dynamic_cast (see TileKind). */
+        enum class Kind : unsigned char { BASE, INNER, LEAF };
+        Kind node_kind = Kind::BASE;
+
+        /** dynamic_cast<Leaf*>(this) */
+        Leaf* as_leaf();
+        const Leaf* as_leaf() const;
+        /** dynamic_cast<InnerNode*>(this) */
+        InnerNode* as_inner();
     };
 
     /**
@@ -186,6 +230,20 @@ public:
     }
 
     /**
+     * Content epoch of the board item entries (see datastructures/ContentEpoch.h): renewed by
+     * every insertion or removal of a leaf whose object is a board item, so equal values mean
+     * unchanged item entries. Leaves of other objects (autoroute rooms) do not renew it.
+     * C++ only; keys the normal contacts cache (board/NormalContactsCache.h).
+     */
+    std::uint64_t get_item_epoch() const { return item_epoch_; }
+
+    /**
+     * True if p_leaf and all its ancestors have p_bit in their layer mask, so no query with that
+     * bit prunes it (FREEROUTING_VERIFY_CACHES checks).
+     */
+    static bool layer_mask_covers(const Leaf& p_leaf, std::uint64_t p_bit);
+
+    /**
      * Outputs some statistic information about the tree.
      */
     void statistics(const std::string& p_message);
@@ -228,12 +286,38 @@ protected:
      */
     int leaf_count = 0;
 
+    /** Renews the item entry epoch if p_leaf stores a board item (see get_item_epoch). */
+    void item_entries_changed(const Leaf& p_leaf)
+    {
+        if (p_leaf.object != nullptr && p_leaf.object->is_board_item())
+        {
+            item_epoch_ = next_content_epoch();
+        }
+    }
+
 private:
+    std::uint64_t item_epoch_ = next_content_epoch();
+
     /**
      * Ownership of all inner nodes created by this tree.
      */
     std::list<std::unique_ptr<TreeNode>> all_nodes_;
 };
+
+inline ShapeTree::Leaf* ShapeTree::TreeNode::as_leaf()
+{
+    return node_kind == Kind::LEAF ? static_cast<Leaf*>(this) : nullptr;
+}
+
+inline const ShapeTree::Leaf* ShapeTree::TreeNode::as_leaf() const
+{
+    return node_kind == Kind::LEAF ? static_cast<const Leaf*>(this) : nullptr;
+}
+
+inline ShapeTree::InnerNode* ShapeTree::TreeNode::as_inner()
+{
+    return node_kind == Kind::INNER ? static_cast<InnerNode*>(this) : nullptr;
+}
 
 } // namespace datastructures
 } // namespace freerouting

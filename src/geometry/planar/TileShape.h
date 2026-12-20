@@ -28,10 +28,29 @@ class ShapeBoundingDirections;
  * port because the concrete classes disagree on return types; they are
  * implemented per-class on the concrete types.
  */
+/**
+ * The concrete tile shape classes, for tile_cast (C++ only). Java dispatches on the operand type
+ * with instanceof or double dispatch; dynamic_cast in the innermost search tree and geometry
+ * loops cost about 30 % of the routing time, a virtual kind and a static_cast do the same.
+ */
+enum class TileKind : unsigned char
+{
+    OTHER,
+    SIMPLEX,
+    INT_BOX,
+    INT_OCTAGON
+};
+
 class TileShape
 {
 public:
     virtual ~TileShape() = default;
+
+    /**
+     * The concrete class of this shape: Simplex, IntBox and IntOctagon are final. A field set by
+     * the constructor, not a virtual, so that tile_cast costs a load and a compare.
+     */
+    TileKind tile_kind() const { return kind_; }
 
     // ---- geometric queries -------------------------------------------------
 
@@ -126,7 +145,9 @@ public:
     int intersecting_border_line_no(const Point& p_from_point,
                                      const Direction& p_direction) const;
     bool contains_on_border(const IntPoint& p_point) const;
-    double area() const;
+    // virtual like Java: IntOctagon and IntBox override it with a closed formula (same value: the
+    // corner products are exact in double for board coordinates).
+    virtual double area() const;
     double distance(const FloatPoint& p_point) const;
     double border_distance(const FloatPoint& p_point) const;
     double smallest_radius() const;
@@ -361,7 +382,32 @@ public:
 private:
     /** Dispatches p_shape.cutout_from(this) on the concrete types (Java double dispatch). */
     std::vector<std::unique_ptr<TileShape>> cutout_pieces(const TileShape& p_shape) const;
+
+protected:
+    TileShape() = default;
+    explicit TileShape(TileKind p_kind) : kind_(p_kind) {}
+    TileShape(const TileShape&) = default;
+    TileShape& operator=(const TileShape&) = default;
+
+private:
+    TileKind kind_ = TileKind::OTHER;
 };
+
+/**
+ * dynamic_cast<const T*>(p_shape) for the final tile shape classes T (Simplex, IntBox,
+ * IntOctagon): nullptr unless p_shape is a T.
+ */
+template <class T>
+inline const T* tile_cast(const TileShape* p_shape)
+{
+    return p_shape != nullptr && p_shape->tile_kind() == T::KIND ? static_cast<const T*>(p_shape) : nullptr;
+}
+
+template <class T>
+inline T* tile_cast(TileShape* p_shape)
+{
+    return p_shape != nullptr && p_shape->tile_kind() == T::KIND ? static_cast<T*>(p_shape) : nullptr;
+}
 
 } // namespace planar
 } // namespace geometry

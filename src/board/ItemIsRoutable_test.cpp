@@ -3,6 +3,7 @@
 // component package on every call, the C++ DrillItem caches it).
 
 #include "board/BoardLibrary.h"
+#include "board/ConductionArea.h"
 #include "board/Component.h"
 #include "board/Layer.h"
 #include "board/ObstacleArea.h"
@@ -178,6 +179,56 @@ TEST(ItemIsRoutableTest, ADeepCopiedBoardKeepsThePinTreeShapes)
         copied_pin->get_tree_shape(*copy->search_tree_manager().get_default_tree(), 0);
     ASSERT_NE(nullptr, tree_shape);
     EXPECT_FALSE(tree_shape->is_empty());
+}
+
+// item_cast<T> and as_board_item (C++ only) give the dynamic_cast result for each item class.
+template <class T>
+void expect_item_cast_matches_dynamic_cast(Item* p_item)
+{
+    EXPECT_EQ(dynamic_cast<T*>(p_item), item_cast<T>(p_item));
+    const Item* const_item = p_item;
+    EXPECT_EQ(dynamic_cast<const T*>(const_item), item_cast<T>(const_item));
+    datastructures::ShapeTree::Storable* storable = p_item;
+    EXPECT_EQ(dynamic_cast<T*>(storable), item_cast<T>(storable));
+}
+
+void expect_item_casts_match_dynamic_cast(Item* p_item)
+{
+    expect_item_cast_matches_dynamic_cast<Trace>(p_item);
+    expect_item_cast_matches_dynamic_cast<PolylineTrace>(p_item);
+    expect_item_cast_matches_dynamic_cast<DrillItem>(p_item);
+    expect_item_cast_matches_dynamic_cast<Via>(p_item);
+    expect_item_cast_matches_dynamic_cast<Pin>(p_item);
+    expect_item_cast_matches_dynamic_cast<ConductionArea>(p_item);
+    datastructures::ShapeTree::Storable* storable = p_item;
+    EXPECT_EQ(p_item, as_board_item(storable));
+}
+
+TEST(ItemCastTest, ItemCastMatchesDynamicCast)
+{
+    auto board = make_board();
+    Padstack* padstack = add_padstack(*board, "via");
+    Via* via = board->insert_via(padstack, IntPoint(3000, 3000), { 1 }, 1, FixedState::NOT_FIXED, true);
+    Pin* pin = insert_pin(*board, add_padstack(*board, "smd"), IntPoint(1000, 1000));
+    Trace* trace = insert_trace(*board, IntPoint(5000, 5000), IntPoint(8000, 5000), { 1 }, FixedState::NOT_FIXED);
+    std::shared_ptr<geometry::planar::Area> area = std::make_shared<geometry::planar::PolygonArea>(
+        std::vector<IntPoint>{ IntPoint(0, 0), IntPoint(1000, 0), IntPoint(1000, 1000), IntPoint(0, 1000) });
+    ObstacleArea* obstacle = board->insert_obstacle(area, 0, 1, FixedState::NOT_FIXED);
+    ASSERT_NE(nullptr, via);
+    ASSERT_NE(nullptr, pin);
+    ASSERT_NE(nullptr, trace);
+    ASSERT_NE(nullptr, obstacle);
+
+    EXPECT_EQ(via, item_cast<Via>(static_cast<Item*>(via)));
+    EXPECT_EQ(pin, item_cast<Pin>(static_cast<Item*>(pin)));
+    EXPECT_NE(nullptr, item_cast<PolylineTrace>(static_cast<Item*>(trace)));
+    EXPECT_EQ(nullptr, item_cast<Trace>(static_cast<Item*>(obstacle)));
+    for (Item* item : std::vector<Item*>{ via, pin, trace, obstacle })
+    {
+        expect_item_casts_match_dynamic_cast(item);
+    }
+    EXPECT_EQ(nullptr, item_cast<Via>(static_cast<Item*>(nullptr)));
+    EXPECT_EQ(nullptr, as_board_item(static_cast<datastructures::ShapeTree::Storable*>(nullptr)));
 }
 
 } // namespace

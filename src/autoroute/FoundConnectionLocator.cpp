@@ -390,7 +390,7 @@ std::vector<FoundConnectionLocator::BacktrackElement> FoundConnectionLocator::ba
         {
             for (CompleteExpansionRoom* tmp_room : current_drill->room_arr)
             {
-                if (auto* room = dynamic_cast<ObstacleExpansionRoom*>(tmp_room))
+                if (auto* room = room_cast<ObstacleExpansionRoom>(tmp_room))
                 {
                     if (p_ripped_item_list != nullptr)
                     {
@@ -450,7 +450,7 @@ std::vector<FoundConnectionLocator::BacktrackElement> FoundConnectionLocator::ba
         if (debug_backtrack)
         {
             int obstacle_id = -1;
-            if (auto* obst = dynamic_cast<ObstacleExpansionRoom*>(current_next_room))
+            if (auto* obst = room_cast<ObstacleExpansionRoom>(current_next_room))
             {
                 obstacle_id = obst->get_item() != nullptr ? obst->get_item()->get_id() : -1;
             }
@@ -464,7 +464,7 @@ std::vector<FoundConnectionLocator::BacktrackElement> FoundConnectionLocator::ba
         }
         if (current_maze_search_element->room_ripped)
         {
-            if (auto* room = dynamic_cast<ObstacleExpansionRoom*>(current_next_room))
+            if (auto* room = room_cast<ObstacleExpansionRoom>(current_next_room))
             {
                 if (p_ripped_item_list != nullptr)
                 {
@@ -527,7 +527,7 @@ bool FoundConnectionLocator::is_connectable(const board::Item* p_item)
         return false;
     }
     return p_item->is_trace() || p_item->is_via() || p_item->is_pin()
-        || dynamic_cast<const board::ConductionArea*>(p_item) != nullptr;
+        || item_cast<board::ConductionArea>(p_item) != nullptr;
 }
 
 double FoundConnectionLocator::compensated_trace_half_width(int p_layer) const

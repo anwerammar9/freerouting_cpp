@@ -29,7 +29,7 @@ double get_trace_length(board::RoutingBoard* p_board, int p_net_no)
     double cumulative_trace_length = 0;
     for (board::Item* curr_item : p_board->get_connectable_items(p_net_no))
     {
-        if (auto* trace = dynamic_cast<board::Trace*>(curr_item))
+        if (auto* trace = item_cast<board::Trace>(curr_item))
         {
             cumulative_trace_length += trace->get_length();
         }
@@ -123,7 +123,7 @@ NetIncompletes::NetIncompletes(int p_net_no, const std::vector<board::Item*>& p_
         // Except for DrillItems (pins/vias) - unrouted pins legitimately have
         // no contacts and SHOULD appear in the ratsnest. Except for
         // ConductionArea which acts as a connection medium.
-        if (!dynamic_cast<board::ConductionArea*>(item) && !dynamic_cast<board::DrillItem*>(item)
+        if (!item_cast<board::ConductionArea>(item) && !item_cast<board::DrillItem>(item)
             && item->get_normal_contacts().empty())
         {
             continue;

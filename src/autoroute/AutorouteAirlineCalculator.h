@@ -60,7 +60,7 @@ public:
         for (const auto& item_a : from_items)
         {
             const board::Item* current_from_item = detail::to_item_pointer(item_a);
-            const auto* drill_from = dynamic_cast<const board::DrillItem*>(current_from_item);
+            const auto* drill_from = item_cast<board::DrillItem>(current_from_item);
             if (!drill_from)
             {
                 continue;
@@ -70,7 +70,7 @@ public:
             for (const auto& item_b : to_items)
             {
                 const board::Item* current_to_item = detail::to_item_pointer(item_b);
-                const auto* drill_to = dynamic_cast<const board::DrillItem*>(current_to_item);
+                const auto* drill_to = item_cast<board::DrillItem>(current_to_item);
                 if (!drill_to)
                 {
                     continue;

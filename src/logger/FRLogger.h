@@ -59,6 +59,12 @@ public:
     double trace_exit(std::string_view perf_id);
 
     bool is_enabled() const;
+    /** True when trace() would write: lets hot code skip building the message (FR_TRACE). */
+    bool trace_enabled() const
+    {
+        return enabled_.load(std::memory_order_relaxed)
+            && log_level_.load(std::memory_order_relaxed) <= LogLevel::Trace;
+    }
     LogLevel current_level() const;
 
     /** True when a trace() message would be written (logging on and level TRACE). Cheap: two relaxed loads. */
@@ -114,6 +120,15 @@ private:
 #define FR_LOG_INFO(msg) freerouting::logger::FRLogger::instance().info(msg)
 #define FR_LOG_WARN(msg) freerouting::logger::FRLogger::instance().warn(msg)
 #define FR_LOG_ERROR(msg) freerouting::logger::FRLogger::instance().error(msg)
+
+// trace(...) whose arguments (usually a concatenated message) are only evaluated when trace
+// output is on: the routing loops trace a lot, and building the strings cost ~5 % of the run time.
+#define FR_TRACE(...)                                                                    \
+    do                                                                                   \
+    {                                                                                    \
+        if (::freerouting::logger::FRLogger::instance().trace_enabled())                 \
+            ::freerouting::logger::FRLogger::instance().trace(__VA_ARGS__);              \
+    } while (0)
 
 #define FR_TRACE_ENTRY(id) freerouting::logger::FRLogger::instance().trace_entry(id)
 #define FR_TRACE_EXIT(id) freerouting::logger::FRLogger::instance().trace_exit(id)

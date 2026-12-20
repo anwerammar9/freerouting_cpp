@@ -17,9 +17,11 @@ namespace planar {
 
 class Simplex;
 
-class IntOctagon : public RegularTileShape
+class IntOctagon final : public RegularTileShape
 {
 public:
+    static constexpr TileKind KIND = TileKind::INT_OCTAGON;
+
     // Java parity: leftX, bottomY, rightX, topY, upperLeftDiagonalX,
     // lowerRightDiagonalX, lowerLeftDiagonalX, upperRightDiagonalX
     int64_t left;
@@ -71,7 +73,7 @@ public:
     bool is_normalized() const;
     int64_t corner_x(int p_no) const;
     int64_t corner_y(int p_no) const;
-    double area() const;
+    double area() const override;
     double max_width() const;
     double min_width() const;
 
@@ -80,14 +82,8 @@ public:
     bool contains(const FloatPoint& p_point) const override;
     bool is_contained_in(const IntBox& p_box) const override;
     bool is_contained_in(const IntOctagon& p_other) const override;
-    // Inline: the search trees call it some 10^8 times per board (T610b).
-    bool intersects(const IntOctagon& p_other) const
-    {
-        if (std::max(p_other.left, left) > std::min(p_other.right, right)) return false;
-        if (std::max(p_other.bottom, bottom) > std::min(p_other.top, top)) return false;
-        if (std::max(p_other.left_bottom, left_bottom) > std::min(p_other.right_top, right_top)) return false;
-        return std::max(p_other.left_top, left_top) <= std::min(p_other.right_bottom, right_bottom);
-    }
+    // Inline (below): the search trees call it some 10^8 times per board (T610b, T809).
+    bool intersects(const IntOctagon& p_other) const;
     bool intersects(const IntBox& p_other) const;
     bool overlaps(const IntOctagon& p_other) const;
 
@@ -155,6 +151,27 @@ bool java_is_empty(const TileShape& p_shape);
 
 /** Java IntOctagon.dimension(): -1 for EMPTY, 0 for a point, 1 for a segment, else 2 (gotcha 15). */
 int java_dimension(const IntOctagon& p_oct);
+
+inline bool IntOctagon::intersects(const IntOctagon& p_other) const
+{
+    if (std::max(p_other.left, left) > std::min(p_other.right, right)) return false;
+    if (std::max(p_other.bottom, bottom) > std::min(p_other.top, top)) return false;
+    if (std::max(p_other.left_bottom, left_bottom) > std::min(p_other.right_top, right_top)) return false;
+    return std::max(p_other.left_top, left_top) <= std::min(p_other.right_bottom, right_bottom);
+}
+
+/**
+ * p_shape.intersects(p_octagon) without a virtual call when p_shape is an octagon (the bounding
+ * shapes of a 45 degree search tree). C++ only.
+ */
+inline bool tile_intersects(const RegularTileShape& p_shape, const IntOctagon& p_octagon)
+{
+    if (const IntOctagon* shape_octagon = tile_cast<IntOctagon>(&p_shape))
+    {
+        return shape_octagon->intersects(p_octagon);
+    }
+    return p_shape.intersects(p_octagon);
+}
 
 } // namespace planar
 } // namespace geometry

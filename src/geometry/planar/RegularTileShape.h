@@ -27,6 +27,14 @@ class RegularTileShape : public TileShape
 public:
     ~RegularTileShape() override = default;
 
+protected:
+    RegularTileShape() = default;
+    explicit RegularTileShape(TileKind p_kind) : TileShape(p_kind) {}
+    RegularTileShape(const RegularTileShape&) = default;
+    RegularTileShape& operator=(const RegularTileShape&) = default;
+
+public:
+
     /**
      * Java RegularTileShape overrides TileShape.splitToConvex() and returns
      * this shape itself as the single convex piece (both IntBox and IntOctagon

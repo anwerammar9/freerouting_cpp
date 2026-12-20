@@ -1321,3 +1321,127 @@ room and door created for an `AutorouteEngine` is freed with that engine, never 
   Issue178-KeebMaker_Sofle_Choc, Issue214-freerouting, Issue269-z10_module, Natural_Tone_Preamp; T610e). Not compared
   because Java >= 900 s: Issue289-VGA, Issue219-LogicBoard_smt, Issue420-contribution-board, Issue179-Autorouter_PCB1_2023-3-24.
   C++ slower at fixed work: Issue289-8086 (C++ 905 s vs Java 541 s). No router code changed.
+
+## T809 round 1: result-neutral speed-ups (2026-12-12)
+
+Measured against fastroute (a Rust port of a later Freerouting master): on boards where both reproduce their Java
+exactly, the C++ port was 1-3x faster than Java 2.1 and fastroute 2-8x faster than its Java. Callgrind on Issue558
+showed the gap was mostly C++ overhead, not the algorithm:
+
+- **Per-candidate statistics**: Java's optimizer builds `new BoardStatistics(routingBoard, null, false)` before
+  and after each candidate (no clearance check); the port had no such constructor and ran a whole-board clearance
+  check plus a ratsnest twice per candidate. Now ported, and used at the same call sites as Java (BatchOptimizer x2,
+  BatchFanout x3). Where a board has clearance violations the scores at those sites now ignore them like Java.
+- **Baseline once per pass** (C++ only): every candidate starts from a copy of the same baseline board, so its
+  via count, weighted trace length and incomplete count are measured once (`BatchOptimizer::measure_baseline`).
+  `FREEROUTING_VERIFY_CACHES=1` re-measures on every candidate board and aborts on a difference.
+- **No dynamic_cast in the hot loops**: `TileKind`/`tile_cast<T>` for the final tile shapes, `TreeNode::node_kind`
+  (`as_leaf()`/`as_inner()`), `Storable::is_board_item()` for `Item::compare_to`. A `tile_cast` from a type that is
+  not a `TileShape` does not compile, so cross-casts from `Shape*` stay `dynamic_cast`.
+- **FR_TRACE(...)**: trace messages are built only when trace output is on.
+
+Not the cause: the per-candidate board copy (~3 % of candidate time) and expired time limits (9 of 7359 on
+Issue107). Issue107 is slow for another reason: the C++ autoroute result differs from Java's there (optimizer
+baseline 927.13 vs 924.09), so the optimizer finds improvements and never stops early.
+
+
+## T809 rounds 3 and 4 (2026-12-12)
+
+- **Incremental incomplete count** (C++ only): `DesignRulesChecker::snapshot_incompletes()` keeps, per net, the
+  incomplete count and a hash of the net's connectable items (id, kind, layers, nets, bounding box, trace corners
+  and half width). `incomplete_count_since(snapshot)` recounts only the nets whose hash changed. The optimizer takes
+  the snapshot once per pass with the baseline metrics. `FREEROUTING_VERIFY_CACHES=1` compares the result with the
+  full `calculate_incomplete_count` on every candidate.
+- **MinAreaTree**: `position_locate` unions octagons by value. `overlaps` returns a vector sorted by `LeafLess`
+  (stable sort, the first of equivalent leaves kept: the same leaves and order as the Java `TreeSet`) and tests
+  octagon against octagon inline.
+- **TileShape kind is a field**: `TileShape::tile_kind()` is no longer virtual; the constructors of `Simplex`,
+  `IntBox` and `IntOctagon` set it, so `tile_cast<T>` is a load and a compare.
+- **No dynamic_cast for items and rooms**:
+  - `Item::as_trace/as_polyline_trace/as_drill_item/as_via/as_pin/as_conduction_area` (base `nullptr`, the class
+    returns `this`, subclasses inherit it, so the result is the `dynamic_cast`'s) with `item_cast<T>(Item*)`.
+    There is also an overload for `Storable*` that goes through `as_board_item()` (`is_board_item()`).
+  - `ExpansionRoom::as_obstacle_room/as_incomplete_free_space_room/as_complete_free_space_room` with
+    `room_cast<T>`.
+  - `as_free_space_room(SearchTreeObject*)`: `CompleteFreeSpaceExpansionRoom` is the only search tree object that
+    is a room.
+  - All `dynamic_cast`s to these classes outside the tests were converted; a non-item or non-room operand does not
+    compile.
+- **Sorted45DegreeRoomNeighbours::calculate_neighbours** uses Java's `currentShape.boundingOctagon()`. The port
+  computed it through `to_Simplex()` (4 % of Issue558); both gave the same octagon on 12 test boards.
+
+Callgrind on Issue558 (optimizer off): 13.7 G instructions before round 4, 11.3 G after. Wall time with the
+optimizer: Issue558 10.7 s after round 2, 4.9 s after round 3, 3.4 s after round 4; Issue034 32.8 s → 12.2 s.
+
+## T809 round 5 (2026-12-12)
+
+- `Simplex` had a user-declared copy constructor and so no implicit move constructor: every `Simplex` returned by
+  value copied its line vector. Added `Simplex(Simplex&&) = default` and `Simplex(std::vector<Line>&&)`; local line
+  vectors are moved into the result (`to_Simplex`, `intersection`, `translate_by`, `remove_border_line`,
+  `IntBox::to_Simplex`).
+- `Simplex::remove_redundant_lines`: side flags in a stack array up to 16 lines, result built in place.
+- `ShapeSearchTree45Degree::complete_shape`: one piece vector reused per obstacle leaf (`swap` + `clear`), node test
+  through `tile_intersects` (octagon against octagon inline).
+
+Callgrind Issue558 (optimizer off): 13.7 G (before round 4), 11.3 G, now 10.1 G. A 10-board single-core benchmark
+of the round-4 binary gives SES files byte-identical to the original C++ build on every board.
+
+## T809 round 6: memoized normal contacts (2026-12-14)
+
+Ported from fastroute (`board/epoch.rs`, `board/connectivity.rs`). C++ only, result-neutral.
+
+- `datastructures/ContentEpoch.h`: `next_content_epoch()` hands out process-wide unique numbers (per-thread blocks of
+  2^16 from one atomic). A number is never reused, so a cache keyed by epochs needs no invalidation.
+- `ShapeTree::get_item_epoch()`: renewed in `MinAreaTree::insert(Leaf&)` / `remove_leaf` when the leaf stores a board
+  item (`Storable::is_board_item`). Autoroute rooms in the default tree do not renew it, otherwise every maze search
+  would empty the cache.
+- `BasicBoard::get_item_content_epoch()`: renewed by `Item::content_changed()`, which the in-place mutators call:
+  `remove_from_net`, `assign_net_no`, `clear_derived_data`, `Trace::set_layer`, the three polyline assignments in
+  `PolylineTrace` (`change` renews it *after* the new corners are set, because `change_entries` runs first),
+  `DrillItem::set_center` / `set_padstack`, `ObstacleArea::change_placement_side`.
+- `Item::get_normal_contacts()` is non-virtual: it looks up the per-thread `NormalContactsCache` (4 slots keyed by
+  the default tree's item epoch and the board's item content epoch) and otherwise calls the virtual
+  `calculate_normal_contacts()` (Trace, DrillItem, ConductionArea). Only items with `is_on_board()` are cached:
+  temporary items change without renewing anything. Item pointers are safe keys because an item leaves the tree
+  (new epoch) before it can be deleted. `Trace` has `using Item::get_normal_contacts` for its point overload.
+- Switches: `FREEROUTING_CONTACTS_CACHE=0` (off, A/B timing), `FREEROUTING_VERIFY_CACHES=1` (recompute every hit,
+  abort on a difference).
+
+Measured (`-mt 1`, noisy WSL machine): Issue558 4.3 -> 3.2 s wall (CPU 21 -> 15 s, the optimizer threads query
+contacts a lot), Issue034 ~16.3 -> ~15.7 s, BBD_Mars-64 191.9 -> 187.1 s. Hit rate on Issue034: 74 %. fastroute got
+CM5 22.7 -> 13.7 s from the same change, almost all of it in fanout; the C++ parity boards spend little time there.
+Parity 5/5 byte-identical (also with verify on), ctest 1421/1421.
+
+## T809 round 7: layer masks in the search trees (2026-12-14)
+
+From fastroute (`datastructures/min_area_tree.rs` masks, `board/complete_shape.rs`). C++ only, result-neutral.
+
+- `ShapeTree::TreeNode::layer_mask` (default `ALL_LAYERS`): a leaf gets `Storable::leaf_layer_mask(index)` in
+  `ShapeTree::insert(Storable&, index)` - `SearchTreeObject` returns `layer_bit(shape_layer(index))`, `BoardOutline`
+  all bits (its shape layer depends on the shape count); an inner node holds the union of its children:
+  `MinAreaTree::insert` sets it on the new node, `position_locate` ORs the leaf into every node on the path,
+  `remove_leaf` recomputes the ancestors while the mask changes (a separate loop: the bounding-shape loop stops early).
+  `layer_bit` gives all bits outside 0..63, so such layers are never pruned.
+- `MinAreaTree::overlaps(shape, mask)` skips subtrees without a common bit. `ShapeSearchTree::overlaps_on_layer`
+  uses it for `overlapping_tree_entries` and `overlapping_tree_entries_with_clearance_exact` (both drop every leaf
+  whose shape layer is not `p_layer`, so the remaining leaves and their order are unchanged).
+- The three `complete_shape` walks (generic, 45 degree, 90 degree) skip nodes without the room layer's bit; they
+  ignore those leaves anyway, and pruning does not change the DFS order of the others.
+- `FREEROUTING_VERIFY_CACHES=1`: the walks run unpruned and check `layer_mask_covers` (leaf and all ancestors) for
+  every leaf they use; `overlaps_on_layer` also compares the masked result with the filtered full search. The
+  switch now lives in `datastructures/ContentEpoch.h` (`verify_caches_enabled`).
+
+Measured with a temporary node-visit counter (`complete_shape` walks) and an env switch forcing all-bits masks:
+Issue558 15.7 -> 14.9 M, Issue034 66.3 -> 62.5 M (-6 %; every parity board has 2 layers, wall time unchanged within
+noise); DAC2020_bm11 (4 layers) 93.7 -> 74.0 M (-21 %), 74.3 -> 62.7 s; DAC2020_bm04 (16 layers) 1485 -> 1013 M
+(-32 %), 385 -> 352 s, SES identical. fastroute saw CM5 13.4 -> 10.5 s. Parity 5/5 (also with verify on), bm11 with
+verify on, ctest 1423/1423.
+
+## Merge of perf/optimizer-gap (T809) into main (2026-12-20)
+
+- Issue508-DAC2020_bm11 now matches Java 2.1 byte for byte (was 71 SES diff lines on the perf branch): the T610d/T610e
+  Java-parity fixes on main closed it. The regression test became a parity test (T624).
+- Conflicts: `BoardStatistics` connections = Java (`includeConnections` gate + `DesignRulesChecker.maxConnections`);
+  `TileShape::intersection_of` = Java type dispatch, written with `tile_cast`; the tree walks use T809's
+  `TreeNode::node_kind`/`as_leaf()` and layer masks (main's `is_leaf` flag and typeid tests removed);
+  `IntOctagon::intersects(IntOctagon)` was inlined on both sides (one definition kept).
