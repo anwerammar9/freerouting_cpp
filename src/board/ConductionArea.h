@@ -9,6 +9,7 @@
 
 namespace freerouting::geometry::planar {
 class Area;
+class FloatPoint;
 class Point;
 class TileShape;
 class Vector;
@@ -58,6 +59,24 @@ public:
     bool is_trace_obstacle(int p_net_no) const override;
     bool is_drillable(int p_net_no) const override;
     bool is_selected_by_filter(const ItemSelectionFilter& p_filter) const override;
+
+    /**
+     * One island of a detailed fill: [0] its outside ring, then its holes, each ring as corner points in board
+     * units (closed implicitly).
+     */
+    using FillPolygon = std::vector<std::vector<geometry::planar::FloatPoint>>;
+
+    /**
+     * Java getDetailedFillArea (ensureDetailedFillCache): the area minus the clearances of the foreign items and of
+     * the same-net drill items, plus the thermal spokes to those drill items. Java builds it as a java.awt.geom.Area
+     * (circles as Bezier curves); this port uses Boost.Geometry polygons, circles flattened to 64 segments, so the
+     * result is one polygon per island (Java's decomposeAreaIntoIslands). Not cached (Java caches per board
+     * revision). Empty when the area is empty or not on a RoutingBoard.
+     */
+    std::vector<FillPolygon> get_detailed_fill_area() const;
+
+    /** Java java.awt.geom.Area.contains(x, y) for one fill island (holes excluded). */
+    static bool fill_polygon_contains(const FillPolygon& p_polygon, const geometry::planar::FloatPoint& p_point);
 
 private:
     bool is_obstacle_;

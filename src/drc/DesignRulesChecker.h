@@ -54,10 +54,9 @@ public:
 
     /**
      * Checks for copper pour (conduction area) fragmentation. Mirrors Java
-     * getZoneIslandViolations. NOTE: the C++ Area model stores a single border
-     * per conduction area, so the island decomposition returns at most one
-     * island per area (the common Java case reports no violations either);
-     * exotic multi-contour fills are not decomposed.
+     * getZoneIslandViolations. The fill (ConductionArea::get_detailed_fill_area) is
+     * Boost.Geometry polygons instead of java.awt.geom.Area: island counts can differ
+     * where a curve meets a clearance edge, and the island order differs.
      */
     std::vector<ZoneIslandViolation> get_zone_island_violations();
 

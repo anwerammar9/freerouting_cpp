@@ -1724,7 +1724,7 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     line; Java writes a local ISO offset date with nanoseconds, C++ UTC seconds), `DrcReportJsonTest.*`.
     Sweep check (C++ DRC on each Java SES of the T610 run): identical reports for Issue026, Issue103-Board-Routed
     (887 violations), Issue110-testProject*, Issue143*, Issue155; the rest -> T701a.
-- [ ] T701a | deps: T701 | DRC report parity: zone islands, unconnected items, quality score
+- [x] T701a | deps: T701 | DRC report parity: zone islands, unconnected items, quality score
   - found by T701 (C++ `-drc` on the Java SES of the T610 sweep vs the Java report of the same SES):
     1. `isolated_island_dead_copper` violations are missing (Issue093: Java 782 = 436 holeClearance + 346 islands,
        C++ 436, the 436 identical). `DesignRulesChecker::get_zone_island_violations` returns at most one island per
@@ -1739,6 +1739,23 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
        equal Java's (probe vs `StatsOracle` on the Java SES). This is also the ROUTING score: AutorouteBatchLoop's
        stagnation and restore decisions compare it against absolute thresholds, so routes can change (re-check the
        parity tests, T608 BBD_Mars-64 and the T610 sweep with `e2e_sweep.py rerun-cpp`).
+  - result (user decision: Boost.Geometry, no port of the JDK's java.awt.geom.Area): ConductionArea::
+    get_detailed_fill_area ports ensureDetailedFillCache (area minus foreign and same-net clearances plus the
+    +-45 degree thermal spokes) on Boost.Geometry polygons, circles as 64-gons; DesignRulesChecker::
+    get_zone_island_violations ports getZoneIslandViolations on its islands. get_resolution_mm now follows Java
+    getResolution(MM) (the scale arguments were swapped; only the island code used it). Spokes reach one board unit
+    past their clearance border (their ends lie exactly on the clearance octagon edge, which exact AWT geometry merges
+    and double clipping does not). Findings:
+    1. Java's island counts are not reproducible without the JDK's AreaOp: java.awt.geom.Area emits a holed pour as
+       many contours that touch along horizontal lines, and decomposeAreaIntoIslands only merges pieces whose
+       intersection has area, so most "islands" are slices of the main pour (Issue093: 739 pieces, 105 connected
+       regions; C++ 110 islands). Issue093 unrouted: Java 363 dead + 39 unconnected, C++ 92 + 8; the same pattern on
+       all 14 pour boards (e.g. Issue054 Java 989 dead, C++ 2). qualityScore/optimizerScore identical on all.
+    2. Unconnected items were already equal (38 = 38 on Issue093; the "54 vs 19" included island entries). The
+       group item order and the dangling-track dedupe (the representative item) follow Java's HashSet<Item>
+       iteration, i.e. identity hash codes: the jar itself gives 41 or 40 track_dangling on Issue093 from run to
+       run; C++ gives 40.
+    DRC time stays like Java's (Issue208 143 s, jar 167 s). Gate: 1517/1517, parity 6/6, run_tests PASSED.
 - [x] T702 | deps: T303b | RoutingJobScheduler + RoutingJobSchedulerActionThread (headless, synchronous)
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T702)
   - java: management/jobs/*.java (986)

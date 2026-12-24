@@ -430,45 +430,132 @@ std::vector<UnconnectedItems> DesignRulesChecker::get_all_unconnected_items()
 
 std::vector<ZoneIslandViolation> DesignRulesChecker::get_zone_island_violations()
 {
-    std::vector<ZoneIslandViolation> result;
+    std::vector<ZoneIslandViolation> violations;
     if (routing_board_ == nullptr)
     {
-        return result;
+        return violations;
     }
-
-    // NOTE (documented deviation): the C++ Area model stores a single outside
-    // border contour per conduction area (PolylineArea::get_border + holes),
-    // while Java's decomposeAreaIntoIslands can only produce more than one
-    // island when a fill is composed of several additive contours. A single
-    // contour therefore always decomposes to exactly one island and the Java
-    // "if (islands.size() <= 1) continue;" short-circuit skips every area.
-    // Zone island violations are consequently never emitted; the logic is kept
-    // so it lights up as soon as a multi-contour Area model is ported.
-    double min_dead_copper_area = get_resolution_mm() * get_resolution_mm();
-    (void)min_dead_copper_area;
-
+    std::vector<board::ConductionArea*> conduction_areas;
     for (int i = 0; i < routing_board_->get_item_count(); ++i)
     {
-        auto* ca = item_cast<board::ConductionArea>(routing_board_->get_item(i));
-        if (ca == nullptr)
+        if (auto* ca = item_cast<board::ConductionArea>(routing_board_->get_item(i)))
         {
-            continue;
-        }
-        std::shared_ptr<planar::Area> fill_area = ca->get_area();
-        if (fill_area == nullptr || fill_area->is_empty())
-        {
-            continue;
-        }
-        // decomposeAreaIntoIslands: with a single-border area exactly one
-        // island exists, so the fragmentation check below never triggers.
-        int islands = 1;
-        if (islands <= 1)
-        {
-            continue;
+            conduction_areas.push_back(ca);
         }
     }
+    if (conduction_areas.empty())
+    {
+        return violations;
+    }
 
-    return result;
+    const double min_dead_copper_area = 1.0 * get_resolution_mm() * get_resolution_mm();
+
+    for (board::ConductionArea* ca : conduction_areas)
+    {
+        // Java getDetailedFillArea + decomposeAreaIntoIslands: one FillPolygon per island (Boost.Geometry).
+        const std::vector<board::ConductionArea::FillPolygon> islands = ca->get_detailed_fill_area();
+        if (islands.size() <= 1)
+        {
+            continue; // Single continuous pour, no fragmentation
+        }
+
+        const int net_number = !ca->get_net_nos().empty() ? ca->get_net_nos()[0] : 0;
+        const int layer = ca->get_layer();
+
+        // Find all connectable items belonging to this net on this layer
+        std::vector<board::Item*> same_net_items_on_layer;
+        for (int i = 0; i < routing_board_->get_item_count(); ++i)
+        {
+            board::Item* item = routing_board_->get_item(i);
+            if (item != nullptr && item != ca && is_connectable(item) && item->shares_net(ca)
+                && item->shares_layer(ca))
+            {
+                same_net_items_on_layer.push_back(item);
+            }
+        }
+
+        // Map items to each island
+        std::vector<std::vector<board::Item*>> island_items;
+        island_items.reserve(islands.size());
+        for (const auto& island : islands)
+        {
+            std::vector<board::Item*> contained;
+            for (board::Item* item : same_net_items_on_layer)
+            {
+                std::optional<planar::FloatPoint> center;
+                if (const auto* drill_item = item_cast<board::DrillItem>(item))
+                {
+                    center = drill_item->get_center().to_float();
+                }
+                else if (const auto* trace = item_cast<board::Trace>(item))
+                {
+                    center = trace->first_corner().to_float();
+                }
+                if (center && board::ConductionArea::fill_polygon_contains(island, *center))
+                {
+                    contained.push_back(item);
+                }
+            }
+            island_items.push_back(std::move(contained));
+        }
+
+        // Determine which island is the primary (has the most connected items)
+        int primary_index = -1;
+        int max_connected_items = -1;
+        for (std::size_t i = 0; i < islands.size(); ++i)
+        {
+            const int count = static_cast<int>(island_items[i].size());
+            if (count > max_connected_items)
+            {
+                max_connected_items = count;
+                primary_index = static_cast<int>(i);
+            }
+        }
+
+        // Check each island against the primary
+        for (std::size_t i = 0; i < islands.size(); ++i)
+        {
+            const std::vector<planar::FloatPoint>& contour = islands[i].front();
+            const std::vector<board::Item*>& items = island_items[i];
+            if (!items.empty())
+            {
+                if (static_cast<int>(i) != primary_index)
+                {
+                    // Check if any item in this island can reach the items in the primary island through
+                    // traces/vias elsewhere on the board
+                    bool connected_to_primary = false;
+                    if (primary_index >= 0 && !island_items[primary_index].empty())
+                    {
+                        board::Item* rep_item_in_primary = island_items[primary_index].front();
+                        const board::ItemSet connected_set = rep_item_in_primary->get_connected_set(net_number, true);
+                        for (board::Item* item : items)
+                        {
+                            if (connected_set.find(item) != connected_set.end())
+                            {
+                                connected_to_primary = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!connected_to_primary)
+                    {
+                        violations.emplace_back(ca, contour, layer, net_number, "isolated_island_unconnected", items);
+                    }
+                }
+            }
+            else
+            {
+                // Island with zero contact items: check if it exceeds minimum dead copper threshold
+                ZoneIslandViolation candidate(
+                    ca, contour, layer, net_number, "isolated_island_dead_copper", std::vector<board::Item*>{});
+                if (candidate.get_area_in_board_units() >= min_dead_copper_area)
+                {
+                    violations.push_back(std::move(candidate));
+                }
+            }
+        }
+    }
+    return violations;
 }
 
 board::Item* DesignRulesChecker::find_representative_item(const std::vector<board::Item*>& p_connected_set)
@@ -847,8 +934,8 @@ double DesignRulesChecker::get_resolution_mm() const
     board::Communication* comm = (routing_board_ != nullptr) ? routing_board_->communication() : nullptr;
     if (comm != nullptr)
     {
-        return board::UnitHelper::scale(
-            static_cast<double>(comm->get_resolution()), comm->get_unit(), board::Unit::MM);
+        // Java board.communication.getResolution(Unit.MM) = Unit.scale(resolution, MM, unit)
+        return comm->get_resolution(board::Unit::MM);
     }
     return board::UnitHelper::scale(1.0, board::Unit::MIL, board::Unit::MM);
 }

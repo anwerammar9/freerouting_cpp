@@ -57,3 +57,18 @@ Additional C++-only helpers: `DrcReport.{h,cpp}`, `DrcViolation.h`, `DrcViolatio
 - Positions use Java's `coordinateTransform.boardToDsn(v)` = v / scale factor, then `Unit.scale`. The earlier
   mm-per-unit product differed in the last bit and showed up as ±0.01 after rounding.
 - Remaining differences (T701a): zone island violations, unconnected item lists, and the qualityScore on some boards.
+
+## T701a zone islands (ConductionArea detailed fill)
+
+- The fill is `board::ConductionArea::get_detailed_fill_area()` (Java `getDetailedFillArea`), built with
+  Boost.Geometry instead of java.awt.geom.Area (user decision; no port of the JDK's GPLv2 AreaOp). Circles are
+  64-gons; Java's sequence of subtracts/adds is done as one difference of the unions (same set).
+- Thermal spokes are one board unit longer and clipped to the clearance grown by one unit (`SPOKE_OVERLAP`), else
+  they end exactly on the clearance edge and stay separate islands.
+- Do not chase Java's island counts: AWT returns a pour with holes as contours touching along lines and
+  `decomposeAreaIntoIslands` keeps those as separate islands, so Java reports hundreds of slices of the main pour as
+  dead copper. C++ reports the real islands; island order also differs from Java (Boost vs AWT path order).
+- Java's unconnected-item group order and dangling-trace dedupe depend on `HashSet<Item>` identity hash codes and
+  vary between runs of the jar.
+- Probe used for the comparison: a Java class calling `getDetailedFillArea` and, by reflection,
+  `decomposeAreaIntoIslands` (not kept in tools/java_ref).
