@@ -13,7 +13,7 @@ Java baselines come from `java_output_ses/<board>_java.ses` (`./test_java_boards
 | Issue034-Green14SegLED | ok | 0 | 23.7 | 368 | 368 | 49 | 49 |
 | Issue070-Autorouter_FQ101_PCB_2022-05-13 | timeout | 124 | 300.3 | n/a | 789 | n/a | 0 |
 | Issue103-Board-Unrouted | timeout | 124 | 300.2 | n/a | 2272 | n/a | 476 |
-| Issue107-freq_teiler_200kHz_kicad | ok | 0 | 31.8 | 307 | 298 | 0 | 0 |
+| Issue107-freq_teiler_200kHz_kicad | ok (T603 2026-12-25: SES byte-identical) | 0 | 30.8 | 298 | 298 | 0 | 0 |
 
 <!-- java-baseline:begin -->
 

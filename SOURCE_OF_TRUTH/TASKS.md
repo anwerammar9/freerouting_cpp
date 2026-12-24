@@ -1667,10 +1667,16 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     T615 (failure counts) and T616 (item id drift from pass 2). 2 new tests, ctest 1388/1388; Issue034/143/558/026/155
     full-route SES still byte-identical.
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T602)
-- [ ] T603 | deps: T601 | E2E: Issue107-freq_teiler_200kHz_kicad.dsn
+- [x] T603 | deps: T601 | E2E: Issue107-freq_teiler_200kHz_kicad.dsn
   - note (2026-11-01): pass-1 SES (`-mt 1 -mp 1`) differs from Java 2.1 (1048 diff lines); full route C++ 306 wires /
     0 unrouted vs Java 298 / 5 unrouted. Start with the pass-1 trace diff.
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T603)
+  - result (2026-12-25, build of main@acb54a1): G4 holds and the route is bit-exact. Spec flags (`-mt 1 -mp 100
+    --router.job_timeout=00:30:00 --router.fanout.max_milliseconds_per_pin=600000 --router.optimizer.timeout=00:30:00`):
+    the C++ SES is byte-identical to the jar's (298 wires / 0 vias, 5 unrouted on both, optimizer skipped on both;
+    Java's own score line: 5 unrouted, 0 violations), 30.8 s C++ vs 49.4 s Java. The pass-1 SES (`-mt 1 -mp 1`) is
+    byte-identical too. The 2026-11 differences (306/307 wires) were fixed by the later route-parity work; no code
+    change in this task.
 - [ ] T604 | deps: T601 | E2E: Issue026-J2_reference.dsn
   - note (2026-11-01): pass-1 SES (`-mt 1 -mp 1`) differs from Java 2.1 (100 diff lines); full route C++ 94 wires /
     14 vias vs Java 95 / 14, 0 unrouted on both. Start with the pass-1 trace diff.
