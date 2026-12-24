@@ -1803,7 +1803,7 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     those formats; `.ses` can be written today.
   - done when: `-do a.ses b.ses` writes both files, an unsupported format warns like Java, and `computeCliExitCode`
     counts an additional file as output written.
-- [ ] T709 | deps: T304 | `RoutingJob.input/output` BoardFileDetails + `Session.addJob`
+- [x] T709 | deps: T304 | `RoutingJob.input/output` BoardFileDetails + `Session.addJob`
   - progress (T625d): job.input/output/rules/initial_session hold filename/directory/format/data (core::JobFile),
     the CLI aborts when input stays empty, `cliSession.addJob` runs, the SES bytes go through job.output. Left:
     size/CRC/statistics (core::BoardFileDetails lives in freerouting_scoring, above core) and a Session gtest.
@@ -1817,6 +1817,14 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     list and route the SES bytes through `job.output`.
   - done when: a gtest shows `job.input` holding the DSN bytes/filename/format of a loaded design, a missing input file
     aborting the CLI, and the session listing the job; the CLI still writes the same SES.
+  - result: core::JobFile gains Java's size, crc32 and set_data (BoardFileDetails.setData: size, CRC32, format
+    from the content, else from the filename when still unknown); every place that stored job file data now goes
+    through it (RoutingJob set_input / set_rules / try_to_set_output_file, CompositeBoardInput input and rules,
+    the scheduler's SES output). try_to_set_output_file now follows Java's order (name, existing data, then the
+    format from the extension). Java's `statistics` field is scoring::file_statistics(JobFile) (BoardStatistics
+    over the data with the format setData saw), because core cannot link scoring; BoardFileDetails::calculate_crc32
+    shares JobFile's CRC32. The session job list / add_job and the job.output SES path were done in T625d.
+    No new gtest (unit tests on hold). Gate: 1517/1517, parity 6/6, run_tests PASSED.
 - [x] T710 | deps: T203,T709,T204a,T306a | CompositeBoardInput: DSN + SES (or KiCad JSON session) composite board input
   - java: management/CompositeBoardInput.java (whole; KiCad JSON session import is out of scope - log and skip)
   - cpp: src/management/CompositeBoardInput.{h,cpp,_test.cpp}

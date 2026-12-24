@@ -13,6 +13,7 @@ class RoutingBoard;
 }
 
 namespace core {
+struct JobFile;
 namespace events {
 class BoardFileDetailsUpdatedEvent;
 class BoardFileDetailsUpdatedEventListener;
@@ -80,6 +81,11 @@ private:
 
     void fire_updated_event();
 };
+
+namespace scoring {
+/** Java BoardFileDetails.statistics of a job file: new BoardStatistics(data, format) as setData built it. */
+BoardStatistics file_statistics(const JobFile& p_file);
+} // namespace scoring
 
 } // namespace core
 } // namespace freerouting

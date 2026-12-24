@@ -17,24 +17,6 @@ namespace core {
 
 namespace {
 
-/// Standard IEEE 802.3 (zlib) CRC32 lookup table.
-const std::array<uint32_t, 256>& crc32_table()
-{
-    static const std::array<uint32_t, 256> table = [] {
-        std::array<uint32_t, 256> result{};
-        for (uint32_t i = 0; i < 256; ++i)
-        {
-            uint32_t c = i;
-            for (int k = 0; k < 8; ++k)
-            {
-                c = (c & 1u) != 0u ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-            }
-            result[i] = c;
-        }
-        return result;
-    }();
-    return table;
-}
 
 std::string json_escape(const std::string& p_value)
 {
@@ -104,13 +86,7 @@ BoardFileDetails::BoardFileDetails(board::RoutingBoard* p_board)
 
 uint32_t BoardFileDetails::calculate_crc32(const std::string& p_data)
 {
-    const auto& table = crc32_table();
-    uint32_t crc = 0xFFFFFFFFu;
-    for (unsigned char c : p_data)
-    {
-        crc = table[(crc ^ c) & 0xFFu] ^ (crc >> 8);
-    }
-    return crc ^ 0xFFFFFFFFu;
+    return JobFile::calculate_crc32(p_data);
 }
 
 std::string BoardFileDetails::absolute_path() const
@@ -302,5 +278,15 @@ void BoardFileDetails::fire_updated_event()
     }
 }
 
+namespace scoring {
+BoardStatistics file_statistics(const JobFile& p_file)
+{
+    if (!p_file.data)
+    {
+        return BoardStatistics{};
+    }
+    return BoardStatistics(*p_file.data, p_file.statistics_format);
+}
+} // namespace scoring
 } // namespace core
 } // namespace freerouting

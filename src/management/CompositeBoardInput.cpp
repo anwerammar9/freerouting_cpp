@@ -143,7 +143,7 @@ void CompositeBoardInput::assemble_board(core::RoutingJob& p_job) const
 
     // Set job input details
     p_job.input = core::JobFile{};
-    p_job.input->data = *design_data_;
+    p_job.input->set_data(*design_data_);
     p_job.input->set_filename(design_filename_ ? *design_filename_ : "design.dsn");
     p_job.input->format = design_format_;
     if (p_job.input->format == FileFormat::UNKNOWN)
@@ -228,7 +228,7 @@ void CompositeBoardInput::assemble_board(core::RoutingJob& p_job) const
         // Java job.setRules(byte[]) then job.rules.setFilename(name).
         p_job.rules = core::JobFile{};
         p_job.rules->format = FileFormat::RULES;
-        p_job.rules->data = *effective_rules_data;
+        p_job.rules->set_data(*effective_rules_data);
         if (effective_rules_filename)
         {
             p_job.rules->set_filename(*effective_rules_filename);

@@ -106,3 +106,11 @@
 - BoardStatistics `traces.totalLength`: Java `(float) traces.stream().mapToDouble(Trace::getLength).sum()` is a
   Kahan-compensated double sum (`Collectors.sumWithCompensation`, final `sum - compensation`) cast to float once;
   a float running sum differs in the last digits (Mars-64 + SES: 18356.34 vs 18356.35).
+
+## T709 job file details (JobFile = Java BoardFileDetails on RoutingJob)
+
+- `core::JobFile` carries filename, directory, format, data, size and crc32; `set_data` is Java `setData`.
+  Keep assigning data through `set_data`, not `->data =`, or size/CRC/statistics_format go stale.
+- Java's per-file `statistics` is `scoring::file_statistics(file)` (declared in core/BoardFileDetails.h), computed
+  when asked instead of in setData; it uses `statistics_format`, the format at setData time, as Java does.
+- Data stays `std::optional`: std::nullopt is a file with no data (Java holds an empty array there).

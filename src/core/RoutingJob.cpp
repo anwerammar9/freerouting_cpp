@@ -1,3 +1,4 @@
+#include <array>
 #include "core/RoutingJob.h"
 #include "logger/FRLogger.h"
 #include "core/RandomUuid.h"
@@ -289,6 +290,47 @@ std::string read_whole_file(const std::string& p_file_path)
 
 } // namespace
 
+uint32_t JobFile::calculate_crc32(std::string_view p_data)
+{
+    static const auto table = [] {
+        std::array<uint32_t, 256> t{};
+        for (uint32_t i = 0; i < 256; ++i)
+        {
+            uint32_t c = i;
+            for (int k = 0; k < 8; ++k)
+            {
+                c = (c & 1u) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            }
+            t[i] = c;
+        }
+        return t;
+    }();
+    uint32_t crc = 0xFFFFFFFFu;
+    for (const unsigned char c : p_data)
+    {
+        crc = table[(crc ^ c) & 0xFFu] ^ (crc >> 8);
+    }
+    return crc ^ 0xFFFFFFFFu;
+}
+
+void JobFile::set_data(std::string p_data)
+{
+    size = static_cast<int64_t>(p_data.size());
+    crc32 = calculate_crc32(p_data);
+    // read the file contents to determine the file format
+    const FileFormat detected = RoutingJob::get_file_format(p_data);
+    if (detected != FileFormat::UNKNOWN)
+    {
+        format = detected;
+    }
+    else if (format == FileFormat::UNKNOWN && !filename.empty())
+    {
+        format = RoutingJob::get_file_format_from_path(filename);
+    }
+    statistics_format = format;
+    data = std::move(p_data);
+}
+
 void JobFile::set_filename(const std::string& p_filename)
 {
     namespace fs = std::filesystem;
@@ -383,7 +425,7 @@ void RoutingJob::set_input(const std::string& p_file_path)
     input->format = get_file_format(content);
     if (input->format != FileFormat::UNKNOWN)
     {
-        input->data = content;
+        input->set_data(content);
     }
     std::error_code ec;
     const fs::path absolute = fs::absolute(p_file_path, ec);
@@ -426,7 +468,7 @@ void RoutingJob::set_rules(const std::string& p_file_path)
     rules = JobFile{};
     rules->format = FileFormat::RULES;
     rules->set_filename(std::filesystem::path(p_file_path).filename().string());
-    rules->data = std::string((std::istreambuf_iterator<char>(rules_stream)), std::istreambuf_iterator<char>());
+    rules->set_data(std::string((std::istreambuf_iterator<char>(rules_stream)), std::istreambuf_iterator<char>()));
 }
 
 bool RoutingJob::try_to_set_output_file(const std::string& p_file_path)
@@ -438,13 +480,13 @@ bool RoutingJob::try_to_set_output_file(const std::string& p_file_path)
     {
         // Java new BoardFileDetails(File): the name, and the content if the file exists.
         output = JobFile{};
-        output->format = ff == FileFormat::KICAD_DESIGN_JSON ? FileFormat::KICAD_SESSION_JSON : ff;
         output->set_filename(p_file_path);
         std::ifstream existing(p_file_path, std::ios::binary);
         if (existing.good())
         {
-            output->data = std::string((std::istreambuf_iterator<char>(existing)), std::istreambuf_iterator<char>());
+            output->set_data(std::string((std::istreambuf_iterator<char>(existing)), std::istreambuf_iterator<char>()));
         }
+        output->format = ff == FileFormat::KICAD_DESIGN_JSON ? FileFormat::KICAD_SESSION_JSON : ff;
         output_file_ = p_file_path;
         return true;
     }

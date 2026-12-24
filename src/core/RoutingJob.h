@@ -5,7 +5,9 @@
 #include <atomic>
 #include <mutex>
 #include <memory>
+#include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <chrono>
 #include <optional>
@@ -49,10 +51,11 @@ enum class RoutingJobPriority
 };
 
 /**
- * The part of Java core/BoardFileDetails that the job's input, rules, initial session and output use:
- * the file name and directory, the format and the data (std::nullopt for Java's null data). The full
- * class (size, CRC32, statistics, listeners) is core::BoardFileDetails (scoring library); moving the
- * job onto it is T709.
+ * Java core/BoardFileDetails as the job's input, rules, initial session and output hold it: the file name and
+ * directory, the format, the data (std::nullopt until set_data), its size and CRC32. Java's `statistics`
+ * field (new BoardStatistics(data, format) in setData) needs the scoring library, which sits above core: it is
+ * scoring::file_statistics(JobFile), computed from the data and the format set_data saw (statistics_format).
+ * No updated-event listeners (the GUI's).
  */
 struct JobFile
 {
@@ -60,6 +63,20 @@ struct JobFile
     std::string directory_path;
     FileFormat format = FileFormat::UNKNOWN;
     std::optional<std::string> data;
+    /** Java size: the data length in bytes. */
+    int64_t size = 0;
+    /** Java crc32: CRC32 of the data. */
+    uint32_t crc32 = 0;
+    /** The format setData built Java's statistics with. */
+    FileFormat statistics_format = FileFormat::UNKNOWN;
+
+    /**
+     * Java setData: stores the data, its size and CRC32, takes the format detected from the content, or else
+     * (format still unknown and a filename set) the one from the filename's extension.
+     */
+    void set_data(std::string p_data);
+    /** Java BoardFileDetails.calculateCrc32 (java.util.zip.CRC32). */
+    static uint32_t calculate_crc32(std::string_view p_data);
 
     /**
      * Java setFilename: the directory (absolute) only when p_filename contains a path separator, the file name,

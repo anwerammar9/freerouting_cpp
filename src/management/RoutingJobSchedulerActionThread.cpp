@@ -242,7 +242,7 @@ void RoutingJobSchedulerActionThread::set_job_output(core::RoutingJob& p_job)
         std::ostringstream ses_stream;
         if (board_manager.save_as_specctra_session_ses(ses_stream, p_job.get_name()))
         {
-            p_job.output->data = ses_stream.str();
+            p_job.output->set_data(ses_stream.str());
         }
     }
     else if (p_job.output->format == core::FileFormat::KICAD_SESSION_JSON)
