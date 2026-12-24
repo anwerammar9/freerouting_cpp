@@ -546,3 +546,15 @@ undo stack). The C++ owner rule, by site:
 - TextManager.cpp moved out of `freerouting_management` into the new `freerouting_text` library (no link
   dependencies), which `freerouting_board` and `freerouting_management` link.
 - Oracle: JDK 25 `NumberFormat.getInstance(Locale.ENGLISH)` and the 2.1 jar's `PrintableShape` / `FloatPoint`.
+
+## T405/T406 BoardComparator (`--compare-boards=a,b`)
+
+- The report's line order is part of parity: Java walks `HashMap<String, Component>` / `HashMap<String, Pin>`
+  key sets. `JavaHashMap` in BoardComparator.cpp reproduces it: bucket `(h ^ h >>> 16) & (capacity - 1)` with
+  Java's `String.hashCode` over UTF-16 units, insertion order inside a bucket (resize keeps it), capacity 16
+  doubling past 0.75 load (and when a bucket reaches 9 entries below 64). Net classes, nets, padstacks and
+  packages use `String.CASE_INSENSITIVE_ORDER` (first spelling kept).
+- Polyline corners are compared through `corner_exact(i)->to_float()` (Java `corners()[i].toFloat()`), not the
+  rounded `corner(i)`.
+- `Net.getPins()` is the board's pins that contain the net number.
+- ConductionArea has no `isFilled` in C++ (only `BasicBoard.unfillConductionAreas` clears it, not ported).

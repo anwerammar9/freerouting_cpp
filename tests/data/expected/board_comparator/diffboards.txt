@@ -1,0 +1,944 @@
+=== Freerouting Board Parity Report ===
+Comparing Board 1 (from DSN/JSON) and Board 2 (from JSON/DSN) with epsilon = 0.001000 mm
+
+[-] Bounding Box mismatch:
+    Board 1: LL(105.9450, -98.5250) UR(153.1350, -72.9250) mm
+    Board 2: LL(20.9000, -176.6000) UR(175.1000, -14.9000) mm
+
+[+] Layer counts match: 2
+[-] Component count mismatch: Board 1 = 2, Board 2 = 160
+[-] Component 'J2' position mismatch: Board 1 = (135.2550, -85.7250), Board 2 = (54.9410, -99.0600) mm
+[-] Component 'J2' rotation mismatch: Board 1 = 90.00, Board 2 = 270.00
+[-] Component 'U1' position mismatch: Board 1 = (111.4100, -85.5500), Board 2 = (46.7650, -151.4350) mm
+[-] Component 'U1' rotation mismatch: Board 1 = 90.00, Board 2 = 180.00
+[-] Pin count mismatch: Board 1 = 59, Board 2 = 902
+[-] Pin 'J2.B12' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.B11' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.B14' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.B13' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.B10' is present in Board 1 but missing in Board 2
+[-] Pin 'U1.13' center mismatch: Board 1 = (108.4100, -80.5500), Board 2 = (53.2649, -139.4360) mm
+[-] Pin 'J2.B6' is present in Board 1 but missing in Board 2
+[-] Pin 'U1.14' center mismatch: Board 1 = (108.4100, -79.5500), Board 2 = (52.0152, -137.7393) mm
+[-] Pin 'J2.B7' is present in Board 1 but missing in Board 2
+[-] Pin 'U1.15' center mismatch: Board 1 = (108.4100, -78.5500), Board 2 = (50.5115, -137.7850) mm
+[-] Pin 'J2.B4' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.B5' is present in Board 1 but missing in Board 2
+[-] Pin 'U1.10' center mismatch: Board 1 = (108.4100, -83.5500), Board 2 = (53.2649, -143.9344) mm
+[-] Pin 'U1.11' center mismatch: Board 1 = (108.4100, -82.5500), Board 2 = (53.2649, -142.4358) mm
+[-] Pin 'J2.B8' is present in Board 1 but missing in Board 2
+[-] Pin 'U1.12' center mismatch: Board 1 = (108.4100, -81.5500), Board 2 = (53.2649, -140.9346) mm
+[-] Pin 'J2.B9' is present in Board 1 but missing in Board 2
+[-] Pin 'U1.1' center mismatch: Board 1 = (108.4100, -92.5500), Board 2 = (53.2649, -157.4345) mm
+[-] Pin 'J2.B2' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.B3' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.B1' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A5' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A6' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A3' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A4' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A9' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A7' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A8' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.B16' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A1' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.B15' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A2' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.B18' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.B17' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A13' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A12' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A15' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A14' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A11' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A10' is present in Board 1 but missing in Board 2
+[-] Pin 'U1.PAD' is present in Board 1 but missing in Board 2
+[-] Pin 'U1.9' center mismatch: Board 1 = (108.4100, -84.5500), Board 2 = (53.2649, -145.4355) mm
+[-] Pin 'U1.8' center mismatch: Board 1 = (108.4100, -85.5500), Board 2 = (53.2649, -146.9341) mm
+[-] Pin 'U1.7' center mismatch: Board 1 = (108.4100, -86.5500), Board 2 = (53.2649, -148.4353) mm
+[-] Pin 'J2.S5' is present in Board 1 but missing in Board 2
+[-] Pin 'U1.6' center mismatch: Board 1 = (108.4100, -87.5500), Board 2 = (53.2649, -149.9339) mm
+[-] Pin 'J2.S6' is present in Board 1 but missing in Board 2
+[-] Pin 'U1.5' center mismatch: Board 1 = (108.4100, -88.5500), Board 2 = (53.2649, -151.4350) mm
+[-] Pin 'U1.4' center mismatch: Board 1 = (108.4100, -89.5500), Board 2 = (53.2649, -152.9361) mm
+[-] Pin 'U1.3' center mismatch: Board 1 = (108.4100, -90.5500), Board 2 = (53.2649, -154.4347) mm
+[-] Pin 'U1.2' center mismatch: Board 1 = (108.4100, -91.5500), Board 2 = (53.2649, -155.9359) mm
+[-] Pin 'J2.S3' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.S4' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.S1' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.S2' is present in Board 1 but missing in Board 2
+[-] Pin 'U1.PAD.' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A17' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A16' is present in Board 1 but missing in Board 2
+[-] Pin 'J2.A18' is present in Board 1 but missing in Board 2
+[-] Net class count mismatch: Board 1 = 1, Board 2 = 2
+[-] Net class '1A_EXTERNAL_1oz' is present in Board 2 but missing in Board 1
+[-] Net count mismatch: Board 1 = 24, Board 2 = 163
+[-] Net '+3V3' is present in Board 1 but missing in Board 2
+[-] Net '/I2C_SCL' is present in Board 1 but missing in Board 2
+[-] Net '/I2C_SDA' is present in Board 1 but missing in Board 2
+[-] Net '/MIPI_CSI_CAM_nRST' is present in Board 1 but missing in Board 2
+[-] Net '/MIPI_CSI_CAM_PWDN' is present in Board 1 but missing in Board 2
+[-] Net '/MIPI_CSI_CLK_N' is present in Board 1 but missing in Board 2
+[-] Net '/MIPI_CSI_CLK_P' is present in Board 1 but missing in Board 2
+[-] Net '/MIPI_CSI_D0_N' is present in Board 1 but missing in Board 2
+[-] Net '/MIPI_CSI_D0_P' is present in Board 1 but missing in Board 2
+[-] Net '/MIPI_CSI_D1_N' is present in Board 1 but missing in Board 2
+[-] Net '/MIPI_CSI_D1_P' is present in Board 1 but missing in Board 2
+[-] Net '/MIPI_CSI_MCLK' is present in Board 1 but missing in Board 2
+[-] Net 'Net-(J2-PadA13)' is present in Board 1 but missing in Board 2
+[-] Net 'Net-(J2-PadA14)' is present in Board 1 but missing in Board 2
+[-] Net 'Net-(J2-PadA16)' is present in Board 1 but missing in Board 2
+[-] Net 'Net-(J2-PadA17)' is present in Board 1 but missing in Board 2
+[-] Net 'Net-(J2-PadB10)' is present in Board 1 but missing in Board 2
+[-] Net 'Net-(J2-PadB16)' is present in Board 1 but missing in Board 2
+[-] Net 'Net-(J2-PadB17)' is present in Board 1 but missing in Board 2
+[-] Net 'Net-(J2-PadB5)' is present in Board 1 but missing in Board 2
+[-] Net 'Net-(J2-PadB6)' is present in Board 1 but missing in Board 2
+[-] Net 'Net-(J2-PadB8)' is present in Board 1 but missing in Board 2
+[-] Net 'Net-(J2-PadB9)' is present in Board 1 but missing in Board 2
+[-] Net '+12V' is present in Board 2 but missing in Board 1
+[-] Net '/12_MAIN_RELAY' is present in Board 2 but missing in Board 1
+[-] Net '/1A' is present in Board 2 but missing in Board 1
+[-] Net '/1D' is present in Board 2 but missing in Board 1
+[-] Net '/1E' is present in Board 2 but missing in Board 1
+[-] Net '/1F' is present in Board 2 but missing in Board 1
+[-] Net '/1G' is present in Board 2 but missing in Board 1
+[-] Net '/1H' is present in Board 2 but missing in Board 1
+[-] Net '/1I' is present in Board 2 but missing in Board 1
+[-] Net '/1J' is present in Board 2 but missing in Board 1
+[-] Net '/1K' is present in Board 2 but missing in Board 1
+[-] Net '/1L' is present in Board 2 but missing in Board 1
+[-] Net '/1M' is present in Board 2 but missing in Board 1
+[-] Net '/1N' is present in Board 2 but missing in Board 1
+[-] Net '/1O' is present in Board 2 but missing in Board 1
+[-] Net '/1P' is present in Board 2 but missing in Board 1
+[-] Net '/1Q' is present in Board 2 but missing in Board 1
+[-] Net '/1R' is present in Board 2 but missing in Board 1
+[-] Net '/1S' is present in Board 2 but missing in Board 1
+[-] Net '/1T' is present in Board 2 but missing in Board 1
+[-] Net '/1U' is present in Board 2 but missing in Board 1
+[-] Net '/1V' is present in Board 2 but missing in Board 1
+[-] Net '/2C' is present in Board 2 but missing in Board 1
+[-] Net '/2E' is present in Board 2 but missing in Board 1
+[-] Net '/2G' is present in Board 2 but missing in Board 1
+[-] Net '/2H' is present in Board 2 but missing in Board 1
+[-] Net '/2I' is present in Board 2 but missing in Board 1
+[-] Net '/2J' is present in Board 2 but missing in Board 1
+[-] Net '/2K' is present in Board 2 but missing in Board 1
+[-] Net '/2L' is present in Board 2 but missing in Board 1
+[-] Net '/2M' is present in Board 2 but missing in Board 1
+[-] Net '/2N' is present in Board 2 but missing in Board 1
+[-] Net '/2O' is present in Board 2 but missing in Board 1
+[-] Net '/2P' is present in Board 2 but missing in Board 1
+[-] Net '/2Q' is present in Board 2 but missing in Board 1
+[-] Net '/2R' is present in Board 2 but missing in Board 1
+[-] Net '/2S' is present in Board 2 but missing in Board 1
+[-] Net '/2T' is present in Board 2 but missing in Board 1
+[-] Net '/2U' is present in Board 2 but missing in Board 1
+[-] Net '/2V' is present in Board 2 but missing in Board 1
+[-] Net '/2W' is present in Board 2 but missing in Board 1
+[-] Net '/2X' is present in Board 2 but missing in Board 1
+[-] Net '/2Y' is present in Board 2 but missing in Board 1
+[-] Net '/2Z' is present in Board 2 but missing in Board 1
+[-] Net '/5V_SENS2' is present in Board 2 but missing in Board 1
+[-] Net '/AC_FAN' is present in Board 2 but missing in Board 1
+[-] Net '/ALT_WARN_UNUSED' is present in Board 2 but missing in Board 1
+[-] Net '/ALTERNATOR_UNUSED' is present in Board 2 but missing in Board 1
+[-] Net '/AT3_UNUSED' is present in Board 2 but missing in Board 1
+[-] Net '/AT4_UNUSED' is present in Board 2 but missing in Board 1
+[-] Net '/AV10_UNUSED' is present in Board 2 but missing in Board 1
+[-] Net '/AV3_UNUSED' is present in Board 2 but missing in Board 1
+[-] Net '/AV4_UNUSED' is present in Board 2 but missing in Board 1
+[-] Net '/AV5_UNUSED' is present in Board 2 but missing in Board 1
+[-] Net '/AV7_UNUSED' is present in Board 2 but missing in Board 1
+[-] Net '/AV8_UNUSED' is present in Board 2 but missing in Board 1
+[-] Net '/AV9_UNUSED' is present in Board 2 but missing in Board 1
+[-] Net '/BARO' is present in Board 2 but missing in Board 1
+[-] Net '/HI2_UNUSED' is present in Board 2 but missing in Board 1
+[-] Net '/HI4_UNUSED' is present in Board 2 but missing in Board 1
+[-] Net '/J801_5V' is present in Board 2 but missing in Board 1
+[-] Net '/J802_12V' is present in Board 2 but missing in Board 1
+[-] Net '/J803_PB8' is present in Board 2 but missing in Board 1
+[-] Net '/J804_3.3V' is present in Board 2 but missing in Board 1
+[-] Net '/J805_PC11' is present in Board 2 but missing in Board 1
+[-] Net '/J806_PB9' is present in Board 2 but missing in Board 1
+[-] Net '/J807_PA15' is present in Board 2 but missing in Board 1
+[-] Net '/J808_PC10' is present in Board 2 but missing in Board 1
+[-] Net '/J810_PC12' is present in Board 2 but missing in Board 1
+[-] Net '/LowSide1/OUT2' is present in Board 2 but missing in Board 1
+[-] Net '/LowSide2/OUT1' is present in Board 2 but missing in Board 1
+[-] Net '/LowSide2/OUT2' is present in Board 2 but missing in Board 1
+[-] Net '/MAIN_RELAY_CONTROL_UNUSED' is present in Board 2 but missing in Board 1
+[-] Net '/TPS' is present in Board 2 but missing in Board 1
+[-] Net '/VBAT' is present in Board 2 but missing in Board 1
+[-] Net '/VVT' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D10-Pad1)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D10-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D11-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D12-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D13-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D14-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D15-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D16-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D17-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D18-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D21-Pad1)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D21-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D23-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D24-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D27-Pad1)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D27-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D29-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D3-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D30-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D4-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D5-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D6-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D7-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(D8-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(J10-Pad1)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(J10-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(J10-Pad3)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(J10-Pad4)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(J10-Pad5)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(J4-PadJ51)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(J4-PadJ52)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(J4-PadJ53)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(J4-PadJ54)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(J4-PadLIN1)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP10-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP11-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP12-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP13-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP14-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP15-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP16-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP17-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP18-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP19-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP20-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP21-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP22-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP23-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP24-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP25-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP26-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP27-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP28-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP29-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP30-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP31-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP32-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP33-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP34-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP35-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP36-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP37-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP38-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP39-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP40-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP41-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP42-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP43-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP44-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP45-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP46-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP47-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP48-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP49-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP5-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP50-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP51-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP52-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP6-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP7-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP8-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(JP9-Pad2)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(R1-Pad1)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(R10-Pad1)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(R2-Pad1)' is present in Board 2 but missing in Board 1
+[-] Net 'Net-(R7-Pad1)' is present in Board 2 but missing in Board 1
+[-] Net 'GND' pin count mismatch: Board 1 = 22, Board 2 = 36
+[-] Net class mismatch for net 'GND': Board 1 = 'default', Board 2 = '1A_EXTERNAL_1oz'
+[-] Trace count mismatch: Board 1 = 0, Board 2 = 594
+[-] Trace in Board 2 on layer 0 of net '/BARO' starting at (39.1450, -131.7500) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D18-Pad2)' starting at (136.8340, -61.5190) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D16-Pad2)' starting at (136.8340, -58.4710) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D14-Pad2)' starting at (127.0040, -61.5190) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D12-Pad2)' starting at (127.0040, -59.9950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D10-Pad2)' starting at (50.9750, -74.9250) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D10-Pad2)' starting at (50.9750, -73.6635) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D8-Pad2)' starting at (68.4030, -62.0015) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D8-Pad2)' starting at (68.4030, -63.4380) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D6-Pad2)' starting at (50.9875, -72.4000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D6-Pad2)' starting at (50.9875, -71.1290) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D6-Pad2)' starting at (50.9460, -71.0875) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D4-Pad2)' starting at (70.8240, -63.4520) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D4-Pad2)' starting at (70.8240, -62.0095) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/ALT_WARN_UNUSED' starting at (49.7340, -81.5550) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/ALT_WARN_UNUSED' starting at (42.5300, -83.8200) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/ALT_WARN_UNUSED' starting at (49.6810, -79.1210) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP52-Pad2)' starting at (135.3030, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP52-Pad2)' starting at (135.2980, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP52-Pad2)' starting at (135.2980, -40.2962) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP51-Pad2)' starting at (135.2980, -48.2762) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP51-Pad2)' starting at (135.2980, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP51-Pad2)' starting at (135.3030, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP50-Pad2)' starting at (131.8030, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP50-Pad2)' starting at (131.8030, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP50-Pad2)' starting at (131.8030, -27.1885) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP50-Pad2)' starting at (131.8080, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP50-Pad2)' starting at (131.8080, -40.2962) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2X' starting at (131.8080, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2X' starting at (131.8080, -43.4712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP49-Pad2)' starting at (131.8030, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP49-Pad2)' starting at (131.8030, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP49-Pad2)' starting at (131.8030, -31.6894) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP49-Pad2)' starting at (131.8080, -48.2762) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP49-Pad2)' starting at (131.8080, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP48-Pad2)' starting at (128.3030, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP48-Pad2)' starting at (127.5010, -27.9907) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP48-Pad2)' starting at (127.5010, -27.9907) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP48-Pad2)' starting at (128.2980, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP48-Pad2)' starting at (128.2980, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP47-Pad2)' starting at (128.3030, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP47-Pad2)' starting at (128.3030, -31.6897) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP47-Pad2)' starting at (128.3030, -31.6897) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP47-Pad2)' starting at (128.2980, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP47-Pad2)' starting at (128.2980, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP46-Pad2)' starting at (125.1980, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP46-Pad2)' starting at (125.1980, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP46-Pad2)' starting at (125.2010, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP46-Pad2)' starting at (124.5710, -27.8189) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP46-Pad2)' starting at (124.5710, -27.8189) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP45-Pad2)' starting at (125.2010, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP45-Pad2)' starting at (125.2010, -32.0961) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP45-Pad2)' starting at (125.2010, -32.0961) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP45-Pad2)' starting at (125.1980, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP45-Pad2)' starting at (125.1980, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP44-Pad2)' starting at (122.1980, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP44-Pad2)' starting at (122.1980, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP44-Pad2)' starting at (122.2020, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP44-Pad2)' starting at (121.5500, -27.8402) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP44-Pad2)' starting at (121.5500, -27.8402) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP43-Pad2)' starting at (122.2020, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP43-Pad2)' starting at (122.2020, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP43-Pad2)' starting at (122.2020, -31.6895) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP43-Pad2)' starting at (122.1980, -48.2762) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP43-Pad2)' starting at (122.1980, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP42-Pad2)' starting at (119.2020, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP42-Pad2)' starting at (119.2020, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP42-Pad2)' starting at (119.2020, -27.1885) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP42-Pad2)' starting at (119.1980, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP42-Pad2)' starting at (119.1980, -40.2962) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP41-Pad2)' starting at (119.2020, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP41-Pad2)' starting at (118.5930, -32.2984) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP41-Pad2)' starting at (118.5930, -32.2984) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP41-Pad2)' starting at (119.1980, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP41-Pad2)' starting at (119.1980, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP40-Pad2)' starting at (116.2020, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP40-Pad2)' starting at (115.5720, -27.8189) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP40-Pad2)' starting at (115.5720, -27.8189) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP40-Pad2)' starting at (116.1980, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP40-Pad2)' starting at (116.1980, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP39-Pad2)' starting at (116.2020, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP39-Pad2)' starting at (115.5740, -32.3176) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP39-Pad2)' starting at (115.5740, -32.3176) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP39-Pad2)' starting at (116.1980, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP39-Pad2)' starting at (116.1980, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP38-Pad2)' starting at (113.1980, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP38-Pad2)' starting at (113.1980, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP38-Pad2)' starting at (113.2020, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP38-Pad2)' starting at (112.5720, -27.8189) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP38-Pad2)' starting at (112.5720, -27.8189) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP37-Pad2)' starting at (113.2020, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP37-Pad2)' starting at (112.6800, -32.2116) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP37-Pad2)' starting at (112.6800, -32.2116) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP37-Pad2)' starting at (113.1980, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP37-Pad2)' starting at (113.1980, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP36-Pad2)' starting at (110.2030, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP36-Pad2)' starting at (109.6420, -27.7489) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP36-Pad2)' starting at (109.6420, -27.7489) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP36-Pad2)' starting at (110.1980, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP36-Pad2)' starting at (110.1980, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP35-Pad2)' starting at (110.2030, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP35-Pad2)' starting at (109.6440, -32.2480) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP35-Pad2)' starting at (109.6440, -32.2480) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP35-Pad2)' starting at (110.1980, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP35-Pad2)' starting at (110.1980, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP34-Pad2)' starting at (107.2030, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP34-Pad2)' starting at (107.1380, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP34-Pad2)' starting at (107.1380, -40.2962) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP33-Pad2)' starting at (107.2030, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP33-Pad2)' starting at (106.5440, -32.3479) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP33-Pad2)' starting at (106.5440, -32.3479) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP33-Pad2)' starting at (107.1380, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP33-Pad2)' starting at (107.1380, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP32-Pad2)' starting at (104.2030, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP32-Pad2)' starting at (103.5730, -27.8189) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP32-Pad2)' starting at (103.5730, -27.8189) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP32-Pad2)' starting at (104.2180, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP32-Pad2)' starting at (104.2180, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP31-Pad2)' starting at (104.2180, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP31-Pad2)' starting at (104.2180, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP31-Pad2)' starting at (104.2030, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP31-Pad2)' starting at (104.2030, -32.0961) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP31-Pad2)' starting at (104.2030, -32.0961) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP30-Pad2)' starting at (101.0980, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP30-Pad2)' starting at (101.0980, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP30-Pad2)' starting at (101.0990, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP30-Pad2)' starting at (100.4690, -27.8189) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP30-Pad2)' starting at (100.4690, -27.8189) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP29-Pad2)' starting at (101.0990, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP29-Pad2)' starting at (100.0990, -32.6899) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP29-Pad2)' starting at (100.0990, -32.6899) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP29-Pad2)' starting at (101.0980, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP29-Pad2)' starting at (101.0980, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP28-Pad2)' starting at (97.5992, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP28-Pad2)' starting at (96.9687, -27.8189) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP28-Pad2)' starting at (96.9687, -27.8189) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP28-Pad2)' starting at (97.5982, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP28-Pad2)' starting at (97.5982, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP27-Pad2)' starting at (97.5982, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP27-Pad2)' starting at (97.5982, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP27-Pad2)' starting at (97.5992, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP27-Pad2)' starting at (97.5992, -32.0961) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP27-Pad2)' starting at (97.5992, -32.0961) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP26-Pad2)' starting at (91.3992, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP26-Pad2)' starting at (91.3682, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP26-Pad2)' starting at (91.3682, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP25-Pad2)' starting at (91.3992, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP25-Pad2)' starting at (91.3682, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP25-Pad2)' starting at (91.3682, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP24-Pad2)' starting at (88.2978, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP24-Pad2)' starting at (88.2682, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP24-Pad2)' starting at (88.2682, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP23-Pad2)' starting at (88.2978, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP23-Pad2)' starting at (88.2682, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP23-Pad2)' starting at (88.2682, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP22-Pad2)' starting at (85.2981, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP22-Pad2)' starting at (85.2682, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP22-Pad2)' starting at (85.2682, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP21-Pad2)' starting at (85.2981, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP21-Pad2)' starting at (85.2682, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP21-Pad2)' starting at (85.2682, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP20-Pad2)' starting at (82.2984, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP20-Pad2)' starting at (82.3082, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP20-Pad2)' starting at (82.3082, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP19-Pad2)' starting at (82.2984, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP19-Pad2)' starting at (82.3082, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP19-Pad2)' starting at (82.3082, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP18-Pad2)' starting at (79.2986, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP18-Pad2)' starting at (79.3182, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP18-Pad2)' starting at (79.3182, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP17-Pad2)' starting at (79.2986, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP17-Pad2)' starting at (79.3182, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP17-Pad2)' starting at (79.3182, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP16-Pad2)' starting at (76.2989, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP16-Pad2)' starting at (76.2882, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP16-Pad2)' starting at (76.2882, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP15-Pad2)' starting at (76.2989, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP15-Pad2)' starting at (76.2882, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP15-Pad2)' starting at (76.2882, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP14-Pad2)' starting at (73.2991, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP14-Pad2)' starting at (73.2882, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP14-Pad2)' starting at (73.2882, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP13-Pad2)' starting at (73.2991, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP13-Pad2)' starting at (73.2882, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP13-Pad2)' starting at (73.2882, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP12-Pad2)' starting at (70.2994, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP12-Pad2)' starting at (70.2982, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP12-Pad2)' starting at (70.2982, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP11-Pad2)' starting at (70.2994, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP11-Pad2)' starting at (70.2982, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP11-Pad2)' starting at (70.2982, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP10-Pad2)' starting at (67.2997, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP10-Pad2)' starting at (67.3082, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP10-Pad2)' starting at (67.3082, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP9-Pad2)' starting at (67.2997, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP9-Pad2)' starting at (67.3082, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP9-Pad2)' starting at (67.3082, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP8-Pad2)' starting at (64.1983, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP8-Pad2)' starting at (64.1682, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP8-Pad2)' starting at (64.1682, -40.2962) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP7-Pad2)' starting at (64.1983, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP7-Pad2)' starting at (64.1682, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP7-Pad2)' starting at (64.1682, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP6-Pad2)' starting at (60.7082, -39.6612) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP6-Pad2)' starting at (60.7007, -29.8228) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP6-Pad2)' starting at (61.9619, -31.0839) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP6-Pad2)' starting at (61.9619, -38.4075) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP6-Pad2)' starting at (60.7007, -27.1884) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP6-Pad2)' starting at (60.7082, -40.6137) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP5-Pad2)' starting at (60.7007, -31.6893) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP5-Pad2)' starting at (60.7007, -37.8713) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(JP5-Pad2)' starting at (59.4938, -46.1093) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP5-Pad2)' starting at (60.7082, -47.3237) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(JP5-Pad2)' starting at (60.7082, -47.9587) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1U' starting at (91.3682, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1V' starting at (91.3682, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1V' starting at (91.3682, -43.4712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1T' starting at (88.2682, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1T' starting at (88.2682, -43.4712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1S' starting at (88.2682, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1Q' starting at (85.2682, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1N' starting at (79.3182, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1N' starting at (79.3182, -43.4712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1M' starting at (79.3182, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1O' starting at (82.3082, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1P' starting at (82.3082, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1P' starting at (82.3082, -43.4712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1F' starting at (67.3082, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1F' starting at (67.3082, -43.4712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1J' starting at (73.2882, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1J' starting at (73.2882, -43.4712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1I' starting at (73.2882, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1K' starting at (76.2882, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1D' starting at (64.1682, -43.4712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1A' starting at (60.7082, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2L' starting at (113.1980, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1R' starting at (85.2682, -42.8362) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1R' starting at (85.2682, -42.8362) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2S' starting at (125.1980, -50.4987) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2S' starting at (125.1980, -50.4987) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2S' starting at (125.1980, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J4-PadJ51)' starting at (107.2650, -104.7750) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J4-PadJ51)' starting at (111.2970, -104.6710) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J4-PadJ51)' starting at (111.2970, -104.6710) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J4-PadJ54)' starting at (107.2650, -112.3950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J4-PadJ54)' starting at (111.2520, -112.3430) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J4-PadJ54)' starting at (111.2520, -112.3430) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J4-PadJ52)' starting at (107.2650, -107.3150) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J4-PadJ52)' starting at (111.2520, -107.2630) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J4-PadJ52)' starting at (111.2520, -107.2630) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J4-PadJ53)' starting at (107.2650, -109.8550) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J4-PadJ53)' starting at (111.2520, -109.8030) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J4-PadJ53)' starting at (111.2520, -109.8030) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J4-PadLIN1)' starting at (116.7900, -99.6950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J4-PadLIN1)' starting at (114.7660, -99.7712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J10-Pad1)' starting at (137.1100, -128.9050) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J10-Pad1)' starting at (133.8650, -129.0440) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J10-Pad1)' starting at (133.8650, -129.0440) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J10-Pad2)' starting at (137.1100, -126.3650) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J10-Pad2)' starting at (133.8650, -126.5040) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J10-Pad2)' starting at (133.8650, -126.5040) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J10-Pad3)' starting at (137.1100, -123.8250) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J10-Pad3)' starting at (133.8650, -123.9640) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J10-Pad3)' starting at (133.8650, -123.9640) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J10-Pad4)' starting at (137.1100, -121.2850) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J10-Pad4)' starting at (133.8650, -121.4240) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J10-Pad4)' starting at (133.8650, -121.4240) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J10-Pad5)' starting at (137.1100, -118.7450) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net 'Net-(J10-Pad5)' starting at (133.7340, -119.0240) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/12_MAIN_RELAY' starting at (83.1750, -85.1000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/12_MAIN_RELAY' starting at (54.5120, -49.6674) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/12_MAIN_RELAY' starting at (59.9462, -44.2332) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/12_MAIN_RELAY' starting at (60.7082, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/12_MAIN_RELAY' starting at (60.7082, -42.8362) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2P' starting at (119.1980, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2T' starting at (125.1980, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1L' starting at (76.2882, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1E' starting at (67.3082, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/5V_SENS2' starting at (139.3250, -81.3050) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/5V_SENS2' starting at (141.8650, -81.3050) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/5V_SENS2' starting at (144.4050, -81.3050) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2V' starting at (129.6960, -46.0712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2V' starting at (132.7440, -48.8190) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2V' starting at (131.3470, -48.8190) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2V' starting at (134.0140, -67.0253) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2V' starting at (134.0140, -50.0890) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2V' starting at (109.1020, -86.3726) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2V' starting at (109.1020, -84.6300) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2V' starting at (107.8750, -87.6000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2V' starting at (119.0130, -74.7192) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2V' starting at (126.3200, -74.7192) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2V' starting at (128.2980, -44.6734) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2V' starting at (128.2980, -44.5488) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2V' starting at (128.9870, -56.4390) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2V' starting at (128.9870, -56.3890) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2V' starting at (130.0890, -55.2866) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2V' starting at (130.0890, -45.2624) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2V' starting at (128.2980, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D30-Pad2)' starting at (53.5695, -101.6000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D29-Pad2)' starting at (51.9945, -101.6000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D29-Pad2)' starting at (50.3690, -102.2350) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D27-Pad1)' starting at (51.8675, -93.3450) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D24-Pad2)' starting at (53.4425, -89.5350) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D21-Pad1)' starting at (49.7340, -84.4550) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2Z' starting at (126.9020, -76.1240) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2Z' starting at (111.6090, -84.5585) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2Z' starting at (110.3750, -87.6000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2Z' starting at (111.6090, -86.3655) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2Z' starting at (120.0440, -76.1240) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2Z' starting at (138.7130, -64.3130) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2Z' starting at (138.7130, -45.5170) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2Z' starting at (136.6670, -43.4712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2Z' starting at (134.7230, -56.4390) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2Z' starting at (134.7230, -56.3890) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2Z' starting at (133.6210, -55.2866) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2Z' starting at (133.6210, -45.1488) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2Z' starting at (134.5360, -44.2332) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2Z' starting at (135.2980, -42.8362) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2Y' starting at (119.6870, -75.4216) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2Y' starting at (110.3750, -85.1000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2Y' starting at (110.3750, -84.7337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2Y' starting at (135.2980, -52.2113) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2Y' starting at (135.2980, -50.4987) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2Y' starting at (135.2980, -51.7012) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2Y' starting at (135.2980, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2U' starting at (133.0740, -66.9160) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2U' starting at (125.9730, -74.0168) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2U' starting at (128.2980, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2U' starting at (118.7220, -74.0168) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2U' starting at (107.8750, -84.8640) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2U' starting at (128.2980, -50.4987) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2U' starting at (128.2980, -51.8148) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2U' starting at (128.2980, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D10-Pad1)' starting at (52.5535, -73.6600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1H' starting at (70.2982, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D5-Pad2)' starting at (52.5535, -71.1200) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1G' starting at (70.2982, -50.4987) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/1G' starting at (70.2982, -50.4987) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2W' starting at (83.1750, -90.1000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2W' starting at (125.5050, -72.6950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2W' starting at (82.0436, -90.1000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2W' starting at (81.3463, -89.4027) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2W' starting at (81.3463, -84.2786) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2W' starting at (92.9299, -72.6950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2W' starting at (131.8550, -54.1530) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2W' starting at (131.8550, -51.1805) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2W' starting at (131.8080, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2W' starting at (131.8080, -50.4987) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J802_12V' starting at (67.8950, -124.4600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J802_12V' starting at (67.9331, -129.4420) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J802_12V' starting at (67.9331, -129.4420) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (147.9840, -131.7500) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (138.4440, -122.2100) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (138.4440, -110.4260) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (138.8000, -110.0700) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J801_5V' starting at (147.9840, -131.7500) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J801_5V' starting at (69.1387, -139.0390) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J801_5V' starting at (85.9407, -131.7500) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J801_5V' starting at (78.6520, -139.0390) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (67.8950, -137.7950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (67.8950, -132.7870) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (62.6400, -133.6550) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (34.7000, -133.6550) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (63.9100, -132.3850) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (34.0950, -133.0500) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J801_5V' starting at (67.9339, -132.7480) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (34.0950, -131.7500) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (34.0950, -128.6050) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (147.7600, -134.9250) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (147.7600, -131.9740) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (67.8950, -137.7950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (67.9331, -134.5040) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J801_5V' starting at (67.9331, -134.5040) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D27-Pad2)' starting at (55.1950, -93.3450) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D23-Pad2)' starting at (51.8675, -89.5350) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D21-Pad2)' starting at (53.4425, -84.4550) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D17-Pad2)' starting at (136.3000, -57.7620) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D17-Pad2)' starting at (136.3000, -56.8072) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D17-Pad2)' starting at (136.0910, -57.9708) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D17-Pad2)' starting at (135.6960, -61.5190) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D17-Pad2)' starting at (136.0910, -61.1238) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D17-Pad2)' starting at (135.2580, -61.5190) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D17-Pad2)' starting at (136.6680, -56.4390) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D15-Pad2)' starting at (135.2580, -58.4710) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D15-Pad2)' starting at (135.6780, -57.4422) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D15-Pad2)' starting at (135.6780, -54.0260) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D13-Pad2)' starting at (127.5370, -57.7891) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D13-Pad2)' starting at (127.5370, -56.9342) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D13-Pad2)' starting at (127.0420, -56.4390) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D13-Pad2)' starting at (128.5780, -61.5190) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D13-Pad2)' starting at (127.7460, -61.1238) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/HI4_UNUSED' starting at (57.2800, -73.6600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/HI4_UNUSED' starting at (81.8561, -95.6782) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/HI4_UNUSED' starting at (90.3750, -92.7882) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/HI2_UNUSED' starting at (59.2330, -72.2200) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/HI2_UNUSED' starting at (89.5750, -88.4000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/HI2_UNUSED' starting at (58.3300, -72.2200) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/HI2_UNUSED' starting at (57.2800, -71.1200) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/HI2_UNUSED' starting at (57.2800, -71.1700) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/HI2_UNUSED' starting at (87.0849, -95.0877) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/HI2_UNUSED' starting at (89.0306, -93.1420) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D11-Pad2)' starting at (128.5780, -58.4710) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D11-Pad2)' starting at (128.0320, -57.4497) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D11-Pad2)' starting at (128.9870, -54.0760) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D11-Pad2)' starting at (128.5780, -57.9960) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D11-Pad2)' starting at (128.0320, -55.0308) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J804_3.3V' starting at (116.8110, -129.0140) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J804_3.3V' starting at (134.0650, -111.7600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J804_3.3V' starting at (70.4739, -130.2080) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J804_3.3V' starting at (71.6676, -129.0140) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J804_3.3V' starting at (61.7510, -138.8620) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J804_3.3V' starting at (59.3380, -141.2750) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J804_3.3V' starting at (61.7510, -136.8730) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J804_3.3V' starting at (70.4739, -130.2080) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J804_3.3V' starting at (67.3627, -131.2620) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J804_3.3V' starting at (57.5600, -141.2750) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J804_3.3V' starting at (55.6850, -141.2750) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J804_3.3V' starting at (53.2649, -140.9350) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J804_3.3V' starting at (55.3446, -140.9350) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J804_3.3V' starting at (70.4739, -130.2080) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J804_3.3V' starting at (70.4350, -124.4600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J810_PC12' starting at (33.0322, -100.6090) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J810_PC12' starting at (78.0550, -124.4600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J810_PC12' starting at (78.0550, -124.4600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J810_PC12' starting at (78.0931, -127.9460) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J810_PC12' starting at (78.0931, -127.9460) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J806_PB9' starting at (58.6240, -110.9980) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J806_PB9' starting at (72.9750, -124.4600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J806_PB9' starting at (65.1010, -117.4750) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J806_PB9' starting at (72.9750, -124.4600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J806_PB9' starting at (73.0131, -129.3690) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J806_PB9' starting at (73.0131, -129.3690) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J803_PB8' starting at (70.4350, -133.8970) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J803_PB8' starting at (55.4490, -125.8290) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J803_PB8' starting at (70.4350, -137.7950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J803_PB8' starting at (32.6650, -86.3600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J803_PB8' starting at (70.4739, -132.7480) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J803_PB8' starting at (70.4350, -133.8970) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J803_PB8' starting at (70.4696, -132.7440) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J807_PA15' starting at (66.2535, -131.5620) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J807_PA15' starting at (32.6650, -83.1850) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J807_PA15' starting at (66.2535, -131.5620) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J807_PA15' starting at (66.2535, -131.5620) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J807_PA15' starting at (75.5150, -137.7950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J807_PA15' starting at (75.5531, -134.6520) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J807_PA15' starting at (75.5531, -134.6520) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/J807_PA15' starting at (75.5539, -132.7480) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2N' starting at (116.1980, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2K' starting at (113.1980, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2H' starting at (107.1380, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2E' starting at (104.2180, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J805_PC11' starting at (57.0378, -152.7510) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J805_PC11' starting at (72.9750, -137.7950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J805_PC11' starting at (71.3505, -138.6450) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J805_PC11' starting at (54.6740, -157.4340) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J805_PC11' starting at (72.1250, -138.6450) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J805_PC11' starting at (71.0076, -138.9880) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J805_PC11' starting at (70.8010, -138.9880) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J805_PC11' starting at (57.0378, -155.0710) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J805_PC11' starting at (54.4193, -157.4340) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J805_PC11' starting at (73.0139, -132.7480) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J805_PC11' starting at (72.9750, -137.7950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J805_PC11' starting at (73.0131, -132.7480) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J808_PC10' starting at (71.6168, -132.4450) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J808_PC10' starting at (56.5425, -154.8660) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J808_PC10' starting at (72.7110, -131.3510) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J808_PC10' starting at (56.5425, -152.5460) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J808_PC10' starting at (75.5496, -130.2040) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J808_PC10' starting at (71.6168, -134.0050) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J808_PC10' starting at (74.4024, -131.3510) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J808_PC10' starting at (69.0879, -136.5340) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J808_PC10' starting at (69.0879, -140.0010) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J808_PC10' starting at (55.4721, -155.9360) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J808_PC10' starting at (75.5539, -130.2080) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/J808_PC10' starting at (75.5150, -124.4600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/VBAT' starting at (149.9910, -143.4590) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/VBAT' starting at (150.9050, -142.5450) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/VBAT' starting at (143.0810, -143.4590) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/VBAT' starting at (143.0810, -143.4590) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/VBAT' starting at (106.7650, -143.4590) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2Q' starting at (122.1980, -50.4987) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(R10-Pad1)' starting at (37.3800, -99.2124) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(R10-Pad1)' starting at (34.2400, -102.3880) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(R10-Pad1)' starting at (34.3925, -99.2124) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(R10-Pad1)' starting at (34.2402, -102.3880) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(R7-Pad1)' starting at (34.2400, -94.1324) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(R7-Pad1)' starting at (37.3800, -96.6724) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(R2-Pad1)' starting at (34.2400, -88.9000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(R2-Pad1)' starting at (37.3800, -86.3600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(R1-Pad1)' starting at (34.2400, -81.2800) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(R1-Pad1)' starting at (37.3800, -83.8200) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D7-Pad2)' starting at (68.4030, -60.4265) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'Net-(D3-Pad2)' starting at (70.8160, -58.0920) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (55.9090, -74.8540) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (52.5500, -74.9250) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (55.9344, -72.1870) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (55.3479, -74.9250) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (55.4189, -74.8540) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (55.9061, -69.8409) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (52.5625, -72.4000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (55.7214, -72.4000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (86.8750, -85.1000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (85.3511, -86.6239) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (82.4834, -94.1638) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (85.3511, -92.6793) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (83.8666, -94.1638) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (59.2066, -70.8870) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (59.2066, -70.3936) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (58.5091, -69.6961) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (56.0509, -69.6961) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (70.8950, -68.8850) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (72.8000, -67.6150) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (64.1682, -62.3932) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (72.1650, -67.6150) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (139.6500, -106.6800) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (138.4480, -106.6800) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (126.4410, -94.6731) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (56.6175, -84.4550) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (56.6175, -78.2241) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (128.5780, -63.0430) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (131.8550, -66.4720) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (135.2580, -63.0430) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (128.5780, -59.9950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (131.8550, -59.9950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (135.2580, -59.9950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (134.8210, -59.9950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (86.8750, -85.1000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (68.4170, -65.0270) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (66.8020, -65.0270) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (70.8240, -65.0270) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (64.1682, -50.4987) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (56.7700, -102.2480) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (56.0029, -103.0150) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (52.5810, -79.1210) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (54.2978, -79.1210) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (56.7700, -84.6075) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (56.7700, -93.3450) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (56.7700, -91.8312) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (47.3210, -89.5350) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (56.7700, -93.3450) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (47.3210, -93.4974) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (55.2077, -103.8100) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (56.7700, -101.6000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (56.6175, -84.4550) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (56.7700, -84.4550) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '+12V' starting at (47.8290, -101.9600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/LowSide2/OUT2' starting at (54.9410, -99.0600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/LowSide2/OUT2' starting at (47.7020, -99.0600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/LowSide2/OUT2' starting at (42.5300, -99.2124) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/LowSide2/OUT2' starting at (45.0350, -99.6945) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/LowSide2/OUT1' starting at (54.9410, -95.8850) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/LowSide2/OUT1' starting at (47.3210, -96.3974) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/LowSide2/OUT1' starting at (42.5300, -96.6724) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/LowSide2/OUT1' starting at (45.0350, -96.3974) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/LowSide1/OUT2' starting at (54.9410, -86.9950) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/LowSide1/OUT2' starting at (49.8610, -86.8150) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/LowSide1/OUT2' starting at (47.3210, -86.6350) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/LowSide1/OUT2' starting at (42.5300, -86.3600) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2M' starting at (116.1980, -50.1812) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2M' starting at (116.1980, -50.4987) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2J' starting at (110.1980, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2G' starting at (107.1380, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2R' starting at (122.1980, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2R' starting at (122.1980, -43.4712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2O' starting at (152.8100, -134.9250) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2O' starting at (152.8100, -132.0040) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2O' starting at (119.1980, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2I' starting at (110.1980, -51.1337) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2C' starting at (101.0980, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2C' starting at (104.2180, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2C' starting at (103.9010, -42.5187) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2C' starting at (104.2180, -43.4712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2C' starting at (100.5400, -59.2100) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2C' starting at (100.5400, -61.7500) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2C' starting at (100.5400, -64.2900) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2C' starting at (101.0980, -50.4987) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2C' starting at (101.0980, -50.1812) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2C' starting at (102.4830, -44.5384) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2C' starting at (102.4830, -44.5384) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2C' starting at (101.0980, -43.4712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net '/2C' starting at (101.0980, -43.4712) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 1 of net '/2C' starting at (97.8750, -85.1000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'GND' starting at (97.5982, -42.8362) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'GND' starting at (34.2400, -103.9620) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'GND' starting at (42.5300, -100.4820) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'GND' starting at (42.5300, -97.9424) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'GND' starting at (42.5300, -87.6300) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'GND' starting at (42.5300, -85.0900) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'GND' starting at (34.2400, -79.7050) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'GND' starting at (42.4950, -88.9000) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'GND' starting at (34.2400, -92.5574) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'GND' starting at (34.2400, -90.4750) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'GND' starting at (42.5300, -97.9424) mm has no matching trace in Board 1.
+[-] Trace in Board 2 on layer 0 of net 'GND' starting at (45.0350, -101.2700) mm has no matching trace in Board 1.
+[-] Via count mismatch: Board 1 = 0, Board 2 = 24
+[-] Via in Board 2 at (63.9100, -132.3850) mm on net '/J801_5V' has no matching via in Board 1.
+[-] Via in Board 2 at (33.0322, -100.6090) mm on net '/J810_PC12' has no matching via in Board 1.
+[-] Via in Board 2 at (58.6240, -110.9980) mm on net '/J806_PB9' has no matching via in Board 1.
+[-] Via in Board 2 at (65.1010, -117.4750) mm on net '/J806_PB9' has no matching via in Board 1.
+[-] Via in Board 2 at (55.4490, -105.6640) mm on net '/J803_PB8' has no matching via in Board 1.
+[-] Via in Board 2 at (56.4650, -105.4100) mm on net '/J807_PA15' has no matching via in Board 1.
+[-] Via in Board 2 at (66.2440, -129.9210) mm on net '/J807_PA15' has no matching via in Board 1.
+[-] Via in Board 2 at (40.7170, -97.9170) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (43.1300, -102.2350) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (35.5100, -104.0130) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (34.2400, -91.5670) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (34.2400, -78.4860) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (48.9720, -144.5260) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (54.6870, -149.8600) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (37.2880, -102.8700) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (35.3830, -97.6630) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (35.8910, -95.1230) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (69.1650, -128.2700) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (71.7050, -128.1430) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (57.2270, -114.5540) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (62.5610, -124.4600) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (62.0530, -112.7760) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (57.1000, -107.9500) mm on net 'GND' has no matching via in Board 1.
+[-] Via in Board 2 at (40.2090, -104.1400) mm on net 'GND' has no matching via in Board 1.
+[-] Conduction Area count mismatch: Board 1 = 0, Board 2 = 2
+[-] Keepout/Obstacle Area count mismatch: Board 1 = 4, Board 2 = 24
+[-] Padstack count mismatch: Board 1 = 5, Board 2 = 27
+[-] Padstack 'Rect[T]Pad_2680x3600_um' is present in Board 1 but missing in Board 2
+[-] Padstack 'Rect[T]Pad_350x1800_um' is present in Board 1 but missing in Board 2
+[-] Padstack 'Rect[T]Pad_610x2000_um' is present in Board 1 but missing in Board 2
+[-] Padstack 'Round[A]Pad_1358_um' is present in Board 1 but missing in Board 2
+[-] Padstack 'Via[0-1]_800:400_um' is present in Board 1 but missing in Board 2
+[-] Padstack 'Oval[A]Pad_1700x1700_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Rect[A]Pad_1350x1350_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Rect[A]Pad_1600x1600_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Rect[A]Pad_1700x1700_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Rect[A]Pad_800x1300_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Rect[T]Pad_1198x1597_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Rect[T]Pad_1198x1699_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Rect[T]Pad_1300x1400_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Rect[T]Pad_1524x203_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Rect[T]Pad_1699x1198_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Rect[T]Pad_2500x1800_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Rect[T]Pad_3290x3290_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Rect[T]Pad_889x1397_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Round[A]Pad_1150_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Round[A]Pad_1400_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Round[A]Pad_1524_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Round[A]Pad_1600_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Round[A]Pad_3302_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Round[A]Pad_7000_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Round[A]Pad_800_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'RoundRect[T]Pad_1750x600_150_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'RoundRect[T]Pad_875x950_219_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'RoundRect[T]Pad_975x1400_244_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Via[0-1]_1541:1186_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Via[0-1]_600:300_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Via[0-1]_600:330_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Via[0-1]_685:330_um' is present in Board 2 but missing in Board 1
+[-] Package count mismatch: Board 1 = 2, Board 2 = 19
+[-] Package 'TE_1-84953-5:TE_1-84953-5:front' is present in Board 1 but missing in Board 2
+[-] Package 'TE_1888019-6:TE_1888019-6:front' is present in Board 1 but missing in Board 2
+[-] Package 'Capacitor_SMD:C_0805_2012Metric:front' is present in Board 2 but missing in Board 1
+[-] Package 'Connector_PinHeader_2.54mm:PinHeader_2x11_P2.54mm_Vertical:front' is present in Board 2 but missing in Board 1
+[-] Package 'Connector_PinSocket_2.00mm:PinSocket_1x01_P2.00mm_Vertical:front' is present in Board 2 but missing in Board 1
+[-] Package 'Connector_PinSocket_2.54mm:PinSocket_1x01_P2.54mm_Vertical:front' is present in Board 2 but missing in Board 1
+[-] Package 'Connector_PinSocket_2.54mm:PinSocket_1x04_P2.54mm_Vertical:front' is present in Board 2 but missing in Board 1
+[-] Package 'Connector_PinSocket_2.54mm:PinSocket_1x05_P2.54mm_Vertical:front' is present in Board 2 but missing in Board 1
+[-] Package 'Diode_SMD:D_SMA:front' is present in Board 2 but missing in Board 1
+[-] Package 'Diode_SMD:D_SMF::1:front' is present in Board 2 but missing in Board 1
+[-] Package 'Diode_SMD:D_SMF:front' is present in Board 2 but missing in Board 1
+[-] Package 'LED_SMD:LED_0603_1608Metric:front' is present in Board 2 but missing in Board 1
+[-] Package 'MountingHole:MountingHole_4.5mm_Pad:front' is present in Board 2 but missing in Board 1
+[-] Package 'Package_SO:SO-8_3.9x4.9mm_P1.27mm:front' is present in Board 2 but missing in Board 1
+[-] Package 'Resistor_SMD:R_0603_1608Metric:front' is present in Board 2 but missing in Board 1
+[-] Package 'rusefi_lib:174917:front' is present in Board 2 but missing in Board 1
+[-] Package 'rusefi_lib:BATT_CR2032_MPD:front' is present in Board 2 but missing in Board 1
+[-] Package 'rusefi_lib:ITEAD_HC-05:front' is present in Board 2 but missing in Board 1
+[-] Package 'rusefi_lib:Molex_48_MRE:front' is present in Board 2 but missing in Board 1
+[-] Package 'rusefi_lib:MPX-4_MAP:front' is present in Board 2 but missing in Board 1
+[-] Package 'rusefi_lib:SM0805_jumper:front' is present in Board 2 but missing in Board 1
+[-] Trace length sum mismatch: Board 1 = 0.0000 mm, Board 2 = 2530.5800 mm
+
+[-] Failure: Differences were detected between the two boards.
+

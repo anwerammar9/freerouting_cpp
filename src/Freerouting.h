@@ -27,6 +27,8 @@ private:
     /** Java writeCliOutputIfAvailable: the job's output and the extra "-do" files; true when any was written. */
     static bool write_cli_output_if_available(settings::GlobalSettings& globalSettings,
                                               const core::RoutingJob& routingJob);
+    /** Java compareBoardFiles: loads both boards, prints the BoardComparator report; true when equal. */
+    static bool compare_board_files(const std::string& file1Path, const std::string& file2Path);
     /** Java writeCliResultManifestIfRequested: the --router.result_json manifest (RoutingResultManifest). */
     static void write_cli_result_manifest_if_requested(const settings::GlobalSettings& globalSettings,
                                                        const core::RoutingJob& routingJob, bool outputWritten,

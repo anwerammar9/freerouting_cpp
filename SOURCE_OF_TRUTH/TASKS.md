@@ -1696,11 +1696,20 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
 
 ## Phase 7 — DRC, jobs, scoring stragglers, final docs
 
-- [ ] T405 | deps: - | BoardComparator part 1 (`--compare-boards`; moved here from Phase 4, not on the route path)
+- [x] T405 | deps: - | BoardComparator part 1 (`--compare-boards`; moved here from Phase 4, not on the route path)
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T405)
   - java: board/state/BoardComparator.java (758, first half)
-- [ ] T406 | deps: T405 | BoardComparator part 2
+- [x] T406 | deps: T405 | BoardComparator part 2
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T406)
+  - result (T405+T406): src/board/BoardComparator.{h,cpp} and Freerouting::compare_board_files
+    (`--compare-boards=a,b`, before the benchmark check like Java; exit 0 when equal). The report reproduces
+    Java's line order: components/pins iterate like Java's HashMap (String.hashCode buckets, then insertion
+    order), names/padstacks/packages like TreeMap/TreeSet(CASE_INSENSITIVE_ORDER). Byte-identical to the jar on
+    4 pairs (same board 14 lines; Issue103 unrouted vs routed 2788 lines; Issue026 vs Issue029 944; Mars-64 vs
+    revE 89), same exit codes and missing-file error. Golden files tests/data/expected/board_comparator/ from
+    tools/java_ref/board_comparator_oracle.sh. Gaps: a ".json" board (KiCad reader out of scope) fails to load;
+    the conduction-area fill check is always equal (C++ has no isFilled: only the unported
+    unfillConductionAreas clears it).
 - [x] T701 | deps: T117 | CLI DRC mode calls DesignRulesChecker; DrcReport JSON field names match Java
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T701)
   - result (2026-12-15): `Freerouting::InitializeDRC` ports Java `initializeDrc`: load, `-dr` rules (RulesReader),

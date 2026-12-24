@@ -1,5 +1,5 @@
-# Java source for `BoardComparator.java`
-Reference Java file, not ported yet (no C++ counterpart):
+# Java source for `BoardComparator`
+Reference Java file for `src/board/BoardComparator.h`, `src/board/BoardComparator.cpp`:
 
 ## `java/app/freerouting/board/state/BoardComparator.java`
 

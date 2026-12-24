@@ -1,0 +1,89 @@
+=== Freerouting Board Parity Report ===
+Comparing Board 1 (from DSN/JSON) and Board 2 (from JSON/DSN) with epsilon = 0.001000 mm
+
+[+] Bounding Boxes match.
+[+] Layer counts match: 2
+[+] Component counts match: 80
+[+] Net class counts match: 1
+[+] Net counts match: 94
+[-] Net '/~{SPI_CE}' is present in Board 1 but missing in Board 2
+[-] Net '/~SPI_CE' is present in Board 2 but missing in Board 1
+[-] Via count mismatch: Board 1 = 0, Board 2 = 65
+[-] Via in Board 2 at (96.5200, -119.3800) mm on net 'Net-(TP232-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (91.4400, -119.3800) mm on net 'Net-(TP231-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (86.3600, -119.3800) mm on net 'Net-(TP230-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (81.2800, -119.3800) mm on net 'Net-(TP229-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (76.2000, -119.3800) mm on net 'Net-(TP228-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (71.1200, -119.3800) mm on net 'Net-(TP227-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (66.0400, -119.3800) mm on net 'Net-(TP226-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (60.9600, -119.3800) mm on net 'Net-(TP225-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (96.5200, -114.3000) mm on net 'Net-(TP224-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (91.4400, -114.3000) mm on net 'Net-(TP223-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (86.3600, -114.3000) mm on net 'Net-(TP222-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (81.2800, -114.3000) mm on net 'Net-(TP221-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (76.2000, -114.3000) mm on net 'Net-(TP220-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (71.1200, -114.3000) mm on net 'Net-(TP219-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (66.0400, -114.3000) mm on net 'Net-(TP218-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (60.9600, -114.3000) mm on net 'Net-(TP217-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (96.5200, -109.2200) mm on net 'Net-(TP216-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (91.4400, -109.2200) mm on net 'Net-(TP215-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (86.3600, -109.2200) mm on net 'Net-(TP214-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (81.2800, -109.2200) mm on net 'Net-(TP213-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (76.2000, -109.2200) mm on net 'Net-(TP212-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (71.1200, -109.2200) mm on net 'Net-(TP211-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (66.0400, -109.2200) mm on net 'Net-(TP210-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (60.9600, -109.2200) mm on net 'Net-(TP209-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (96.5200, -104.1400) mm on net 'Net-(TP208-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (91.4400, -104.1400) mm on net 'Net-(TP207-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (86.3600, -104.1400) mm on net 'Net-(TP206-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (81.2800, -104.1400) mm on net 'Net-(TP205-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (76.2000, -104.1400) mm on net 'Net-(TP204-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (71.1200, -104.1400) mm on net 'Net-(TP203-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (66.0400, -104.1400) mm on net 'Net-(TP202-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (60.9600, -104.1400) mm on net 'Net-(TP201-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (96.5200, -99.0600) mm on net 'Net-(TP132-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (91.4400, -99.0600) mm on net 'Net-(TP131-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (86.3600, -99.0600) mm on net 'Net-(TP130-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (81.2800, -99.0600) mm on net 'Net-(TP129-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (76.2000, -99.0600) mm on net 'Net-(TP128-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (71.1200, -99.0600) mm on net 'Net-(TP127-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (66.0400, -99.0600) mm on net 'Net-(TP126-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (60.9600, -99.0600) mm on net 'Net-(TP125-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (96.5200, -93.9800) mm on net 'Net-(TP124-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (91.4400, -93.9800) mm on net 'Net-(TP123-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (86.3600, -93.9800) mm on net 'Net-(TP122-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (81.2800, -93.9800) mm on net 'Net-(TP121-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (76.2000, -93.9800) mm on net 'Net-(TP120-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (71.1200, -93.9800) mm on net 'Net-(TP119-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (66.0400, -93.9800) mm on net 'Net-(TP118-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (60.9600, -93.9800) mm on net 'Net-(TP117-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (96.5200, -88.9000) mm on net 'Net-(TP116-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (91.4400, -88.9000) mm on net 'Net-(TP115-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (86.3600, -88.9000) mm on net 'Net-(TP114-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (81.2800, -88.9000) mm on net 'Net-(TP113-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (76.2000, -88.9000) mm on net 'Net-(TP112-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (71.1200, -88.9000) mm on net 'Net-(TP111-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (66.0400, -88.9000) mm on net 'Net-(TP110-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (60.9600, -88.9000) mm on net 'Net-(TP109-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (96.5200, -83.8200) mm on net 'Net-(TP108-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (91.4400, -83.8200) mm on net 'Net-(TP107-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (86.3600, -83.8200) mm on net 'Net-(TP106-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (81.2800, -83.8200) mm on net 'Net-(TP105-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (76.2000, -83.8200) mm on net 'Net-(TP104-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (71.1200, -83.8200) mm on net 'Net-(TP103-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (66.0400, -83.8200) mm on net 'Net-(TP102-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (60.9600, -83.8200) mm on net 'Net-(TP101-Pad1)' has no matching via in Board 1.
+[-] Via in Board 2 at (57.7850, -80.6450) mm on net '/AGND' has no matching via in Board 1.
+[-] Padstack count mismatch: Board 1 = 11, Board 2 = 10
+[-] Padstack 'Cust[T]Pad_1000x500_1000x1500_19_um_86772D42E08000F807F2952CF30D331A' is present in Board 1 but missing in Board 2
+[-] Padstack 'Cust[T]Pad_1000x500_1000x1500_19_um_BD66147BA5415864FF86D5BB75C674D5' is present in Board 1 but missing in Board 2
+[-] Padstack 'Cust[T]Pad_7110x1510_7110x2350_5_um_1C9E99E145CF7AC3E371EC2D0369E43E' is present in Board 1 but missing in Board 2
+[-] Padstack 'RoundRect[T]Pad_1425x1750_250_um_0_0' is present in Board 1 but missing in Board 2
+[-] Padstack 'Cust[T]Pad_1000x500_1000x_1500_23_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'Cust[T]Pad_7110x1510_7110x_2350_5_um' is present in Board 2 but missing in Board 1
+[-] Padstack 'RoundRect[T]Pad_1425x1750_250_um' is present in Board 2 but missing in Board 1
+[+] Package counts match: 14
+[+] Trace length sums match.
+
+[-] Failure: Differences were detected between the two boards.
+

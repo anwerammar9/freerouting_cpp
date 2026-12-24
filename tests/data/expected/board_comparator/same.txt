@@ -1,0 +1,14 @@
+=== Freerouting Board Parity Report ===
+Comparing Board 1 (from DSN/JSON) and Board 2 (from JSON/DSN) with epsilon = 0.001000 mm
+
+[+] Bounding Boxes match.
+[+] Layer counts match: 2
+[+] Component counts match: 2
+[+] Net class counts match: 1
+[+] Net counts match: 24
+[+] Padstack counts match: 5
+[+] Package counts match: 2
+[+] Trace length sums match.
+
+[+] Success: Boards are identical within the coordinate tolerance threshold.
+

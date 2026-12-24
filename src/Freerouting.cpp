@@ -4,7 +4,11 @@
 #include "management/BoardLoader.h"
 #include "management/RoutingJobScheduler.h"
 #include "core/scoring/BenchmarkScoreCalculator.h"
+#include <cctype>
+#include <variant>
 #include "core/RoutingResultManifest.h"
+#include "board/BoardComparator.h"
+#include "designforms/specctra/DsnReader.h"
 #include "management/RoutingJobSchedulerActionThread.h"
 #include "datastructures/Stoppable.h"
 #include "board/RoutingBoard.h"
@@ -282,6 +286,12 @@ int Freerouting::main(const std::vector<std::string>& args)
     // Java RoutingJobScheduler reads Freerouting.globalSettings too.
     management::RoutingJobScheduler::instance().set_global_settings(globalSettings.get());
 
+    // Java Freerouting.main: --compare-boards=a,b compares the two boards and exits.
+    if (!globalSettings->compare_file1.empty() && !globalSettings->compare_file2.empty()) {
+        const bool success = compare_board_files(globalSettings->compare_file1, globalSettings->compare_file2);
+        return success ? 0 : 1;
+    }
+
     // Java Freerouting.main: --calculate-benchmark-scores runs the bulk score recalculation and exits.
     if (globalSettings->calculate_benchmark_scores) {
         if (globalSettings->benchmark_scores_input.empty() || globalSettings->benchmark_scores_output.empty()) {
@@ -433,6 +443,76 @@ bool Freerouting::InitializeCLI(settings::GlobalSettings& globalSettings)
         : 1;
     write_cli_result_manifest_if_requested(globalSettings, *routingJob, output_written, globalSettings.cli_exit_code);
     return globalSettings.cli_exit_code == 0;
+}
+
+namespace {
+
+/**
+ * Java Freerouting.loadBoardFromFile: a DSN through DsnReader.readBoard (Success or OutlineMissing); a ".json"
+ * file is a KiCad design JSON, whose reader is out of scope in the C++ port (nullptr, like a failed read).
+ */
+std::unique_ptr<board::RoutingBoard> load_board_from_file(const std::filesystem::path& p_file)
+{
+    std::string lower = p_file.filename().string();
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (lower.ends_with(".json")) {
+        logger::FRLogger::instance().error("KiCad JSON boards cannot be loaded: the KiCad JSON reader is not ported.");
+        return nullptr;
+    }
+    std::ifstream input(p_file, std::ios::binary);
+    if (!input) {
+        throw std::runtime_error(p_file.string() + " (cannot be read)");
+    }
+    designforms::specctra::BoardReadResult result =
+        designforms::specctra::DsnReader::read_board(input, p_file.filename().string());
+    if (auto* success = std::get_if<designforms::specctra::board_read_result::Success>(&result)) {
+        return std::move(success->board);
+    }
+    if (auto* outline_missing = std::get_if<designforms::specctra::board_read_result::OutlineMissing>(&result)) {
+        return std::move(outline_missing->board);
+    }
+    return nullptr;
+}
+
+} // namespace
+
+bool Freerouting::compare_board_files(const std::string& file1Path, const std::string& file2Path)
+{
+    auto& log = logger::FRLogger::instance();
+    log.info("Starting comparison of board files: " + file1Path + " and " + file2Path);
+    try {
+        std::error_code ec;
+        if (!std::filesystem::exists(file1Path, ec)) {
+            log.error("Comparison file 1 does not exist: " + file1Path);
+            return false;
+        }
+        if (!std::filesystem::exists(file2Path, ec)) {
+            log.error("Comparison file 2 does not exist: " + file2Path);
+            return false;
+        }
+
+        const std::unique_ptr<board::RoutingBoard> board1 = load_board_from_file(file1Path);
+        const std::unique_ptr<board::RoutingBoard> board2 = load_board_from_file(file2Path);
+        if (board1 == nullptr || board2 == nullptr) {
+            log.error("Failed to load one or both boards for comparison.");
+            return false;
+        }
+
+        const board::BoardComparator::ComparisonResult result = board::BoardComparator::compare(*board1, *board2, 1e-3);
+
+        // Java IO.println(result.report).
+        std::cout << result.report << '\n' << std::flush;
+
+        if (result.are_equal) {
+            log.info("SUCCESS: Boards are identical.");
+        } else {
+            log.warn("WARNING: Differences detected between the loaded boards.");
+        }
+        return result.are_equal;
+    } catch (const std::exception& e) {
+        log.error(std::string("Error during board files comparison: ") + e.what());
+        return false;
+    }
 }
 
 void Freerouting::write_cli_result_manifest_if_requested(const settings::GlobalSettings& globalSettings,

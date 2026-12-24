@@ -2,6 +2,7 @@
 
 add_library(freerouting_board STATIC
     Layer.cpp
+    BoardComparator.cpp
     PrintableShape.cpp
     LayerStructure.cpp
     BasicBoard.cpp
