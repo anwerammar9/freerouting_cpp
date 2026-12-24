@@ -54,6 +54,8 @@ public:
 
     /** C++ only: the settings Java reads from Freerouting.globalSettings (nullptr: none). */
     void set_global_settings(settings::GlobalSettings* p_settings);
+    /** The settings given to set_global_settings (Java Freerouting.globalSettings); nullptr when none. */
+    settings::GlobalSettings* get_global_settings() const;
 
     /**
      * Java enqueueJob: the job's session must exist and have a user id (else std::invalid_argument); the job

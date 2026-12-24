@@ -123,7 +123,7 @@ board.searchtree,ShapeSearchTree,java/app/freerouting/board/searchtree/ShapeSear
 board.searchtree,ShapeSearchTree45Degree,java/app/freerouting/board/searchtree/ShapeSearchTree45Degree.java,ShapeSearchTree45Degree,src/board/ShapeSearchTree.h,ported,
 board.searchtree,ShapeSearchTree90Degree,java/app/freerouting/board/searchtree/ShapeSearchTree90Degree.java,ShapeSearchTree90Degree,src/board/ShapeSearchTree.h,ported,
 board.searchtree,ShapeTraceEntries,java/app/freerouting/board/searchtree/ShapeTraceEntries.java,ShapeTraceEntries,src/board/ShapeTraceEntries.h,ported,
-board.state,BoardComparator,java/app/freerouting/board/state/BoardComparator.java,,,pending,T405/T406
+board.state,BoardComparator,java/app/freerouting/board/state/BoardComparator.java,BoardComparator,src/board/BoardComparator.h,ported,
 board.state,BoardObserverAdaptor,java/app/freerouting/board/state/BoardObserverAdaptor.java,BoardObserverAdaptor,src/board/BoardObserverAdaptor.h,ported,
 board.state,BoardObservers,java/app/freerouting/board/state/BoardObservers.java,BoardObservers,src/board/BoardObservers.h,header_only,
 board.state,ChangedArea,java/app/freerouting/board/state/ChangedArea.java,ChangedArea,src/board/ChangedArea.h,ported,
@@ -311,7 +311,7 @@ logger,TraceEvent,java/app/freerouting/logger/TraceEvent.java,TraceEvent,src/log
 logger,TraceEventListener,java/app/freerouting/logger/TraceEventListener.java,TraceEventListener,src/logger/TraceEventListener.h,header_only,
 management,BoardLoader,java/app/freerouting/management/BoardLoader.java,BoardLoader,src/management/BoardLoader.h,ported,
 management,BoardManager,java/app/freerouting/management/BoardManager.java,BoardManager,src/management/BoardManager.h,header_only,
-management,CompositeBoardInput,java/app/freerouting/management/CompositeBoardInput.java,,,pending,T710
+management,CompositeBoardInput,java/app/freerouting/management/CompositeBoardInput.java,CompositeBoardInput,src/management/CompositeBoardInput.h,ported,
 management,HeadlessBoardManager,java/app/freerouting/management/HeadlessBoardManager.java,HeadlessBoardManager,src/management/HeadlessBoardManager.h,ported,
 management.jobs,RoutingJobScheduler,java/app/freerouting/management/jobs/RoutingJobScheduler.java,RoutingJobScheduler,src/management/RoutingJobScheduler.h,ported,
 management.jobs,RoutingJobSchedulerActionThread,java/app/freerouting/management/jobs/RoutingJobSchedulerActionThread.java,RoutingJobSchedulerActionThread,src/management/RoutingJobSchedulerActionThread.h,partial,partial: no CPU/memory monitor and no analytics

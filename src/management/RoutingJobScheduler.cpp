@@ -81,6 +81,12 @@ RoutingJobScheduler::~RoutingJobScheduler()
     join_job_threads();
 }
 
+settings::GlobalSettings* RoutingJobScheduler::get_global_settings() const
+{
+    std::lock_guard<std::mutex> guard(jobs_mutex_);
+    return global_settings_;
+}
+
 void RoutingJobScheduler::set_global_settings(settings::GlobalSettings* p_settings)
 {
     std::lock_guard<std::mutex> guard(jobs_mutex_);

@@ -645,9 +645,24 @@ void BoardStatistics::init_from_board(board::RoutingBoard* board, const std::str
     const auto& all_traces = board->get_traces();
     traces_.totalCount = static_cast<int>(all_traces.size());
     if (traces_.totalCount > 0) {
+        // Java (float) board.getTraces().stream().mapToDouble(Trace::getLength).sum(): DoubleStream.sum is a
+        // Kahan-compensated double sum (Collectors.sumWithCompensation / computeFinalSum), cast to float once.
+        double sum = 0.0;
+        double compensation = 0.0;
+        double simple_sum = 0.0;
         for (board::Trace* curr_trace : all_traces) {
-            traces_.totalLength += static_cast<float>(curr_trace->get_length());
+            const double value = curr_trace->get_length();
+            const double tmp = value - compensation;
+            const double velvel = sum + tmp;
+            compensation = (velvel - sum) - tmp;
+            sum = velvel;
+            simple_sum += value;
         }
+        double total = sum - compensation;
+        if (std::isnan(total) && std::isinf(simple_sum)) {
+            total = simple_sum;
+        }
+        traces_.totalLength = static_cast<float>(total);
         traces_.averageLength = traces_.totalLength / traces_.totalCount;
     }
     // Normalise trace length to millimetres so that calculateScore() uses a

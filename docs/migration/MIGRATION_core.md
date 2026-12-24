@@ -102,3 +102,7 @@
 - `generated_at` is Java `Instant.toString()` (fraction in 3/6/9 digits, none when zero); `fixture.sha256` uses a
   local SHA-256 (no crypto library in the build); `git_sha` reads only `FREEROUTING_GIT_SHA` (no Java system
   properties).
+
+- BoardStatistics `traces.totalLength`: Java `(float) traces.stream().mapToDouble(Trace::getLength).sum()` is a
+  Kahan-compensated double sum (`Collectors.sumWithCompensation`, final `sum - compensation`) cast to float once;
+  a float running sum differs in the last digits (Mars-64 + SES: 18356.34 vs 18356.35).

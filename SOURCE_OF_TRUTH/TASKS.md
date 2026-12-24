@@ -1804,7 +1804,7 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     list and route the SES bytes through `job.output`.
   - done when: a gtest shows `job.input` holding the DSN bytes/filename/format of a loaded design, a missing input file
     aborting the CLI, and the session listing the job; the CLI still writes the same SES.
-- [ ] T710 | deps: T203,T709,T204a,T306a | CompositeBoardInput: DSN + SES (or KiCad JSON session) composite board input
+- [x] T710 | deps: T203,T709,T204a,T306a | CompositeBoardInput: DSN + SES (or KiCad JSON session) composite board input
   - java: management/CompositeBoardInput.java (whole; KiCad JSON session import is out of scope - log and skip)
   - cpp: src/management/CompositeBoardInput.{h,cpp,_test.cpp}
   - what: Java loads the DSN and then imports the session data onto `job.board` with `SesReader.read`
@@ -1814,6 +1814,16 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     (T204a), then `applyBoardSpecificOptimizations`; hence the deps.
   - done when: a gtest loads Issue026 DSN + its SES through the composite input and gets the T203 oracle counts
     (89 traces / 10 vias); ctest green.
+  - result: src/management/CompositeBoardInput.{h,cpp} (set_design/_rules/_session with data or a file,
+    assemble_board: DSN load, settings merge prototype -> DSN -> rules (given, job.rules, or the adjacent
+    <name>.rules) -> the job's own settings as ApiSettings, RulesReader onto board and settings,
+    applyBoardSpecificOptimizations, SES import). RoutingJobScheduler::get_global_settings for Java's
+    Freerouting.globalSettings. tools/java_ref/CompositeBoardInputOracle.java (+ composite_board_input_oracle.sh):
+    name/format, merged settings and BoardStatistics JSON identical to Java for DSN only, DSN + SES (Issue026 and
+    Mars-64), DSN + rules file and an adjacent .rules file. Found on the way: BoardStatistics.totalLength summed
+    floats, Java sums doubles with DoubleStream.sum (Kahan-compensated) and casts once; fixed (Mars-64 + SES
+    differed by 0.01 mm). Gate after the fix: 1517/1517, parity 6/6, run_tests PASSED. A KiCad design or KiCad
+    JSON session is rejected / not imported (reader out of scope); there is no Java caller in the headless CLI.
 - [ ] T705 | deps: T601,T602,T603,T604,T605,T606,T607,T608,T609,T610,T006 | Final docs sync: regenerate 02_PROGRESS/03_MISSING/INDEX from the CSV + E2E_STATUS; archive WP-10 increment logs to docs/migration/history/
   - spec: SOURCE_OF_TRUTH/plans/M7_stragglers.md (section T705)
 

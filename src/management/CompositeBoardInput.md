@@ -1,5 +1,5 @@
-# Java source for `CompositeBoardInput.java`
-Reference Java file, not ported yet (no C++ counterpart):
+# Java source for `CompositeBoardInput`
+Reference Java file for `src/management/CompositeBoardInput.h`, `src/management/CompositeBoardInput.cpp`:
 
 ## `java/app/freerouting/management/CompositeBoardInput.java`
 

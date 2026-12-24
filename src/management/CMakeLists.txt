@@ -2,6 +2,7 @@
 
 add_library(freerouting_management STATIC
     BoardLoader.cpp
+    CompositeBoardInput.cpp
     HeadlessBoardManager.cpp
     RoutingJobScheduler.cpp
     RoutingJobSchedulerActionThread.cpp

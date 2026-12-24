@@ -125,3 +125,11 @@
 - `RoutingJob.input`/`output` use `core::JobFile`, not `BoardFileDetails`: that class is built into
   `freerouting_scoring`, which depends on core (T709 tracks the rest).
 - `save_job` writes the input and output files but not the job JSON (no serializer).
+
+## T710 CompositeBoardInput
+
+- Mirrors the scheduler's prepare_job load path; the settings prototype comes from
+  `RoutingJobScheduler::get_global_settings()` (Java `Freerouting.globalSettings`), DefaultSettings only without it.
+- `job.setRules(byte[])` is a RULES JobFile with the data, then `setFilename` when the name is known.
+- KiCad design JSON throws and a KiCad JSON session logs "Failed to import session data onto board" (out of scope).
+- Oracle: `tools/java_ref/composite_board_input_oracle.sh` → `tests/data/expected/composite_board_input/`.
