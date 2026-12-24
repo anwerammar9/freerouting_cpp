@@ -1677,12 +1677,15 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     Java's own score line: 5 unrouted, 0 violations), 30.8 s C++ vs 49.4 s Java. The pass-1 SES (`-mt 1 -mp 1`) is
     byte-identical too. The 2026-11 differences (306/307 wires) were fixed by the later route-parity work; no code
     change in this task.
-- [ ] T604 | deps: T601 | E2E: Issue026-J2_reference.dsn
+- [x] T604 | deps: T601 | E2E: Issue026-J2_reference.dsn
   - note (2026-11-01): pass-1 SES (`-mt 1 -mp 1`) differs from Java 2.1 (100 diff lines); full route C++ 94 wires /
     14 vias vs Java 95 / 14, 0 unrouted on both. Start with the pass-1 trace diff.
   - note (2026-11-02, after T613): full route (`-mt 1`, defaults) SES now byte-identical to Java 2.1 (95 wires / 14 vias);
     the pass-1 SES (`-mp 1`, 96 / 14 on both sides) still differs (239 `diff` lines), so the pass-1 divergence remains.
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T604)
+  - result (2026-12-25, build of main@757ed07): G4 holds and the route is bit-exact. Spec flags: SES byte-identical
+    to the jar's (95 wires / 14 vias, 0 unrouted on both); the pass-1 SES (`-mt 1 -mp 1`, 96 / 14) is byte-identical
+    too, so the pass-1 divergence of the 2026-11 notes is gone. No code change in this task.
 - [ ] T605 | deps: T601 | E2E: Issue103-Board-Unrouted.dsn
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T605)
 - [ ] T606 | deps: T601 | E2E: Issue006-LPC18XX_43XX_SCH.dsn (binary OLE file: parity = both report the same load error)

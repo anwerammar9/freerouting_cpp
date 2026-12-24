@@ -9,7 +9,7 @@ Java baselines come from `java_output_ses/<board>_java.ses` (`./test_java_boards
 | empty_board | ok | 0 | 0.1 | 0 | 0 | 0 | 0 |
 | BBD_Mars-64 | ok | 0 | 162.6 | 394 | 393 | 158 | 154 |
 | Issue006-LPC18XX_43XX_SCH | error | 1 | 0.1 | n/a | n/a | n/a | n/a |
-| Issue026-J2_reference | ok | 0 | 1.5 | 95 | 95 | 14 | 14 |
+| Issue026-J2_reference | ok (T604 2026-12-25: SES byte-identical, pass 1 too) | 0 | 1.5 | 95 | 95 | 14 | 14 |
 | Issue034-Green14SegLED | ok | 0 | 23.7 | 368 | 368 | 49 | 49 |
 | Issue070-Autorouter_FQ101_PCB_2022-05-13 | timeout | 124 | 300.3 | n/a | 789 | n/a | 0 |
 | Issue103-Board-Unrouted | timeout | 124 | 300.2 | n/a | 2272 | n/a | 476 |
