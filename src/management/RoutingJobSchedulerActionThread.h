@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ctime>
+
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
@@ -69,6 +71,11 @@ public:
 
 private:
     void monitor_loop();
+    /**
+     * Java monitorCpuAndMemoryUsage(job): the job thread's CPU seconds and the peak memory. The JVM's per-thread
+     * allocated bytes (maxMemoryUsed) have no C++ counterpart and stay 0; the heap used is the process RSS here.
+     */
+    void monitor_cpu_and_memory_usage();
     /** Waits p_duration or until finish(); returns false when finish() was called. Requires mutex_ held. */
     bool wait_tick(std::unique_lock<std::mutex>& p_lock, std::chrono::milliseconds p_duration);
 
@@ -81,6 +88,9 @@ private:
     bool shutdown_ = false;
     bool timeout_fired_ = false;
     bool finished_ = false;
+    /** CPU-time clock of the thread that called start() (the job thread); valid when job_cpu_clock_valid_. */
+    clockid_t job_cpu_clock_{};
+    bool job_cpu_clock_valid_ = false;
 };
 
 } // namespace management

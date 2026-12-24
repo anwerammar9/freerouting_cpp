@@ -1451,3 +1451,17 @@ verify on, ctest 1423/1423.
 - `AutorouteDiagnostic` (record + `Sink`): the constructor checks like Java (null shape, negative intensity ->
   `std::invalid_argument`). The `emitDiagnostics` methods of AutorouteEngine / DrillPageArray / ExpansionRoom /
   ItemAutorouteInfo are GUI visualisation without headless callers; not ported yet (T625).
+
+## T706 phase metrics (RoutingResultManifest phases) and resource usage
+
+- BatchAutorouter and BatchOptimizer hold a nullable `core::RoutingJob*` (set by RoutingPipeline). Without a job
+  (unit tests, direct use) no phase metrics, current pass or extra BoardStatistics are computed.
+- Java builds BoardStatistics before and after each stage; they only read the board (parity 6/6 unchanged).
+- `AutorouteRuntimeMetrics::current_thread_allocated_mb()` is -1 (no per-thread allocation counter in C++), so
+  the code takes Java's "not available" branches: the fanout summary falls back to the job snapshot (0.00 GB),
+  the autorouter phase has no total_allocated_gb, the optimizer writes 0.
+- Heap figures are the process RSS (`/proc/self/status` VmRSS), Java's are heap bytes used.
+- The optimizer's CPU seconds add the workers' thread CPU per candidate (Java workerCpuNanos), measured from
+  after the early-exit check to the routed candidate.
+- Resource usage is sampled once per second by the scheduler monitor (like Java): a run shorter than a second
+  reports 0 CPU and 0 peak memory, as Java would.

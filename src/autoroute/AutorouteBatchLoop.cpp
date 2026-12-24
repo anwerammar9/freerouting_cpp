@@ -3,6 +3,12 @@
 #include <cstdio>
 
 #include "autoroute/BatchFanout.h"
+#include "autoroute/AutorouteRuntimeMetrics.h"
+#include "core/RoutingJob.h"
+#include "core/RoutingResultManifest.h"
+#include <algorithm>
+#include <chrono>
+#include <optional>
 #include "board/Pin.h"
 
 #include <limits>
@@ -19,6 +25,18 @@
 #include "settings/RouterSettings.h"
 
 namespace freerouting::autoroute {
+
+namespace {
+
+/** Java (float) (Duration.between(start, Instant.now()).toMillis() / 1000.0). */
+float elapsed_seconds_since(std::chrono::system_clock::time_point p_start)
+{
+    const auto millis =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now() - p_start).count();
+    return static_cast<float>(static_cast<double>(millis) / 1000.0);
+}
+
+} // namespace
 
 AutorouteBatchLoop::AutorouteBatchLoop(BatchAutorouter* router)
     : router_(router)
@@ -94,6 +112,17 @@ bool AutorouteBatchLoop::run()
         std::string("Checking fanout pre-pass. settings.fanout.enabled=")
         + (settings->is_fanout_enabled() ? "true" : "false")
         + ", smdPins=" + std::to_string(board->get_smd_pins().size()));
+    // Java fanoutStageStart / fanoutStageCpuStart / fanoutBeforeStats (only recorded with a job in C++).
+    core::RoutingJob* job = router_->get_job();
+    std::chrono::system_clock::time_point fanout_stage_start{};
+    float fanout_stage_cpu_start = -1.0f;
+    std::optional<core::scoring::BoardStatistics> fanout_before_stats;
+    if (settings->is_fanout_enabled() && job != nullptr)
+    {
+        fanout_stage_start = std::chrono::system_clock::now();
+        fanout_stage_cpu_start = AutorouteRuntimeMetrics::current_thread_cpu_seconds();
+        fanout_before_stats.emplace(board);
+    }
     if (settings->is_fanout_enabled())
     {
         const std::vector<board::Pin*> smd_pins = board->get_smd_pins();
@@ -119,6 +148,9 @@ bool AutorouteBatchLoop::run()
                     }
                 }
             }
+            const float fanout_cpu_seconds_start = AutorouteRuntimeMetrics::current_thread_cpu_seconds();
+            const float fanout_allocated_mb_start = AutorouteRuntimeMetrics::current_thread_allocated_mb();
+            float fanout_peak_heap_mb_observed = AutorouteRuntimeMetrics::current_heap_usage_mb();
             const int pins_to_fanout = net_connected_smd_pins - already_connected_at_start;
             logger::FRLogger::instance().info(
                 "Fanout stage started on board '" + std::to_string(board->state_hash()) + "' with "
@@ -128,7 +160,9 @@ bool AutorouteBatchLoop::run()
                 + " netless).");
             const BatchFanout::FanoutRunSummary fanout_summary = BatchFanout::fanout_board(
                 board, settings, router_->get_thread(),
-                [board](const BatchFanout::FanoutPassStatus& p_status) {
+                [board, &fanout_peak_heap_mb_observed](const BatchFanout::FanoutPassStatus& p_status) {
+                    fanout_peak_heap_mb_observed =
+                        std::max(fanout_peak_heap_mb_observed, AutorouteRuntimeMetrics::current_heap_usage_mb());
                     if (!p_status.pass_completed)
                     {
                         return;
@@ -155,25 +189,79 @@ bool AutorouteBatchLoop::run()
             const std::string completion_status = fanout_summary.is_timed_out
                 ? "completed with timeout:"
                 : (is_stop_requested() ? "interrupted:" : "completed:");
-            // Java also reports CPU seconds, allocated GB and peak heap (AutorouteRuntimeMetrics);
-            // those JVM figures have no C++ counterpart and are left out.
+            // Java fanoutCpuSecondsUsed / fanoutAllocatedMb / fanoutPeakHeapMb. C++ has no per-thread allocation
+            // counter: the allocation falls back to the job snapshot like Java's unavailable case; the heap is
+            // the process RSS.
+            const float fanout_cpu_seconds_end = AutorouteRuntimeMetrics::current_thread_cpu_seconds();
+            const float fanout_allocated_mb_end = AutorouteRuntimeMetrics::current_thread_allocated_mb();
+            const float fanout_cpu_seconds_used =
+                (fanout_cpu_seconds_start >= 0.0f && fanout_cpu_seconds_end >= fanout_cpu_seconds_start)
+                ? fanout_cpu_seconds_end - fanout_cpu_seconds_start
+                : std::max(0.0f, AutorouteRuntimeMetrics::cpu_seconds_snapshot(job));
+            const float fanout_allocated_mb =
+                (fanout_allocated_mb_start >= 0.0f && fanout_allocated_mb_end >= fanout_allocated_mb_start)
+                ? fanout_allocated_mb_end - fanout_allocated_mb_start
+                : std::max(0.0f, AutorouteRuntimeMetrics::allocated_memory_mb_snapshot(job));
+            float fanout_peak_heap_mb =
+                std::max(fanout_peak_heap_mb_observed, AutorouteRuntimeMetrics::current_heap_usage_mb());
+            fanout_peak_heap_mb = std::max(fanout_peak_heap_mb, AutorouteRuntimeMetrics::peak_heap_mb_snapshot(job));
             char summary_message[512];
             std::snprintf(summary_message, sizeof(summary_message),
                           "Fanout stage %s started with %d total SMD pins, completed in %.2f seconds, "
-                          "escaped pins: %d/%d (%.1f%%).",
+                          "escaped pins: %d/%d (%.1f%%), using %.2f total CPU seconds, "
+                          "%.2f GB total allocated, and %.1f MB peak heap usage.",
                           completion_status.c_str(), final_escape.total_smd_pins,
                           fanout_summary.total_duration_millis / 1000.0, final_escape.escaped_count,
-                          final_escape.total_smd_pins, final_escape.escaped_percentage);
+                          final_escape.total_smd_pins, final_escape.escaped_percentage, fanout_cpu_seconds_used,
+                          fanout_allocated_mb / 1024.0f, fanout_peak_heap_mb);
             logger::FRLogger::instance().info(summary_message);
         }
     }
-    // Java records job.resultPhaseMetrics.fanout here (RoutingResultManifest, T704).
+    if (fanout_before_stats)
+    {
+        core::ManifestPhaseDetail& phase = core::result_phase_metrics(*job).fanout;
+        phase.before = core::ManifestPhaseSnapshot{};
+        phase.before->board_statistics = std::move(*fanout_before_stats);
+        phase.before->score_source = "not_applicable";
+        phase.after = core::ManifestPhaseSnapshot{};
+        phase.after->board_statistics.emplace(router_->get_board());
+        phase.after->score_source = "not_applicable";
+        phase.duration_seconds = elapsed_seconds_since(fanout_stage_start);
+        const float fanout_stage_cpu_end = AutorouteRuntimeMetrics::current_thread_cpu_seconds();
+        if (fanout_stage_cpu_start >= 0.0f && fanout_stage_cpu_end >= fanout_stage_cpu_start)
+        {
+            phase.cpu_seconds = fanout_stage_cpu_end - fanout_stage_cpu_start;
+        }
+    }
 
     // --- Unrouted count and router-enabled check (Java lines 259–285) ---
     const bool is_router_enabled =
         settings->get_run_router()
         && (!settings->autorouter.max_passes.has_value()
             || *settings->autorouter.max_passes >= 0);
+
+    // Java autorouterStageStart / autorouterCpuStart / autorouterAllocatedStart / autorouterBeforeStats and the
+    // "Auto-routing stage started" line (recorded with a job in C++).
+    std::chrono::system_clock::time_point autorouter_stage_start{};
+    float autorouter_cpu_start = -1.0f;
+    float autorouter_allocated_start = -1.0f;
+    std::optional<core::scoring::BoardStatistics> autorouter_before_stats;
+    if (is_router_enabled && job != nullptr)
+    {
+        const int current_unrouted = calculate_incomplete_count();
+        autorouter_stage_start = std::chrono::system_clock::now();
+        autorouter_cpu_start = AutorouteRuntimeMetrics::current_thread_cpu_seconds();
+        autorouter_allocated_start = AutorouteRuntimeMetrics::current_thread_allocated_mb();
+        autorouter_before_stats.emplace(board);
+        const float router_score_before =
+            core::scoring::BoardStatistics(*autorouter_before_stats).get_router_score(job->router_settings);
+        char message[512];
+        std::snprintf(message, sizeof(message),
+                      "Auto-routing stage started on board '%llu' with baseline score %.2f for %d unrouted item%s.",
+                      static_cast<unsigned long long>(board->state_hash()), router_score_before, current_unrouted,
+                      current_unrouted == 1 ? "" : "s");
+        logger::FRLogger::instance().info(message);
+    }
 
     bool continue_autorouting = is_router_enabled;
 
@@ -197,6 +285,11 @@ bool AutorouteBatchLoop::run()
         {
             request_stop();
             break;
+        }
+
+        if (job != nullptr)
+        {
+            job->set_current_pass(current_pass);
         }
 
         // Snapshot board into history (Java line 331).
@@ -345,7 +438,30 @@ bool AutorouteBatchLoop::run()
         remove_tails();
     }
 
-    // Phase metrics (RoutingResultManifest not yet ported — skipped).
+    if (is_router_enabled && autorouter_before_stats)
+    {
+        core::scoring::BoardStatistics autorouter_after_stats(router_->get_board());
+        core::ManifestPhaseDetail& phase = core::result_phase_metrics(*job).autorouter;
+        phase.before = core::ManifestPhaseSnapshot::from_board_statistics(&*autorouter_before_stats,
+                                                                          &job->router_settings, "current");
+        phase.before->score = phase.before->router_score;
+        phase.after = core::ManifestPhaseSnapshot::from_board_statistics(&autorouter_after_stats,
+                                                                         &job->router_settings, "current");
+        phase.after->score = phase.after->router_score;
+        phase.passes_completed = std::max(0, current_pass);
+        phase.duration_seconds = elapsed_seconds_since(autorouter_stage_start);
+        const float autorouter_cpu_end = AutorouteRuntimeMetrics::current_thread_cpu_seconds();
+        if (autorouter_cpu_start >= 0.0f && autorouter_cpu_end >= autorouter_cpu_start)
+        {
+            phase.cpu_seconds = autorouter_cpu_end - autorouter_cpu_start;
+        }
+        const float autorouter_allocated_end = AutorouteRuntimeMetrics::current_thread_allocated_mb();
+        if (autorouter_allocated_start >= 0.0f && autorouter_allocated_end >= autorouter_allocated_start)
+        {
+            phase.total_allocated_gb = (autorouter_allocated_end - autorouter_allocated_start) / 1024.0f;
+        }
+        phase.peak_heap_mb = AutorouteRuntimeMetrics::peak_heap_mb_snapshot(job);
+    }
     // TaskStateChangedEvent (events wiring deferred to T409).
     (void)incomplete_count_at_best_score; // used in Java stagnation log message (not yet ported)
 

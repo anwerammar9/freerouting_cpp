@@ -14,6 +14,10 @@
 #include "geometry/planar/FloatLine.h"
 #include "settings/RouterSettings.h"
 
+namespace freerouting::core {
+class RoutingJob;
+} // namespace freerouting::core
+
 namespace freerouting::board {
 class RoutingBoard;
 }
@@ -88,6 +92,12 @@ public:
 
     datastructures::Stoppable* get_thread() const { return thread_; }
     void set_thread(datastructures::Stoppable* p_thread) { thread_ = p_thread; }
+    /**
+     * Java this.job: the routing job whose phase metrics and current pass the stage records (RoutingResultManifest).
+     * nullptr (tests, direct use): nothing is recorded. Not owned.
+     */
+    core::RoutingJob* get_job() const { return job_; }
+    void set_job(core::RoutingJob* p_job) { job_ = p_job; }
 
     const std::vector<ExpansionCostFactor>& get_trace_costs() const { return trace_costs_; }
     void set_trace_costs(std::vector<ExpansionCostFactor> p_costs) { trace_costs_ = std::move(p_costs); }
@@ -151,6 +161,7 @@ private:
     std::set<int> routed_nets_;
 
     datastructures::Stoppable* thread_ = nullptr;
+    core::RoutingJob* job_ = nullptr;
     std::vector<ExpansionCostFactor> trace_costs_;
     int start_ripup_costs_ = 1;
     int trace_pull_tight_accuracy_ = 500;

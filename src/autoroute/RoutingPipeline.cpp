@@ -27,6 +27,7 @@ RoutingPipeline::RoutingPipeline(core::RoutingJob& p_job, datastructures::Stoppa
     autorouter_->set_board(job_.board.get());
     autorouter_->set_settings(job_.router_settings);
     autorouter_->set_thread(thread_);
+    autorouter_->set_job(&job_);
     autorouter_->apply_job_settings();
     // Java creates the optimizer here when getRunOptimizer(); its runBatchLoop() re-reads job.board,
     // so the C++ optimizer is created on the (possibly replaced) board when its stage starts.
@@ -119,6 +120,7 @@ void RoutingPipeline::run_optimization_stage()
     optimizer_ = BatchOptimizer::create_for_headless(job_.board.get(), job_.router_settings);
     // Java BatchOptimizer(job): super(job.thread, ...).
     optimizer_->set_thread(thread_);
+    optimizer_->set_job(&job_);
     optimizer_->run_batch_loop();
     // Java BatchOptimizer: this.job.board = this.board.
     if (std::unique_ptr<board::RoutingBoard> optimized_board = optimizer_->release_owned_board())

@@ -4,6 +4,8 @@
 
 #include "autoroute/AutorouteRuntimeMetrics.h"
 
+#include "core/RoutingJob.h"
+
 #if defined(__linux__)
 #include <sys/resource.h>
 #include <time.h>
@@ -12,6 +14,21 @@
 #endif
 
 namespace freerouting::autoroute {
+
+float AutorouteRuntimeMetrics::cpu_seconds_snapshot(const core::RoutingJob* p_job)
+{
+    return p_job == nullptr ? 0.0f : p_job->get_resource_usage().cpu_time_used;
+}
+
+float AutorouteRuntimeMetrics::allocated_memory_mb_snapshot(const core::RoutingJob* p_job)
+{
+    return p_job == nullptr ? 0.0f : p_job->get_resource_usage().max_memory_used;
+}
+
+float AutorouteRuntimeMetrics::peak_heap_mb_snapshot(const core::RoutingJob* p_job)
+{
+    return p_job == nullptr ? 0.0f : p_job->get_resource_usage().peak_memory_used;
+}
 
 float AutorouteRuntimeMetrics::current_thread_cpu_seconds()
 {

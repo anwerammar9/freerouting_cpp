@@ -7,6 +7,11 @@
 #include "datastructures/Timespan.h"
 
 #include "autoroute/AutoroutePassRunner.h"
+#include "autoroute/AutorouteRuntimeMetrics.h"
+#include "core/RoutingJob.h"
+#include "core/RoutingResultManifest.h"
+#include <algorithm>
+#include <atomic>
 #include "autoroute/BatchAutorouter.h"
 #include "board/Item.h"
 #include "board/ItemSet.h"
@@ -41,6 +46,15 @@ bool verify_caches()
         return env != nullptr && std::string(env) == "1";
     }();
     return value;
+}
+
+/** Java ThreadMXBean.getThreadCpuTime(current thread) in nanoseconds; -1 when not available. */
+long long current_thread_cpu_nanos()
+{
+    timespec ts{};
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) != 0)
+        return -1;
+    return static_cast<long long>(ts.tv_sec) * 1'000'000'000LL + ts.tv_nsec;
 }
 } // namespace
 
@@ -542,6 +556,8 @@ float BatchOptimizer::opt_route_pass(int pass_no, bool with_preferred_directions
                         // dependent). A fresh copy per candidate is what Java does when every candidate
                         // starts its own pool thread (`--router.optimizer.max_threads` >= candidates per
                         // pass, e.g. 1024): per-candidate results identical on Issue558 (210/210).
+                        // Java cpuStart: the worker thread's CPU time from here to the routed candidate.
+                        const long long cpu_start = current_thread_cpu_nanos();
                         auto worker_board = baseline->deep_copy();
 
                         // Resolve item_id → Item* on the worker board.
@@ -559,6 +575,11 @@ float BatchOptimizer::opt_route_pass(int pass_no, bool with_preferred_directions
                             with_preferred_directions, frozen_use_increased,
                             thread_, deadline_ms_, settings_, &baseline_metrics);
 
+                        if (cpu_start >= 0) {
+                            const long long cpu_end = current_thread_cpu_nanos();
+                            if (cpu_end >= cpu_start)
+                                worker_cpu_nanos_.fetch_add(cpu_end - cpu_start);
+                        }
                         if (result.improved())
                             return { result, std::move(worker_board), position };
                         return { result, nullptr, position };
@@ -862,6 +883,13 @@ void BatchOptimizer::run_batch_loop()
     float initial_optimizer_score = initial_stats.get_optimizer_score(settings_);
     int initial_incomplete  = initial_stats.incomplete_connections();
     int initial_violations  = initial_stats.clearance_violation_count();
+    // Java phase = job.resultPhaseMetrics.optimizer; phase.before from the initial statistics.
+    core::ManifestPhaseDetail* phase = job_ != nullptr ? &core::result_phase_metrics(*job_).optimizer : nullptr;
+    if (phase != nullptr) {
+        phase->before = core::ManifestPhaseSnapshot::from_board_statistics(&initial_stats, &job_->router_settings,
+                                                                          "current");
+        phase->before->score = phase->before->optimizer_score;
+    }
 
     FRLogger::instance().debug(
         "Before optimization: Via count: " +
@@ -875,6 +903,16 @@ void BatchOptimizer::run_batch_loop()
     std::string bypass_reason = evaluate_pre_flight_guards(initial_stats);
     if (!bypass_reason.empty()) {
         FRLogger::instance().info("Skipping optimization stage: " + bypass_reason + ".");
+        if (phase != nullptr) {
+            phase->duration_seconds = 0.0f;
+            phase->cpu_seconds = 0.0f;
+            phase->total_allocated_gb = 0.0f;
+            phase->peak_heap_mb = AutorouteRuntimeMetrics::current_heap_usage_mb();
+            phase->after = core::ManifestPhaseSnapshot::from_board_statistics(&initial_stats, &job_->router_settings,
+                                                                             "current");
+            phase->after->score = phase->after->optimizer_score;
+            phase->passes_completed = 0;
+        }
         return;
     }
 
@@ -895,6 +933,11 @@ void BatchOptimizer::run_batch_loop()
 
     // Timeout setup
     int64_t session_start_ms = current_epoch_ms();
+    // Java start-of-session resource usage baselines (sampleCurrentThreadCpuSeconds / AllocatedMb / HeapUsageMb).
+    const float cpu_seconds_start = AutorouteRuntimeMetrics::current_thread_cpu_seconds();
+    const float alloc_mb_start = AutorouteRuntimeMetrics::current_thread_allocated_mb();
+    float peak_heap_mb = AutorouteRuntimeMetrics::current_heap_usage_mb();
+    worker_cpu_nanos_.store(0);
     if (settings_.optimizer.timeout_string.has_value()) {
         auto secs = datastructures::parse_timespan_string(settings_.optimizer.timeout_string.value());
         if (secs.has_value()) {
@@ -936,12 +979,16 @@ void BatchOptimizer::run_batch_loop()
             break;
         }
         ++current_pass;
+        if (job_ != nullptr) {
+            job_->set_current_pass(current_pass);
+        }
 
         core::scoring::BoardStatistics stats_before_pass(board_);
         float score_before_pass = stats_before_pass.get_optimizer_score(settings_);
 
         bool with_preferred = (current_pass % 2 != 0); // Java parity
         opt_route_pass(current_pass, with_preferred);
+        peak_heap_mb = std::max(peak_heap_mb, AutorouteRuntimeMetrics::current_heap_usage_mb());
 
         if (is_timed_out_) break;
 
@@ -1020,6 +1067,30 @@ void BatchOptimizer::run_batch_loop()
     best_board_.reset();
 
     double session_duration_s = (current_epoch_ms() - session_start_ms) / 1000.0;
+    if (phase != nullptr) {
+        // Java session summary: main-thread CPU plus the workers', allocation (no C++ counter: 0, Java's fallback
+        // Math.max(0f, -1f)), peak heap; then phase.after from the final board.
+        const float cpu_seconds_end = AutorouteRuntimeMetrics::current_thread_cpu_seconds();
+        const float alloc_mb_end = AutorouteRuntimeMetrics::current_thread_allocated_mb();
+        const float cpu_seconds_main = cpu_seconds_start >= 0.0f && cpu_seconds_end >= cpu_seconds_start
+            ? cpu_seconds_end - cpu_seconds_start
+            : std::max(0.0f, cpu_seconds_end);
+        const float alloc_mb_main = alloc_mb_start >= 0.0f && alloc_mb_end >= alloc_mb_start
+            ? alloc_mb_end - alloc_mb_start
+            : std::max(0.0f, alloc_mb_end);
+        const float cpu_seconds_used =
+            cpu_seconds_main + static_cast<float>(worker_cpu_nanos_.load()) / 1'000'000'000.0f;
+        peak_heap_mb = std::max(peak_heap_mb, AutorouteRuntimeMetrics::current_heap_usage_mb());
+        phase->duration_seconds = static_cast<float>(session_duration_s);
+        phase->cpu_seconds = cpu_seconds_used;
+        phase->total_allocated_gb = alloc_mb_main / 1024.0f;
+        phase->peak_heap_mb = peak_heap_mb;
+        core::scoring::BoardStatistics phase_final_stats(board_);
+        phase->after = core::ManifestPhaseSnapshot::from_board_statistics(&phase_final_stats, &job_->router_settings,
+                                                                         "current");
+        phase->after->score = phase->after->optimizer_score;
+        phase->passes_completed = current_pass;
+    }
     float final_router_score  = core::scoring::BoardStatistics(board_).get_router_score(settings_);
     float final_opt_score     = core::scoring::BoardStatistics(board_).get_optimizer_score(settings_);
 

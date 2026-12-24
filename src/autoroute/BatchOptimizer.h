@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include "drc/DesignRulesChecker.h"
 
 #include "autoroute/ItemRouteResult.h"
@@ -14,6 +16,10 @@
 #include <optional>
 #include <string>
 #include <vector>
+
+namespace freerouting::core {
+class RoutingJob;
+} // namespace freerouting::core
 
 namespace freerouting::board {
 class RoutingBoard;
@@ -53,6 +59,12 @@ public:
 
     /** The job thread (Java BatchOptimizer(job): super(job.thread, ...)); nullptr: never stopped. */
     void set_thread(datastructures::Stoppable* p_thread) { thread_ = p_thread; }
+    /**
+     * Java this.job: the routing job whose phase metrics and current pass the stage records (RoutingResultManifest).
+     * nullptr (tests, direct use): nothing is recorded. Not owned.
+     */
+    core::RoutingJob* get_job() const { return job_; }
+    void set_job(core::RoutingJob* p_job) { job_ = p_job; }
 
     /** Sets the deadline (epoch ms). Zero/negative means no deadline. */
     void set_deadline_ms(int64_t p_deadline_ms) { deadline_ms_ = p_deadline_ms; }
@@ -201,6 +213,7 @@ protected:
     board::RoutingBoard* board_;          // non-owning (points at owned_board_ after first restore)
     settings::RouterSettings settings_;
     datastructures::Stoppable* thread_ = nullptr;
+    core::RoutingJob* job_ = nullptr;
 
     std::unique_ptr<board::RoutingBoard> best_board_;
     // Holds ownership of restored board copies so board_ stays valid.
@@ -214,6 +227,8 @@ protected:
     int total_items_optimized_ = 0;
     int64_t deadline_ms_ = 0;
     bool is_timed_out_ = false;
+    /** Java workerCpuNanos: the CPU time of the candidate workers in the current session. */
+    std::atomic<long long> worker_cpu_nanos_{0};
     float best_score_ = 0.0f;
     int best_incomplete_count_ = 0;
     int best_clearance_violation_count_ = 0;

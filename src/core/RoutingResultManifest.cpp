@@ -215,6 +215,15 @@ ManifestPhaseSnapshot ManifestPhaseSnapshot::from_board_statistics(const scoring
     return snapshot;
 }
 
+ManifestPhaseMetrics& result_phase_metrics(RoutingJob& p_job)
+{
+    if (p_job.result_phase_metrics == nullptr)
+    {
+        p_job.result_phase_metrics = std::make_shared<ManifestPhaseMetrics>();
+    }
+    return *p_job.result_phase_metrics;
+}
+
 RoutingResultManifest RoutingResultManifest::from_job(const RoutingJob& p_job, const std::string& p_input_file_path,
                                                       bool p_output_written, int p_exit_code,
                                                       std::optional<int> p_cpu_score)
@@ -237,7 +246,7 @@ RoutingResultManifest RoutingResultManifest::from_job(const RoutingJob& p_job, c
     manifest.final_state = to_string(p_job.get_state());
     manifest.exit_code = p_exit_code;
     manifest.output_written = p_output_written;
-    manifest.resource_usage = p_job.resource_usage;
+    manifest.resource_usage = p_job.get_resource_usage();
     manifest.cpu_score = p_cpu_score;
 
     if (p_job.board != nullptr)

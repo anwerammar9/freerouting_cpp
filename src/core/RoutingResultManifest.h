@@ -56,6 +56,12 @@ struct ManifestPhaseMetrics
 };
 
 /**
+ * Java job.resultPhaseMetrics: the job's phase metrics, created empty (Java's initial new PhaseMetrics()) on first
+ * use. Only the job thread writes them.
+ */
+ManifestPhaseMetrics& result_phase_metrics(RoutingJob& p_job);
+
+/**
  * Machine-readable summary of a headless CLI routing run for benchmark and autopilot harnesses. Mirrors Java
  * core/results/RoutingResultManifest; optional members are Java's nullable fields (Gson leaves nulls out).
  */

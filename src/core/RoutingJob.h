@@ -3,6 +3,7 @@
 #include "core/RouterJobResourceUsage.h"
 
 #include <atomic>
+#include <mutex>
 #include <memory>
 #include <string>
 #include <vector>
@@ -164,8 +165,24 @@ public:
     std::optional<std::chrono::system_clock::time_point> started_at;
     std::optional<std::chrono::system_clock::time_point> finished_at;
     std::optional<std::chrono::system_clock::time_point> timeout_at;
-    /** Java resourceUsage. */
+    /**
+     * Java resourceUsage. The scheduler's monitor thread writes it while the job thread reads it (the stage
+     * snapshots): use get_resource_usage / update_resource_usage while the job runs.
+     */
     RouterJobResourceUsage resource_usage;
+    /** A consistent copy of resource_usage. */
+    RouterJobResourceUsage get_resource_usage() const
+    {
+        std::lock_guard<std::mutex> lock(resource_usage_mutex_);
+        return resource_usage;
+    }
+    /** Applies p_update to resource_usage under its lock. */
+    template <class F>
+    void update_resource_usage(F&& p_update)
+    {
+        std::lock_guard<std::mutex> lock(resource_usage_mutex_);
+        p_update(resource_usage);
+    }
     /**
      * Java transient resultPhaseMetrics (RoutingResultManifest.PhaseMetrics), filled by the fanout, autorouter and
      * optimizer stages. Java starts it as an empty PhaseMetrics; null here means the same (RoutingResultManifest
@@ -184,6 +201,7 @@ private:
     std::atomic<RoutingJobState> state_{RoutingJobState::INVALID};
     std::atomic<bool> cancelled_by_user_{false};
     std::atomic<int> current_pass_{0};
+    mutable std::mutex resource_usage_mutex_;
     RoutingJobPriority priority_ = RoutingJobPriority::NORMAL;
     std::chrono::time_point<std::chrono::system_clock> created_at_;
 };

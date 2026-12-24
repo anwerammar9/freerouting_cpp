@@ -5,6 +5,8 @@
 #include <string>
 
 #include "autoroute/RoutingPipeline.h"
+#include "autoroute/AutorouteRuntimeMetrics.h"
+#include <pthread.h>
 #include "core/RoutingJob.h"
 #include "management/HeadlessBoardManager.h"
 
@@ -72,6 +74,8 @@ void RoutingJobSchedulerActionThread::start()
 {
     // Java threadAction lines 45-58.
     job_.started_at = Clock::now();
+    // Java monitors job.thread: the thread running the job, which calls start().
+    job_cpu_clock_valid_ = pthread_getcpuclockid(pthread_self(), &job_cpu_clock_) == 0;
     logger::FRLogger::instance().info(
         "Job '" + job_.short_name + "' started at " + instant_to_string(*job_.started_at) + ".");
 
@@ -105,6 +109,8 @@ void RoutingJobSchedulerActionThread::monitor_loop()
         {
             continue;
         }
+        // Get the CPU time and memory usage of the job thread
+        monitor_cpu_and_memory_usage();
         if (!job_.timeout_at.has_value() || Clock::now() < *job_.timeout_at)
         {
             continue;
@@ -127,6 +133,33 @@ void RoutingJobSchedulerActionThread::monitor_loop()
     {
         job_.set_state(core::RoutingJobState::TIMED_OUT);
     }
+}
+
+void RoutingJobSchedulerActionThread::monitor_cpu_and_memory_usage()
+{
+    float cpu_time = -1.0F;
+    if (job_cpu_clock_valid_)
+    {
+        timespec ts{};
+        if (clock_gettime(job_cpu_clock_, &ts) == 0)
+        {
+            // Java getThreadCpuTime(id) / 1000.0f / 1000.0f / 1000.0f: cumulative, assigned (not accumulated).
+            const long long nanos = static_cast<long long>(ts.tv_sec) * 1'000'000'000LL + ts.tv_nsec;
+            cpu_time = static_cast<float>(nanos) / 1000.0F / 1000.0F / 1000.0F;
+        }
+    }
+    // Track peak memory usage (Java: heap used, here the process resident set size).
+    const float heap_used_mb = autoroute::AutorouteRuntimeMetrics::current_heap_usage_mb();
+    job_.update_resource_usage([&](core::RouterJobResourceUsage& p_usage) {
+        if (cpu_time >= 0.0F)
+        {
+            p_usage.cpu_time_used = cpu_time;
+        }
+        if (heap_used_mb > p_usage.peak_memory_used)
+        {
+            p_usage.peak_memory_used = heap_used_mb;
+        }
+    });
 }
 
 void RoutingJobSchedulerActionThread::finish()

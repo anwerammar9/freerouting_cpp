@@ -2,6 +2,10 @@
 
 #include <cstdint>
 
+namespace freerouting::core {
+class RoutingJob;
+} // namespace freerouting::core
+
 namespace freerouting::autoroute {
 
 /**
@@ -12,6 +16,18 @@ namespace freerouting::autoroute {
 class AutorouteRuntimeMetrics {
 public:
     AutorouteRuntimeMetrics() = delete;
+
+    /** Java cpuSecondsSnapshot(job): job.resourceUsage.cpuTimeUsed, 0 without a job. */
+    static float cpu_seconds_snapshot(const core::RoutingJob* p_job);
+    /** Java allocatedMemoryMbSnapshot(job): job.resourceUsage.maxMemoryUsed, 0 without a job. */
+    static float allocated_memory_mb_snapshot(const core::RoutingJob* p_job);
+    /** Java peakHeapMbSnapshot(job): job.resourceUsage.peakMemoryUsed, 0 without a job. */
+    static float peak_heap_mb_snapshot(const core::RoutingJob* p_job);
+    /**
+     * Java currentThreadAllocatedMb: the JVM's per-thread allocated bytes. C++ has no such counter: -1, Java's
+     * "not available" value (the callers then leave the allocation figures out or fall back to the snapshot).
+     */
+    static float current_thread_allocated_mb() { return -1.0f; }
 
     /** CPU seconds consumed by the calling thread. Returns -1 on error. */
     static float current_thread_cpu_seconds();

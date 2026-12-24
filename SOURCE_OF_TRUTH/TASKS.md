@@ -1766,11 +1766,24 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     Left for T706: the phases (job plumbing in AutorouteBatchLoop/BatchOptimizer, setCurrentPass), resource_usage
     values, optimizer_score (needs phases.optimizer). cpu_score stays null: RuntimeEnvironment.measureCpuScore is
     not ported.
-- [ ] T706 | deps: T702,T704 | RoutingJob phase metrics + resource usage
+- [x] T706 | deps: T702,T704 | RoutingJob phase metrics + resource usage
   - spec: SOURCE_OF_TRUTH/plans/TrackC_pipeline.md (section T706)
   - java: core/RoutingJob.java (resultPhaseMetrics, log plumbing, stats JSON at RoutingJob.java:662-690), RouterJobResourceUsage
   - what: C++ `RouterJobResourceUsage` exists but nothing populates it. Fill cpu_time_seconds and peak_memory_mb
     (getrusage), record per-phase wall times (load / fanout / route / optimize / write) in the manifest.
+  - result: the job reaches the stages (BatchAutorouter/BatchOptimizer::set_job from RoutingPipeline), which record
+    Java's phase metrics: fanout (before/after statistics, score_source not_applicable, duration, CPU), autorouter
+    (from_board_statistics "current", score = router score, passes, duration, CPU, peak heap snapshot) and
+    optimizer (score = optimizer score, passes, duration, CPU incl. the candidate workers, 0 GB allocated, peak
+    heap; the pre-flight bypass writes Java's zeros), plus job.setCurrentPass in both loops and Java's
+    "Auto-routing stage started ... baseline score" line and the fanout summary's CPU/allocation/heap figures.
+    RoutingJobSchedulerActionThread::monitor_cpu_and_memory_usage samples the job thread's CPU clock and the peak
+    RSS each tick (Java monitorCpuAndMemoryUsage); RoutingJob guards resource_usage with a mutex. Issue026 -mt 1:
+    the manifest's phases now match the jar's in every key, statistics block, score and pass count (same key
+    order); the values that differ are timings and memory. Gate: 1517/1517, parity 6/6, run_tests PASSED.
+    Differences that stay: no per-thread allocation counter (maxMemoryUsed 0, total_allocated_gb left out for
+    the autorouter, 0 for the optimizer, like Java when the JVM counter is unavailable); "heap" is the process
+    RSS; cpu_score is not measured.
 - [x] T707 | deps: T412 | Remove invented enum constants: `autoroute::BoardUpdateStrategy::{GREEDY,HYBRID}` and `ItemSelectionStrategy::RANDOM` have no Java counterpart (Java: GLOBAL_OPTIMAL; SEQUENTIAL, PRIORITIZED)
   - java: autoroute/BoardUpdateStrategy.java, autoroute/ItemSelectionStrategy.java
   - what: drop the extra constants and their helper functions/tests once BatchOptimizer (T412) is the only user; the settings field table already rejects their names. Also delete the deprecated alias header `src/settings/RouterScoringSettings.h` and the unused declaration-only `src/core/LogicalPart.h` (superseded by `board/LogicalPart.h`, T115) together with the stale `src/autoroute/BoardHistoryEntry.*` draft users (or switch them to RoutingCostSettings in T407).
