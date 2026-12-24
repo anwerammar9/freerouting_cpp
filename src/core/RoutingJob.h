@@ -52,7 +52,8 @@ enum class RoutingJobPriority
 
 /**
  * Java core/BoardFileDetails as the job's input, rules, initial session and output hold it: the file name and
- * directory, the format, the data (std::nullopt until set_data), its size and CRC32. Java's `statistics`
+ * directory, the format, the data (empty until set_data: Java's dataBytes start as new byte[0], so getData() is never
+ * null and an input whose content had no known format still reaches the reader), its size and CRC32. Java's `statistics`
  * field (new BoardStatistics(data, format) in setData) needs the scoring library, which sits above core: it is
  * scoring::file_statistics(JobFile), computed from the data and the format set_data saw (statistics_format).
  * No updated-event listeners (the GUI's).
@@ -62,7 +63,7 @@ struct JobFile
     std::string filename;
     std::string directory_path;
     FileFormat format = FileFormat::UNKNOWN;
-    std::optional<std::string> data;
+    std::optional<std::string> data = std::string{};
     /** Java size: the data length in bytes. */
     int64_t size = 0;
     /** Java crc32: CRC32 of the data. */

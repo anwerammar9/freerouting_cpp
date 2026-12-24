@@ -318,10 +318,13 @@ void RoutingJobScheduler::prepare_job(core::RoutingJob& p_job) const
             frlogger.error(std::string("Failed to apply rules from rules file: ") + e.what());
         }
     }
-    if (p_job.board != nullptr)
+    if (p_job.board == nullptr)
     {
-        p_job.router_settings.apply_board_specific_optimizations(*p_job.board);
+        // Java calls job.routerSettings.applyBoardSpecificOptimizations(job.board) unguarded: a design that did not
+        // load (the parse error is already logged) throws a NullPointerException, and the scheduler terminates the job.
+        throw std::runtime_error("Cannot read field \"boundingBox\" because \"board\" is null");
     }
+    p_job.router_settings.apply_board_specific_optimizations(*p_job.board);
 
     // Load the session file of the job, or the global one.
     std::optional<std::string> session_bytes;

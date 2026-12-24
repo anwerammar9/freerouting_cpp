@@ -1688,8 +1688,18 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     too, so the pass-1 divergence of the 2026-11 notes is gone. No code change in this task.
 - [ ] T605 | deps: T601 | E2E: Issue103-Board-Unrouted.dsn
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T605)
-- [ ] T606 | deps: T601 | E2E: Issue006-LPC18XX_43XX_SCH.dsn (binary OLE file: parity = both report the same load error)
+- [x] T606 | deps: T601 | E2E: Issue006-LPC18XX_43XX_SCH.dsn (binary OLE file: parity = both report the same load error)
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T606)
+  - result (2026-12-25): parity holds. Both exit 1, write no SES and log "There was a parse error while reading board
+    file at '(pcb': Not a Specctra DSN file: expected '(pcb <name>' header" and then "Failed to set up routing job
+    '<id>', it will be terminated" (Java: the NullPointerException of applyBoardSpecificOptimizations(null)). Before,
+    C++ stopped at "RoutingJob input is null, it is skipped." Fixes: core::JobFile::data starts as an empty string
+    (Java BoardFileDetails dataBytes = new byte[0], so getData() is never null and a file whose content has no known
+    format still reaches the DSN reader with no data); RoutingJobScheduler::prepare_job throws where Java's unguarded
+    applyBoardSpecificOptimizations(job.board) does, so the job is TERMINATED instead of routing an empty board and
+    writing an empty SES. RoutingJobSchedulerTest.AnInputWithoutKnownContentIsInvalid now expects Java's outcome
+    (renamed ...IsTerminated). Java logs each error twice (two appenders) and adds a "Failed to record batch job
+    summary" warning; not reproduced. Gate: 1517/1517, parity 6/6, run_tests PASSED.
 - [ ] T607 | deps: T601 | E2E: Issue070-Autorouter_FQ101_PCB_2022-05-13.dsn
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T607)
 - [ ] T608 | deps: T601 | E2E: BBD_Mars-64.dsn

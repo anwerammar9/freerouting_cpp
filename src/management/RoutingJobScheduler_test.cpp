@@ -113,18 +113,21 @@ TEST_F(RoutingJobSchedulerTest, RunsAReadyJobAndStoresTheSesOutput)
     EXPECT_TRUE(job->finished_at.has_value());
 }
 
-TEST_F(RoutingJobSchedulerTest, AnInputWithoutKnownContentIsInvalid)
+TEST_F(RoutingJobSchedulerTest, AnInputWithoutKnownContentIsTerminated)
 {
     const fs::path text_file = temp_dir_ / "notes.dsn";
     std::ofstream(text_file) << "hello";
     auto job = new_job();
     job->set_input(text_file.string());
     EXPECT_EQ(job->input->format, core::FileFormat::DSN); // from the extension
-    EXPECT_FALSE(job->input->data.has_value());           // Java tryToSetInput keeps no data
+    // Java tryToSetInput keeps no data, but BoardFileDetails data is new byte[0], never null.
+    ASSERT_TRUE(job->input->data.has_value());
+    EXPECT_TRUE(job->input->data->empty());
     scheduler().enqueue_job(job);
     job->set_state(RoutingJobState::READY_TO_START);
     scheduler().process_queue();
-    EXPECT_EQ(job->get_state(), RoutingJobState::INVALID);
+    // Java: the DSN read fails, applyBoardSpecificOptimizations(null) throws, the job is terminated (T606).
+    EXPECT_EQ(job->get_state(), RoutingJobState::TERMINATED);
 }
 
 TEST_F(RoutingJobSchedulerTest, InitialSessionIsLoadedIntoTheBoard)

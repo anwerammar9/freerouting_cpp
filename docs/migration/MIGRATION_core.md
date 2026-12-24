@@ -113,4 +113,5 @@
   Keep assigning data through `set_data`, not `->data =`, or size/CRC/statistics_format go stale.
 - Java's per-file `statistics` is `scoring::file_statistics(file)` (declared in core/BoardFileDetails.h), computed
   when asked instead of in setData; it uses `statistics_format`, the format at setData time, as Java does.
-- Data stays `std::optional`: std::nullopt is a file with no data (Java holds an empty array there).
+- Data is `std::optional` but starts as an empty string, Java's `new byte[0]` (T606): every Java
+  `getData() != null` check is true, so do not treat "no data" as null. Only code that resets it gets std::nullopt.
