@@ -647,6 +647,11 @@ std::vector<std::unique_ptr<datastructures::ShapeTree::Leaf>> Item::take_search_
     return search_trees_info_->take_tree_entries(p_tree);
 }
 
+void Item::clear_search_tree_entries()
+{
+    search_trees_info_.reset();
+}
+
 const std::vector<std::shared_ptr<geometry::planar::TileShape>>* Item::get_precalculated_tree_shapes(
     const datastructures::ShapeTree& p_tree) const
 {

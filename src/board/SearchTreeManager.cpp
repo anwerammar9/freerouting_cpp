@@ -40,6 +40,9 @@ void SearchTreeManager::remove(Item* p_item)
     for (auto curr_tree : compensated_search_trees_) {
         curr_tree->remove(p_item);
     }
+    // Java item.clearSearchTreeEntries(): also frees the precalculated tree shapes, which a removed item (kept alive
+    // until release_removed_items, T618b) would otherwise hold (Issue070 fanout pass 4: 68000 removed trace pieces).
+    p_item->clear_search_tree_entries();
     p_item->set_on_board(false);
 }
 

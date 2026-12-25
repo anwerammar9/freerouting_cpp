@@ -558,3 +558,13 @@ undo stack). The C++ owner rule, by site:
   rounded `corner(i)`.
 - `Net.getPins()` is the board's pins that contain the net number.
 - ConductionArea has no `isFilled` in C++ (only `BasicBoard.unfillConductionAreas` clears it, not ported).
+
+## T607 removed items and their search-tree shapes
+
+- `SearchTreeManager::remove` now calls `Item::clear_search_tree_entries()` (Java `clearSearchTreeEntries`,
+  `searchTreesInfo = null`). Removed items stay alive until `release_removed_items()` (T618b), so without it every
+  removed trace piece kept its precalculated tree shapes: Issue070 peaked at 3.7 GB (one fanout pin removes ~68000
+  pieces in pull-tight), now 192 MB. A removed item that is inserted again recalculates them.
+- Profiling without perf/gdb (none installed; the LLVM lldb lacks libpanel): an LD_PRELOAD SIGPROF sampler
+  (`backtrace()` into a file, /proc/self/maps copied by the constructor) symbolized with llvm-symbolizer worked.
+  Never call system() from such a preload constructor: the child shell loads it again (fork chain).

@@ -1700,8 +1700,20 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     writing an empty SES. RoutingJobSchedulerTest.AnInputWithoutKnownContentIsInvalid now expects Java's outcome
     (renamed ...IsTerminated). Java logs each error twice (two appenders) and adds a "Failed to record batch job
     summary" warning; not reproduced. Gate: 1517/1517, parity 6/6, run_tests PASSED.
-- [ ] T607 | deps: T601 | E2E: Issue070-Autorouter_FQ101_PCB_2022-05-13.dsn
+- [x] T607 | deps: T601 | E2E: Issue070-Autorouter_FQ101_PCB_2022-05-13.dsn
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T607)
+  - result (2026-12-25): G4 holds and the route is bit-exact. Spec flags with a 1 h tier timeout: the C++ SES is
+    byte-identical to the jar's (104 unrouted on both, optimizer skipped on both; Java's score line: 104 unrouted,
+    68 violations); fanout pass counts and the incomplete count of every routing pass are equal (C++ stops after
+    18 passes, Java after more, same final board). Found on the way and fixed: C++ peaked at 3.7 GB RSS (Java 287 MB
+    heap). SearchTreeManager::remove did not do Java's item.clearSearchTreeEntries() (searchTreesInfo = null), so every
+    removed item kept its precalculated tree shapes; removed items live until release_removed_items (T618b), and one
+    pin (u1-2573, fanout pass 4) removes ~68000 trace pieces in pull-tight. New Item::clear_search_tree_entries.
+    Issue070 full route: 315 s / 3.7 GB -> 263 s / 192 MB, SES unchanged. Fanout pass 4 is still slower than Java
+    (110 s vs 83 s): 98 % of it is RoutingBoard::normalize_traces -> PullTightAlgo::smoothen_end_corners_at_trace_1 ->
+    PolylineTrace::split, ~40 % MinAreaTree::insert (position_locate, area_increase, IntOctagon::area); same work as
+    Java (same SES), per-operation cost. The log line "Fanout escaped pins 109/249" differs from Java's 105/249 although
+    every pass count is equal (not chased). Gate: 1517/1517, parity 6/6, run_tests PASSED.
 - [ ] T608 | deps: T601 | E2E: BBD_Mars-64.dsn
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T608)
   - note (T622, 2026-12-15): at 436b05d the C++ leaves 7 connections unrouted (371 wires / 149 vias, optimizer

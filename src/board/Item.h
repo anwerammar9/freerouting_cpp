@@ -309,6 +309,11 @@ public:
      * Moves the tree entries of this item in p_tree out of this item.
      */
     std::vector<std::unique_ptr<datastructures::ShapeTree::Leaf>> take_search_tree_entries(ShapeSearchTree& p_tree);
+    /**
+     * Java clearSearchTreeEntries (searchTreesInfo = null): drops the tree entries and the precalculated tree shapes
+     * of every tree. They are recalculated if the item is inserted again.
+     */
+    void clear_search_tree_entries();
 
     /**
      * Returns the precalculated tree shapes of this item in p_tree, or
