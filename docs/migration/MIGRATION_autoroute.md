@@ -1465,3 +1465,10 @@ verify on, ctest 1423/1423.
   after the early-exit check to the routed candidate.
 - Resource usage is sampled once per second by the scheduler monitor (like Java): a run shorter than a second
   reports 0 CPU and 0 peak memory, as Java would.
+
+## T608 BBD_Mars-64 full route (2026-12-25)
+
+No code change: the full-route SES is byte-identical to Java 2.1 (393 wires / 154 vias, 4 unrouted on both). When comparing
+the pass lines of the two logs, expect differences in passes where the batch loop restores an earlier board (here 20, 24,
+28): Java's "Auto-routing pass #N" line has the statistics of the restored board, the C++ "Pass #N done" line those of the
+board before the restore. Compare the next pass or the SES (`-mp N`) before looking for a divergence there.

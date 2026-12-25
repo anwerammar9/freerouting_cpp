@@ -1714,7 +1714,7 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     PolylineTrace::split, ~40 % MinAreaTree::insert (position_locate, area_increase, IntOctagon::area); same work as
     Java (same SES), per-operation cost. The log line "Fanout escaped pins 109/249" differs from Java's 105/249 although
     every pass count is equal (not chased). Gate: 1517/1517, parity 6/6, run_tests PASSED.
-- [ ] T608 | deps: T601 | E2E: BBD_Mars-64.dsn
+- [x] T608 | deps: T601 | E2E: BBD_Mars-64.dsn
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T608)
   - note (T622, 2026-12-15): at 436b05d the C++ leaves 7 connections unrouted (371 wires / 149 vias, optimizer
     skipped; same with GCC and clang, with and without `-mt 1`); Java 2.1 routes it completely (393 / 154). Not
@@ -1722,6 +1722,14 @@ connections, wrong SES), fix it or file narrower tasks (T6xxa, …). Done when C
     compare_trace records differ from Java's; TRACE for the whole route does not fit in 7.8 GB RAM.
   - note (T701 score fix, 2026-12-15): with Java's `maximumCount` in BoardStatistics the C++ leaves 3 unrouted (399 wires
     / 169 vias, 43 passes, 694 s with other jobs running) instead of 7 (371 / 149, 292 s). Better, not parity.
+  - result (2026-12-25, build of main@3ee492f): G4 holds and the route is bit-exact. Spec flags with a 1 h tier timeout:
+    the C++ SES is byte-identical to the jar's and to `java_output_ses/` of 2026-10-10 (393 wires / 154 vias, 29 passes
+    and score 949.69 on both, 4 unrouted on both, optimizer skipped on both). Java 2.1 `-drc` on the SES: 4 unconnected
+    items, 0 clearance violations, 6 via_dangling. SES also byte-identical with `--router.optimizer.enabled=false` and
+    `-mp 1`, `-mp 4`, `-mp 12`. Correction: the notes here and in T622 say Java routes this board completely; it never
+    did, its 2026-10-10 baseline log already ends with 4 unrouted. No code change in this task; which commit since the
+    T701 score fix (3 unrouted then) closed the gap was not bisected. In passes 20, 24 and 28 the logs show 4 (Java)
+    against 6 (C++) unrouted: Java logs the pass after the board history restore, C++ logs "Pass #N done" before it.
 - [ ] T609 | deps: T608 | E2E: Issue029-hw48na.dsn (the original "19% headless" benchmark)
   - spec: SOURCE_OF_TRUTH/plans/M5_e2e.md (section T609)
 
